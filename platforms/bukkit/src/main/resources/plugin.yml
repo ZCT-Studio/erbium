@@ -1,0 +1,6 @@
+name: Erbium
+main: io.github.zct_studio.erbium.bukkit.ErbiumPlugin
+version: '${version}'
+api-version: '${apiVersion}'
+description: Server-side key binding registration and distribution
+folia-supported: true

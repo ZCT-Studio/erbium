@@ -1,0 +1,49 @@
+{
+  // Exported from NeoForge 26.3.0.118 with JEI 31.24.0.132.
+  "key.jei.bookmark": "gui:jei/hover", // 添加/移除书签 | Add/Remove Bookmark
+  "key.jei.cheatItemStack": "gui:jei/hover_cheat_mode", // 作弊获得1组物品 | Cheat One Stack
+  "key.jei.cheatItemStack2": "gui:jei/hover_cheat_mode", // 作弊获得1组物品 | Cheat One Stack (Alternate)
+  "key.jei.cheatItemStackToInventory": "gui:jei/hover_cheat_mode", // Cheat One Stack to Inventory | Cheat One Stack to Inventory
+  "key.jei.cheatOneItem": "gui:jei/hover_cheat_mode", // 作弊获得1个物品 | Cheat One Item
+  "key.jei.cheatOneItem2": "gui:jei/hover_cheat_mode", // 作弊获得1个物品 | Cheat One Item (Alternate)
+  "key.jei.cheatOneItemToInventory": "gui:jei/hover_cheat_mode", // Cheat One Item to Inventory | Cheat One Item to Inventory
+  "key.jei.clearSearchBar": "gui:jei/hover_search", // 清除搜索过滤器 | Clear Search Filter
+  "key.jei.closeRecipeGui": "gui:jei/general", // 关闭配方界面 | Close Recipes GUI
+  "key.jei.copy.recipe.id": "gui:jei/general", // 复制配方ID到剪贴板 | Copy Recipe ID to Clipboard
+  "key.jei.focusSearch": "gui:jei/general", // 选中搜索框 | Select Search Bar
+  "key.jei.internal.enter.key": "gui:jei/general", // key.jei.internal.enter.key | key.jei.internal.enter.key
+  "key.jei.internal.enter.key2": "gui:jei/general", // key.jei.internal.enter.key2 | key.jei.internal.enter.key2
+  "key.jei.internal.escape.key": "gui:jei/general", // key.jei.internal.escape.key | key.jei.internal.escape.key
+  "key.jei.internal.left.click": "gui:jei/general", // key.jei.internal.left.click | key.jei.internal.left.click
+  "key.jei.internal.right.click": "gui:jei/general", // key.jei.internal.right.click | key.jei.internal.right.click
+  "key.jei.internal.tab.key": "gui:jei/general", // key.jei.internal.tab.key | key.jei.internal.tab.key
+  "key.jei.maxTransferRecipeBookmark": "gui:jei/hover_bookmark", // 合成书签配方 (最大数量) | Craft Bookmarked Recipe (Many)
+  "key.jei.maxTransferRecipeGui": "gui:jei/general", // 合成配方（最大数量，配方界面） | Craft Hovered Recipe (Many)
+  "key.jei.nextCategory": "gui:jei/general", // 下一配方类别 | Next Recipe Category
+  "key.jei.nextPage": "gui:jei/general", // 下一页 | Next Page
+  "key.jei.nextRecipePage": "gui:jei/general", // 下一配方页 | Next Recipe Page
+  "key.jei.nextSearch": "gui:jei/focused_search", // 下一搜索 | Next Search
+  "key.jei.pauseRecipeCycling": "gui:jei/general", // Pause Recipe Ingredient Cycling | Pause Recipe Ingredient Cycling
+  "key.jei.previousCategory": "gui:jei/general", // 上一配方类别 | Previous Recipe Category
+  "key.jei.previousPage": "gui:jei/general", // 上一页 | Previous Page
+  "key.jei.previousRecipePage": "gui:jei/general", // 上一配方页 | Previous Recipe Page
+  "key.jei.previousSearch": "gui:jei/focused_search", // 上一搜索 | Previous Search
+  "key.jei.quickMove": "gui:jei/hover", // Quick Move Ghost Item | Quick Move Ghost Item
+  "key.jei.recipeBack": "gui:jei/general", // 上一配方 | Previous Recipe
+  "key.jei.recipeForward": "gui:jei/general", // Next Recipe | Next Recipe
+  "key.jei.shareToChat": "gui:jei/hover", // Share Item to Chat | Share Item to Chat
+  "key.jei.showRecipe": "gui:jei/hover", // 显示配方 | Show Recipe for Hovered Ingredient
+  "key.jei.showRecipe2": "gui:jei/hover", // 显示配方 | Show Recipe for Hovered Ingredient (Alternate)
+  "key.jei.showUses": "gui:jei/hover", // 显示用途 | Show Uses for Hovered Ingredient
+  "key.jei.showUses2": "gui:jei/hover", // 显示用途 | Show Uses for Hovered Ingredient (Alternate)
+  "key.jei.toggleBookmarkOverlay": "gui:jei/general", // 显示/隐藏加入书签的原料 | Show/Hide Bookmarked Ingredients
+  "key.jei.toggleCheatMode": "gui:jei/general", // 切换作弊模式 | Toggle Cheat Mode
+  "key.jei.toggleCheatModeConfigButton": "gui:jei/hover_config_button", // 切换作弊模式 | Toggle Cheat Mode
+  "key.jei.toggleEditMode": "gui:jei/general", // 切换隐藏原料模式 | Toggle Hide Ingredients Mode
+  "key.jei.toggleHideIngredient": "gui:jei/hover_ingredient", // 隐藏原料 | Hide Ingredient
+  "key.jei.toggleHideIngredientsWhenNotSearching": "gui:jei/hover_config_button", // Toggle Hide Ingredients When Not Searching | Toggle Hide Ingredients When Not Searching
+  "key.jei.toggleOverlay": "gui:jei/general", // 显示/隐藏JEI叠加层 | Show/Hide JEI Overlays
+  "key.jei.toggleWildcardHideIngredient": "gui:jei/hover_ingredient", // 隐藏原料（通配符） | Hide Ingredient (With Wildcard)
+  "key.jei.transferRecipeBookmark": "gui:jei/hover_bookmark", // 合成书签配方 (一次) | Craft Bookmarked Recipe (One)
+  "key.jei.transferRecipeGui": "gui:jei/general", // 合成配方（配方界面） | Craft Hovered Recipe (One)
+}

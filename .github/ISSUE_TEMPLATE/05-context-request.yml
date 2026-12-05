@@ -1,0 +1,77 @@
+name: "Key context compatibility request"
+description: "Suggest context rules for another project’s key bindings."
+title: "[Key Context]: "
+labels: ["compatibility", "enhancement"]
+type: "Feature"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search existing issues before submitting. Give your issue a short, specific title. Include the binding ID and the screen or gameplay context where the binding is active.
+
+  - type: dropdown
+    id: runtime
+    attributes:
+      label: Client loader or server platform
+      options:
+        - "Fabric"
+        - "Quilt"
+        - "Forge"
+        - "NeoForge"
+        - "Bukkit"
+        - "Spigot"
+        - "Paper"
+        - "Purpur"
+        - "Folia"
+        - "Other (specify below)"
+    validations:
+      required: true
+
+  - type: input
+    id: minecraft-version
+    attributes:
+      label: Minecraft version
+      description: Enter the exact version. If the client and server differ, list both.
+      placeholder: "e.g. 1.21.11"
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: "Erbium and runtime versions"
+      description: "List the Erbium JAR filename, loader or server version, and Java version. Include both ends for multiplayer."
+    validations:
+      required: true
+
+  - type: textarea
+    id: target
+    attributes:
+      label: "Target project"
+      description: "Give the project name and version."
+    validations:
+      required: true
+
+  - type: textarea
+    id: bindings
+    attributes:
+      label: "Bindings and proposed contexts"
+      description: "List each key binding ID or pattern and when it should be active. For example, in a specific screen or only during gameplay."
+    validations:
+      required: true
+
+  - type: textarea
+    id: example
+    attributes:
+      label: "Example conflict or use case"
+      description: "Describe the affected shortcuts and where the warning should or should not appear."
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Logs or screenshots"
+      description: "Attach a relevant log excerpt, crash report, or screenshot. Remove credentials and private server addresses."
+    validations:
+      required: false

@@ -1,0 +1,19 @@
+# Changelog / 更新日志
+
+Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
+<br> 请先阅读 [CHANGELOG.README.md](CHANGELOG.README.md)！
+
+## [Unreleased / 未发布]
+
+## [1.0.0] - 2026-12-08
+
+### Added / 新增
+
+- Added a keybinding manager with search, conflict warnings, and combinations of up to four inputs.
+<br> 新增按键管理器，支持搜索、冲突提醒和最多四键组合。
+- Added single press, double press and hold gestures, with an adjustable hold threshold.
+<br> 新增单击、双击和长按触发，长按阈值可调整。
+- Added custom chat and command shortcuts, and redirects to other keys or combinations.
+<br> 新增自定义聊天与指令快捷键，并支持重定向到其他按键或组合。
+- Added server-provided bindings that players can review, rebind or disable. Server owners can configure command and redirect mappings.
+<br> 新增服务器按键下发。玩家可以确认、改绑或禁用，服主可以配置指令和重定向映射。

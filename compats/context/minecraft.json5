@@ -1,0 +1,64 @@
+{
+  "key.advancements": "IN_GAME", // 进度 | Advancements
+  "key.attack": "IN_GAME", // 攻击/摧毁 | Attack/Destroy
+  "key.back": "IN_GAME", // 向后移动 | Walk Backward
+  "key.chat": ["IN_GAME", "gui:minecraft/container/creative/non_search"], // 打开聊天栏 | Open Chat
+  "key.command": "IN_GAME", // 输入命令 | Open Command
+  "key.debug.clearChat": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // 清除聊天消息 | Clear Chat
+  "key.debug.copyLocation": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // 复制位置 | Copy Location
+  "key.debug.copyRecreateCommand": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // 复制数据 | Copy Data
+  "key.debug.crash": {"context": "UNIVERSAL", "ignoreConflict": true}, // 调试崩溃 | Debug Crash
+  "key.debug.debugOptions": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // 调试选项 | Debug Options
+  "key.debug.dumpDynamicTextures": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // 转储动态纹理 | Dump Dynamic Textures
+  "key.debug.dumpVersion": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // 转储版本信息 | Dump Version Info
+  "key.debug.focusPause": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // 切换失去焦点时暂停 | Toggle Lost Focus Pause
+  "key.debug.fpsCharts": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // FPS图表 | Fps Charts
+  "key.debug.improvedTransparency": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // 切换改进透明显示 | Toggle Improved Transparency
+  "key.debug.lightmapTexture": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // 光照贴图纹理 | Lightmap Texture
+  "key.debug.modifier": {"context": "UNIVERSAL", "ignoreConflict": true}, // 调试修饰键 | Debug Modifier Key
+  "key.debug.networkCharts": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // 网络图表 | Network Charts
+  "key.debug.overlay": "UNIVERSAL", // 切换叠加层 | Toggle Overlay
+  "key.debug.profiling": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // 开始/停止分析 | Start/Stop Profiling
+  "key.debug.profilingChart": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // 分析图表 | Profiling Chart
+  "key.debug.reloadChunk": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // 重新加载区块 | Reload Chunks
+  "key.debug.reloadResourcePacks": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // 重新加载资源包 | Reload Resource Packs
+  "key.debug.showAdvancedTooltips": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // 显示高级提示框 | Show Advanced Tooltips
+  "key.debug.showChunkBorders": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // 显示区块边界 | Show Chunk Boundaries
+  "key.debug.showHitboxes": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // 显示判定箱 | Show Hitboxes
+  "key.debug.spectate": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // 循环切换旁观模式 | Cycle Spectator
+  "key.debug.switchGameMode": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // 游戏模式切换器 | Game Mode Switcher
+  "key.drop": ["IN_GAME", "gui:minecraft/container"], // 丢弃所选物品 | Drop Selected Item
+  "key.forward": "IN_GAME", // 向前移动 | Walk Forward
+  "key.friends": "UNIVERSAL", // 好友 | Friends Screen
+  "key.fullscreen": "UNIVERSAL", // 切换全屏显示 | Toggle Fullscreen
+  "key.hotbar.1": ["IN_GAME", "gui:minecraft/container"], // 快捷栏1 | Hotbar Slot 1
+  "key.hotbar.2": ["IN_GAME", "gui:minecraft/container"], // 快捷栏2 | Hotbar Slot 2
+  "key.hotbar.3": ["IN_GAME", "gui:minecraft/container"], // 快捷栏3 | Hotbar Slot 3
+  "key.hotbar.4": ["IN_GAME", "gui:minecraft/container"], // 快捷栏4 | Hotbar Slot 4
+  "key.hotbar.5": ["IN_GAME", "gui:minecraft/container"], // 快捷栏5 | Hotbar Slot 5
+  "key.hotbar.6": ["IN_GAME", "gui:minecraft/container"], // 快捷栏6 | Hotbar Slot 6
+  "key.hotbar.7": ["IN_GAME", "gui:minecraft/container"], // 快捷栏7 | Hotbar Slot 7
+  "key.hotbar.8": ["IN_GAME", "gui:minecraft/container"], // 快捷栏8 | Hotbar Slot 8
+  "key.hotbar.9": ["IN_GAME", "gui:minecraft/container"], // 快捷栏9 | Hotbar Slot 9
+  "key.inventory": ["IN_GAME", "gui:minecraft/container"], // 开启/关闭物品栏 | Open/Close Inventory
+  "key.jump": "IN_GAME", // 跳跃 | Jump
+  "key.left": "IN_GAME", // 向左移动 | Strafe Left
+  "key.loadToolbarActivator": {"context": ["in_game:minecraft/creative", "gui:minecraft/container/creative"], "combineWith": ["minecraft:key.hotbar.*"]}, // 加载快捷栏 | Load Hotbar Activator
+  "key.pickItem": ["in_game:minecraft/survival", "in_game:minecraft/creative", "in_game:minecraft/adventure"], // 选取方块 | Pick Block
+  "key.playerlist": "IN_GAME", // 显示玩家列表 | List Players
+  "key.quickActions": "IN_GAME", // 快捷操作 | Quick Actions
+  "key.right": "IN_GAME", // 向右移动 | Strafe Right
+  "key.saveToolbarActivator": {"context": ["in_game:minecraft/creative", "gui:minecraft/container/creative"], "combineWith": ["minecraft:key.hotbar.*"]}, // 保存快捷栏 | Save Hotbar Activator
+  "key.screenshot": "UNIVERSAL", // 截图 | Take Screenshot
+  "key.smoothCamera": "IN_GAME", // 切换电影视角 | Toggle Cinematic Camera
+  "key.sneak": "IN_GAME", // 潜行 | Sneak
+  "key.socialInteractions": "IN_GAME", // 社交屏幕 | Social Interactions Screen
+  "key.spectatorHotbar": "in_game:minecraft/spectator", // 呼出快捷栏 | Select On Hotbar
+  "key.spectatorOutlines": "in_game:minecraft/spectator", // 高亮玩家 | Highlight Players
+  "key.sprint": "IN_GAME", // 疾跑 | Sprint
+  "key.swapOffhand": ["IN_GAME", "gui:minecraft/container"], // 与副手交换物品 | Swap Item With Off Hand
+  "key.toggleGui": "UNKNOWN", // 切换界面 | Toggle GUI
+  "key.togglePerspective": "IN_GAME", // 切换视角 | Toggle Perspective
+  "key.toggleSpectatorShaderEffects": "IN_GAME", // 切换旁观者着色器效果 | Toggle Spectator Shader Effects
+  "key.use": "IN_GAME", // 使用物品/放置方块 | Use Item/Place Block
+}

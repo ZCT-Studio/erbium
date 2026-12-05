@@ -1,0 +1,33 @@
+name: "Help request"
+description: "Ask for help installing, configuring, or using Erbium."
+title: "[Help]: "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search existing issues before submitting. Give your issue a short, specific title.
+
+  - type: textarea
+    id: question
+    attributes:
+      label: "What do you need help with?"
+      description: "Describe your goal and where you are stuck."
+    validations:
+      required: true
+
+  - type: textarea
+    id: tried
+    attributes:
+      label: "Setup and what you tried"
+      description: "Include relevant versions, settings, and any steps you already tried."
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Logs or screenshots"
+      description: "Attach a relevant log excerpt, crash report, or screenshot. Remove credentials and private server addresses."
+    validations:
+      required: false

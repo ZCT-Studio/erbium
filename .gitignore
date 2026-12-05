@@ -1,0 +1,11 @@
+.gradle/
+build/
+build_product/
+run/
+.idea/
+*.iml
+__pycache__/
+release-plan.json
+release-output/
+/private/
+/gradle/local-target.properties

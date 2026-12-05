@@ -1,0 +1,34 @@
+name: "Compatibility request"
+description: "Suggest support for a mod, plugin, loader, or server platform."
+title: "[Compatibility]: "
+labels: ["compatibility", "feature request"]
+type: "Feature"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search existing issues before submitting. Give your issue a short, specific title.
+
+  - type: textarea
+    id: target
+    attributes:
+      label: "Target project or platform"
+      description: "Give its name and a project link if available."
+    validations:
+      required: true
+
+  - type: textarea
+    id: versions
+    attributes:
+      label: "Relevant versions"
+      description: "List the Minecraft, loader or server platform, and target project versions you need."
+    validations:
+      required: true
+
+  - type: textarea
+    id: integration
+    attributes:
+      label: "Requested integration"
+      description: "Describe what should work together and how you would use it."
+    validations:
+      required: true

@@ -1,0 +1,11 @@
+{
+  "template": "platforms/minecraft/src/mixin/erbium.mixins.json",
+  "mixins": [
+    "LegacyButtonRenderMixin", "KeyboardMixin", "DebugKeyHandler",
+    "MouseMixin",
+    "MinecraftMixin",
+    "KeyMappingMixin", "InputIndexMixin", "MinecraftInputMixin", "KeyBindsParent", "ScreenSwitchMixin",
+    "CreateKeysMixin", "PonderKeybindsMixin", "CreateLegacyPonderMixin",
+    "ClientBindingConnectionMixin", "ClientBindingConfigurationMixin"
+  ]
+}

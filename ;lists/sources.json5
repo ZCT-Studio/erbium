@@ -1,0 +1,8 @@
+{
+  "layers": {
+    "client": "minecraft/src/main",
+    "fabric": "fabric/src/main",
+    "forge": "fml/src/forge",
+    "neoforge": "fml/src/neoforge"
+  }
+}

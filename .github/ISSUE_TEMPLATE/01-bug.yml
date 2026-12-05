@@ -1,0 +1,69 @@
+name: "Bug report"
+description: "Report behavior that does not work as expected."
+title: "[Bug]: "
+labels: ["bug"]
+type: "Bug"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search existing issues before submitting. Give your issue a short, specific title.
+
+  - type: dropdown
+    id: runtime
+    attributes:
+      label: Client loader or server platform
+      options:
+        - "Fabric"
+        - "Quilt"
+        - "Forge"
+        - "NeoForge"
+        - "Bukkit"
+        - "Spigot"
+        - "Paper"
+        - "Purpur"
+        - "Folia"
+        - "Other (specify below)"
+    validations:
+      required: true
+
+  - type: input
+    id: minecraft-version
+    attributes:
+      label: Minecraft version
+      description: Enter the exact version. If the client and server differ, list both.
+      placeholder: "e.g. 1.21.11"
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: "Erbium and runtime versions"
+      description: "List the Erbium JAR filename, loader or server version, and Java version. Include both ends for multiplayer."
+    validations:
+      required: true
+
+  - type: textarea
+    id: behavior
+    attributes:
+      label: "Actual and expected behavior"
+      description: "Describe what happened and what you expected."
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Steps to reproduce"
+      description: "List what to install, how to configure it, and which actions reproduce the issue."
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Logs or screenshots"
+      description: "Attach a relevant log excerpt, crash report, or screenshot. Remove credentials and private server addresses."
+    validations:
+      required: false

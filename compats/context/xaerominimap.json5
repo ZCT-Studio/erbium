@@ -1,0 +1,28 @@
+{
+  "gui.xaero_alternative_list_players": "IN_GAME",
+  "gui.xaero_display_all_sets": "IN_GAME",
+  "gui.xaero_enlarge_map": "IN_GAME",
+  "gui.xaero_instant_waypoint": "IN_GAME",
+  "gui.xaero_minimap_server_profiles": "IN_GAME",
+  "gui.xaero_minimap_settings": [
+    "IN_GAME",
+    "gui:xaeroworldmap/map"
+  ],
+  "gui.xaero_new_waypoint": "IN_GAME",
+  "gui.xaero_reverse_entity_radar": "IN_GAME",
+  "gui.xaero_switch_waypoint_set": "IN_GAME",
+  "gui.xaero_toggle_entity_radar": "IN_GAME",
+  "gui.xaero_toggle_grid": "IN_GAME",
+  "gui.xaero_toggle_light_overlay": "IN_GAME",
+  "gui.xaero_toggle_manual_cave_mode": "IN_GAME",
+  "gui.xaero_toggle_map": "IN_GAME",
+  "gui.xaero_toggle_map_waypoints": "IN_GAME",
+  "gui.xaero_toggle_pac_chunk_claims": "IN_GAME",
+  "gui.xaero_toggle_slime": "IN_GAME",
+  "gui.xaero_toggle_tracked_players_in_world": "IN_GAME",
+  "gui.xaero_toggle_tracked_players_on_map": "IN_GAME",
+  "gui.xaero_toggle_waypoints": "IN_GAME",
+  "gui.xaero_waypoints_key": "IN_GAME",
+  "gui.xaero_zoom_in": "IN_GAME",
+  "gui.xaero_zoom_out": "IN_GAME"
+}

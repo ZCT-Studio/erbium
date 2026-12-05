@@ -1,0 +1,10 @@
+{
+  "mod": {
+    "version": "1.0.0",
+    "overrides": {}
+  },
+  "plugin": {
+    "version": "1.0.0",
+    "overrides": {}
+  }
+}

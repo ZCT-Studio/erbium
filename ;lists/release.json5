@@ -1,0 +1,83 @@
+{
+  "platformGroups": {
+    "mod_fabric": [
+      "fabric",
+      "quilt"
+    ],
+    "mod": [
+      "mod_fabric",
+      "forge",
+      "neoforge"
+    ],
+    "plugin_bukkit": [
+      "bukkit",
+      "spigot",
+      "paper",
+      "purpur",
+      "folia"
+    ],
+    "all": [
+      "mod",
+      "plugin_bukkit"
+    ]
+  },
+  "versions": {
+    "1.20": ["mod_fabric", "forge", "plugin_bukkit"],
+    "1.20.1": ["mod_fabric", "forge", "plugin_bukkit"],
+    "1.21": ["all"],
+    "1.21.1": ["all"],
+    "1.21.9": ["all"],
+    "1.21.10": ["all"],
+    "1.21.11": ["all"],
+    "26.1": ["all"],
+    "26.1.1": ["all"],
+    "26.1.2": ["all"],
+    "26.2": ["all"],
+    "26.3": ["all"]
+  },
+  "merges": [
+    {
+      "games": ["1.20", "1.20.1"],
+      "loaders": ["mod_fabric", "forge"]
+    },
+    {
+      "games": ["1.21", "1.21.1"],
+      "loaders": ["mod"]
+    },
+    {
+      "games": ["1.21.9", "1.21.10", "1.21.11"],
+      "loaders": ["mod"]
+    },
+    {
+      "games": [
+        "26.1",
+        "26.1.1",
+        "26.1.2",
+        "26.2",
+        "26.3"
+      ],
+      "loaders": [
+        "mod"
+      ]
+    },
+    {
+      "games": [
+        "1.20",
+        "1.20.1",
+        "1.21",
+        "1.21.1",
+        "1.21.9",
+        "1.21.10",
+        "1.21.11",
+        "26.1",
+        "26.1.1",
+        "26.1.2",
+        "26.2",
+        "26.3"
+      ],
+      "loaders": [
+        "plugin_bukkit"
+      ]
+    }
+  ]
+}

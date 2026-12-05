@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 ZCT Studio
+
+apply plugin: 'io.github.pacifistmc.forgix'
+
+def games = project.ext.forgixGames
+def game = games.first()
+def loaders = project.ext.forgixLoaders
+def output = project.ext.packageDirectory
+def node = 'mc' + game.replace('.', '_')
+
+gradle.projectsEvaluated {
+    def sharedPaths = ['io/github/zct_studio/erbium/api/**', 'io/github/zct_studio/erbium/core/**']
+    def copyManifest = { task, archive ->
+        task.doFirst {
+            new java.util.jar.JarFile(archive.get().asFile).withCloseable { input ->
+                task.manifest.attributes(input.manifest.mainAttributes.collectEntries { name, value ->
+                    [(name.toString()): value]
+                })
+            }
+        }
+    }
+    // Keep the common API and server registry out of Forgix's relocation graph.
+    def jars = loaders.collectEntries { loader ->
+        def target = project(":app:${node}:${loader}")
+        def hasSrg = loader == 'forge' && target.tasks.findByName('remapForgeSrgJar') != null
+        def product = target.tasks.named(loader == 'fabric' ? 'remapJar' : (hasSrg ? 'remapForgeSrgJar' : 'jar'))
+        def runtime = hasSrg ? target.layout.buildDirectory.file("libs/erbium-forge${game}-srg.jar") : product.flatMap { it.archiveFile }
+        def producer = product
+        if (games.size() > 1) {
+            def directory = layout.buildDirectory.dir('forgix-collapsed')
+            runtime = directory.map { it.file("erbium-v${project.version}+${loader}Merged${game}.jar") }
+            producer = tasks.register("collapse${loader.capitalize()}Versions", Exec) {
+                dependsOn 'buildProducts'
+                def python = System.getProperty('os.name').startsWith('Windows') ? ['py', '-3'] : ['python3']
+                commandLine(python + ['-B', '.github/scripts/package_mod.py', '--games', games.join(','),
+                    '--loaders', loader, '--inputs', project.ext.productRoot + '/mod', '--output', directory.get().asFile.absolutePath])
+            }
+        }
+        def selectedArchive = runtime
+        def selectedProducer = producer
+        def staged = tasks.register("prepare${loader.capitalize()}ForMerge", Jar) { task ->
+            archiveFileName = "${loader}-forgix-input.jar"
+            destinationDirectory = layout.buildDirectory.dir('forgix-input')
+            dependsOn(selectedProducer)
+            inputs.file(selectedArchive)
+            from({ zipTree(selectedArchive.get().asFile) }) {
+                exclude(sharedPaths)
+                exclude('META-INF/MANIFEST.MF')
+            }
+            copyManifest(task, selectedArchive)
+        }
+        [(loader): staged]
+    }
+    def destination = project.layout.buildDirectory.dir('forgix')
+    def merged = destination.map { it.file("erbium-${game}-${project.version}-merged.jar") }
+    forgix {
+        archiveBaseName = "erbium-${game}"
+        archiveVersion = project.version.toString()
+        archiveClassifier = 'merged'
+        destinationDirectory = destination
+        fabric { inputJar = jars.fabric.flatMap { it.archiveFile } }
+        if (jars.forge != null) forge { inputJar = jars.forge.flatMap { it.archiveFile } }
+        if (jars.neoforge != null) neoforge { inputJar = jars.neoforge.flatMap { it.archiveFile } }
+    }
+    def stage = tasks.register('stageUniversalMod', Jar) { task ->
+        archiveFileName = "erbium-v${project.version}+universal${game}.jar"
+        destinationDirectory = project.file(output)
+        inputs.file(merged)
+        from({ zipTree(merged.get().asFile) }) { exclude('META-INF/MANIFEST.MF') }
+        copyManifest(task, merged)
+        [':api:common', ':engine:core'].each { module ->
+            from(project(module).sourceSets.main.output) { include(sharedPaths) }
+        }
+    }
+    tasks.named('mergeJars').configure {
+        dependsOn(jars.values())
+        finalizedBy(stage)
+    }
+}

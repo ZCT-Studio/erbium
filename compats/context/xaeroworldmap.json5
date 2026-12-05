@@ -1,0 +1,21 @@
+{
+  "gui.xaero_map_zoom_in": "gui:xaeroworldmap/map",
+  "gui.xaero_map_zoom_out": "gui:xaeroworldmap/map",
+  "gui.xaero_open_map": [
+    "IN_GAME",
+    "gui:xaeroworldmap/map"
+  ],
+  "gui.xaero_open_settings": [
+    "IN_GAME",
+    "gui:xaeroworldmap/map"
+  ],
+  "gui.xaero_quick_confirm": [
+    "IN_GAME",
+    "gui:xaeroworldmap/map"
+  ],
+  "gui.xaero_toggle_dimension": [
+    "IN_GAME",
+    "gui:xaeroworldmap/map"
+  ],
+  "gui.xaero_world_map_server_settings": "IN_GAME"
+}

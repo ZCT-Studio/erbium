@@ -1,0 +1,7 @@
+[versions]
+loom = "1.19.4"
+fabric-loader = "0.20.1"
+
+[plugins]
+fabric-loom = { id = "net.fabricmc.fabric-loom", version.ref = "loom" }
+fabric-remapping = { id = "net.fabricmc.fabric-loom-remap", version.ref = "loom" }

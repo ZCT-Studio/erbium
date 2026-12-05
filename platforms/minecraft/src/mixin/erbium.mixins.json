@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "package": "io.github.zct_studio.erbium.mixin",
+  "clientOnly": true,
+  "mixins": [
+    "CustomPayloadCodecMixin", "ServerBindingConfigurationMixin", "ServerBindingConnectionMixin",
+    "ServerBindingInputMixin"
+  ]
+}

@@ -1,0 +1,4629 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 ZCT Studio
+
+package io.github.zct_studio.erbium.client;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import io.github.zct_studio.erbium.api.Shortcut;
+import io.github.zct_studio.erbium.client.ClientConfig.BindingKind;
+import io.github.zct_studio.erbium.client.ClientConfig.SortMode;
+import io.github.zct_studio.erbium.compats.Compats;
+import io.github.zct_studio.erbium.compats.emi.EmiKeys;
+import io.github.zct_studio.erbium.compats.jech.JechSearch;
+import io.github.zct_studio.erbium.compats.malilib.MaLiLibKeys;
+import io.github.zct_studio.erbium.compats.rei.ReiKeys;
+import io.github.zct_studio.erbium.compats.ipn.IpnKeys;
+import io.github.zct_studio.erbium.core.BindingConflict;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import net.minecraft.ChatFormatting;
+//? if mc >= 26
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+//? else
+//?~ import net.minecraft.client.gui.GuiGraphics;
+//? end
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.gui.screens.Screen;
+//? if mc >= 1.21
+import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
+//? else
+//?~ import net.minecraft.client.gui.screens.controls.KeyBindsScreen;
+//? end
+//? if mc >= 1.21.9
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+//? end
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
+
+final class ErbiumScreen extends Screen {
+    private enum Page { BINDINGS, SERVER, CUSTOM, SETTINGS, DEBUG }
+    private enum SettingsTab { GENERAL, CONFLICTS, BINDINGS, PERSONALIZATION, ABOUT }
+    private static final int WARNING = 0xffffdf57;
+    private static final int INK = 0xffffedf5;
+    private static final int MUTED = 0xffd3a4ba;
+    private static final int ACCENT = 0xffffadc9;
+    private static final int BORDER = 0x80654458;
+    private static final int SURFACE = 0x70160f15;
+    private static final int SIDEBAR_SURFACE = 0xb8140d14;
+    private static final int TOOLBAR_SURFACE = 0xa81c121a;
+    private static final int BUTTON_SURFACE = 0x70160f15;
+    private static final int BUTTON_HOVER = 0x993b2938;
+    private static final int TOOLTIP_SURFACE = 0xff221620;
+    private static final int TOOLTIP_BORDER = 0xff9b637e;
+    private static final int EDGE_MARGIN = 8;
+    private static final long AUTOSAVE_DELAY_NANOS = 350_000_000L;
+    private static final int BODY_TOP = 48;
+    private static final int SETTINGS_TAB_BAR = 28;
+    private static final int ABOUT_FOOTER = 18;
+    private static final int ROW = 25;
+    private static final int NAV_ROW = 21;
+    private static final String VERSION = readVersion();
+    private static final String AUTHORS = "WJiangzhi";
+    private static final String GITHUB_URL = "https://github.com/ZCT-Studio/erbium";
+    private static final String SODIUM_GITHUB_URL = "https://github.com/CaffeineMC/sodium";
+    private static final String MODRINTH_URL = "https://modrinth.com/mod/erbium_ukm";
+    private static final String CURSEFORGE_URL = "https://www.curseforge.com/minecraft/mc-mods/erbium_ukm";
+    private static final String MCMOD_URL = "https://www.mcmod.cn/";
+
+    private enum SourceBadge {
+        MINECRAFT("Minecraft"),
+        NEOFORGE("NeoForge"),
+        FORGE("Forge"),
+        FABRIC("Fabric"),
+        QUILT("Quilt"),
+        ERBIUM("Erbium API");
+
+        private final String label;
+
+        SourceBadge(String label) { this.label = label; }
+        String label() { return label; }
+    }
+
+    private static final SourceBadge LOADER_BADGE = detectLoaderBadge();
+
+    private static SourceBadge detectLoaderBadge() {
+        if (isClassPresent("net.neoforged.fml.ModList") || isClassPresent("net.neoforged.neoforge.common.NeoForge"))
+            return SourceBadge.NEOFORGE;
+        if (isClassPresent("net.minecraftforge.fml.ModList") || isClassPresent("net.minecraftforge.common.MinecraftForge"))
+            return SourceBadge.FORGE;
+        if (isClassPresent("org.quiltmc.loader.api.QuiltLoader"))
+            return SourceBadge.QUILT;
+        if (isClassPresent("net.fabricmc.loader.api.FabricLoader"))
+            return SourceBadge.FABRIC;
+        return SourceBadge.MINECRAFT;
+    }
+
+    private static boolean isClassPresent(String name) {
+        ClassLoader[] loaders = {
+            ErbiumScreen.class.getClassLoader(),
+            net.minecraft.client.Minecraft.class.getClassLoader(),
+            Thread.currentThread().getContextClassLoader()
+        };
+        for (ClassLoader loader : loaders) {
+            if (loader == null) continue;
+            try {
+                Class.forName(name, false, loader);
+                return true;
+            } catch (Throwable ignored) {
+            }
+        }
+        return false;
+    }
+
+    private record Section(String title, List<ClientErbium.Row> rows, int top, String externalProvider,
+                           SourceBadge badge, boolean collapsed, List<String> remoteKeys) {
+        boolean remote() { return !remoteKeys.isEmpty(); }
+        String id() { return (remote() ? remoteCategoryPrefix(rows.get(0)) : "local:") + title; }
+        Section(String title, List<ClientErbium.Row> rows, int top) {
+            this(title, rows, top, null, null, false, List.of());
+        }
+        boolean external() { return externalProvider != null; }
+        boolean defaultCollapsed() { return externalProvider != null; }
+    }
+    private record Draft(String name, String expression) {}
+    private static final BindingConflict[] ALERT_LEVELS = {
+        BindingConflict.NONE, BindingConflict.PARTIAL, BindingConflict.TIMING, BindingConflict.EXACT
+    };
+
+    private record ConflictItem(BindingConflict severity, String ref, String category, String name) {}
+    private record ConflictTarget(BindingConflict severity, String ref, String label) {}
+
+//? if mc < 26
+    private abstract static class ThemedButton extends Button implements LegacyButtonRender {
+        protected ThemedButton(int x, int y, int width, int height, Component text, OnPress press, CreateNarration narration) {
+            super(x, y, width, height, text, press, narration);
+        }
+
+        // In Fabric's runtime namespace this 1.21.11 method is method_75752.
+        //? if loader == fabric && mc < 1.21.11
+        protected void method_75752(GuiGraphics graphics, int x, int y, float delta) {
+        //? else
+//?~         protected void renderContents(GuiGraphics graphics, int x, int y, float delta) {
+        //? end
+            drawThemedContents(graphics, x, y, delta);
+        }
+
+        protected abstract void drawThemedContents(GuiGraphics graphics, int x, int y, float delta);
+
+        @Override public void erbium$renderLegacy(GuiGraphics graphics, int x, int y, float delta) {
+            drawThemedContents(graphics, x, y, delta);
+        }
+    }
+//? else
+//?~     private abstract class ThemedButton extends Button {
+//?~         protected ThemedButton(int x, int y, int width, int height, Component text, OnPress press, CreateNarration narration) {
+//?~             super(x, y, width, height, text, press, narration);
+//?~         }
+//?~
+//?~         // Declare explicitly so 26.4+ (which removed the 4-arg method from AbstractButton) resolves invokevirtual on ThemedButton.
+//?~         protected abstract void extractContents(GuiGraphicsExtractor g, int x, int y, float delta);
+//?~
+//?~         // Minecraft 26.4+ removed (mouseX, mouseY, delta) from AbstractButton.extractContents.
+//?~         protected void extractContents(GuiGraphicsExtractor g) {
+//?~             extractContents(g, renderMouseX, renderMouseY, renderDelta);
+//?~         }
+//?~     }
+//? end
+
+    private final class SidebarButton extends ThemedButton {
+        private final BooleanSupplier selected;
+        private final BindingConflict severity;
+        private final String externalProvider;
+        private final Section section;
+
+        SidebarButton(Component name, int y, BooleanSupplier selected, BindingConflict severity, String externalProvider, Section section, Runnable click) {
+            super(7, y, sidebar - 14, 20, name, ignored -> click.run(), DEFAULT_NARRATION);
+            this.section = section;
+            this.selected = selected;
+            this.severity = severity;
+            this.externalProvider = externalProvider;
+        }
+
+//? if mc >= 1.21.9
+        @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
+            if (section != null && section.remote() && isShiftLeftClick(event)) {
+                toggleRemoteGroup(section);
+                return;
+            }
+            if (externalProvider != null && isShiftLeftClick(event) && openExternalConfig(getMessage().getString(), externalProvider)) return;
+            super.onClick(event, doubleClick);
+        }
+//? else
+//?~         @Override public void onClick(double mouseX, double mouseY) {
+//?~             if (section != null && section.remote() && Screen.hasShiftDown()) {
+//?~                 toggleRemoteGroup(section);
+//?~                 return;
+//?~             }
+//?~             if (externalProvider != null && Screen.hasShiftDown() && openExternalConfig(getMessage().getString(), externalProvider)) return;
+//?~             super.onClick(mouseX, mouseY);
+//?~         }
+//? end
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
+//? end
+            boolean active = selected.getAsBoolean();
+            int left = getX();
+            int top = getY();
+            if (active || (isHovered() || isFocused()))
+                g.fill(left, top, left + getWidth(), top + getHeight(), active ? 0xcc54334a : 0x883b2938);
+            if (active) g.fill(left, top + 3, left + 2, top + 17, ACCENT);
+            boolean remote = section != null && section.remote();
+            boolean externalPage = externalProvider != null || remote;
+            int rightReserve = externalPage ? (active ? 38 : 30) : (active ? 24 : 15);
+            Component text = Component.literal(fitText(this, getMessage(), Math.max(8, getWidth() - rightReserve)));
+            if (active) text = text.copy().withStyle(ChatFormatting.BOLD);
+            int color = client.conflictOptions().category().shows(severity)
+                ? conflictColor(severity) : active ? ACCENT : INK;
+//? if mc >= 26
+            g.text(font, text, left + 8, top + 6, color);
+//? else
+//?~             g.drawString(font, text, left + 8, top + 6, color);
+//? end
+            if (externalPage) {
+                int iconHitLeft = left + getWidth() - 20;
+                boolean iconHovered = x >= iconHitLeft && x < left + getWidth() && y >= top && y < top + getHeight();
+                if (remote) drawRemoteIcon(g, left + getWidth() - 18, top + 2, section, iconHovered);
+                else drawShareIcon(g, left + getWidth() - 18, top + 2, iconHovered ? INK : active ? ACCENT : MUTED);
+                clippedTexts.add(new ClippedText(clipArea, iconHitLeft, top, 20, getHeight(),
+                    label(remote ? "server_group_shift" : "external_open_hint")));
+            }
+        }
+
+//? if mc >= 26
+        private static void drawShareIcon(GuiGraphicsExtractor g, int x, int y, int color) {
+//? else
+//?~         private static void drawShareIcon(GuiGraphics g, int x, int y, int color) {
+//? end
+            // 16x16 external-link icon (2px padding, 2px crisp stroke)
+            // Open box: left, bottom, top-left stub, bottom-right stub
+            g.fill(x + 2, y + 4, x + 4, y + 14, color);
+            g.fill(x + 2, y + 12, x + 12, y + 14, color);
+            g.fill(x + 2, y + 4, x + 7, y + 6, color);
+            g.fill(x + 10, y + 9, x + 12, y + 14, color);
+            // Arrow head (top-right)
+            g.fill(x + 8, y + 2, x + 14, y + 4, color);
+            g.fill(x + 12, y + 2, x + 14, y + 8, color);
+            // Diagonal arrow shaft (2px thick)
+            for (int i = 0; i < 6; i++) {
+                g.fill(x + 6 + i, y + 8 - i, x + 8 + i, y + 10 - i, color);
+            }
+        }
+    }
+
+    private final class SectionHeaderButton extends ThemedButton {
+        private final Section section;
+
+        SectionHeaderButton(Section section, int x, int y, int width) {
+            super(x, y, width, 20, Component.literal(section.title()),
+                ignored -> toggleSection(section), DEFAULT_NARRATION);
+            this.section = section;
+        }
+
+//? if mc >= 1.21.9
+        @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
+            if (openIpnConfigIcon(event.x(), event.button())) return;
+            if (section.remote() && isShiftLeftClick(event)) {
+                toggleRemoteGroup(section);
+                return;
+            }
+            if (section.external() && isShiftLeftClick(event) && openExternalConfig(section.title(), section.externalProvider())) return;
+            super.onClick(event, doubleClick);
+        }
+//? else
+//?~         @Override public void onClick(double mouseX, double mouseY) {
+//?~             if (openIpnConfigIcon(mouseX, 0)) return;
+//?~             if (section.remote() && Screen.hasShiftDown()) {
+//?~                 toggleRemoteGroup(section);
+//?~                 return;
+//?~             }
+//?~             if (section.external() && Screen.hasShiftDown() && openExternalConfig(section.title(), section.externalProvider())) return;
+//?~             super.onClick(mouseX, mouseY);
+//?~         }
+//? end
+
+        private boolean openIpnConfigIcon(double mouseX, int button) {
+            if (!"IPN".equals(section.externalProvider()) || mouseX < getX() + getWidth() - 20
+                || !InputConstants.Type.MOUSE.getOrCreate(button).getName().equals("key.mouse.left")) return false;
+            return openExternalConfig(section.title(), section.externalProvider());
+        }
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int mouseX, int mouseY, float delta) {
+//? end
+            int left = getX();
+            int top = getY();
+            int right = left + getWidth();
+            boolean selected = section.id().equals(activeSection);
+            if ((isHovered() || isFocused())) g.fill(left, top + 2, right, top + 19, 0x553b2938);
+            int color = selected || (isHovered() || isFocused()) ? ACCENT : INK;
+
+            int rightCursor = right - 2;
+            if (section.remote()) {
+                int iconHitLeft = right - 20;
+                boolean iconHovered = mouseX >= iconHitLeft && mouseX < right && mouseY >= top && mouseY < top + 20;
+                drawRemoteIcon(g, right - 18, top + 2, section, iconHovered);
+                clippedTexts.add(new ClippedText(clipArea, iconHitLeft, top, 20, 20, label("server_group_shift")));
+                rightCursor = right - 22;
+            } else if (section.external()) {
+                int iconHitLeft = right - 20;
+                boolean iconHovered = mouseX >= iconHitLeft && mouseX < right && mouseY >= top && mouseY < top + 20;
+                if ("Erbium".equals(section.externalProvider())) {
+                    SPRITE_ERBIUM.draw(g, right - 18, top + 2);
+                } else if ("REI".equals(section.externalProvider())) {
+                    SPRITE_REI.draw(g, right - 18, top + 2);
+                } else if ("MaFgLib".equals(section.externalProvider())) {
+                    SPRITE_MAFGLIB.draw(g, right - 18, top + 2);
+                } else if ("IPN".equals(section.externalProvider())) {
+                    SPRITE_LIBIPN.draw(g, right - 18, top + 2);
+                } else if (EmiKeys.providerName().equals(section.externalProvider())) {
+                    (EmiKeys.isUnofficial() ? SPRITE_EMI_UNOFFICIAL : SPRITE_EMI).draw(g, right - 18, top + 2);
+                } else if ("MaLiLib".equals(section.externalProvider())) {
+                    SPRITE_MALILIB.draw(g, right - 18, top + 2);
+                } else {
+                    SidebarButton.drawShareIcon(g, right - 18, top + 2, iconHovered ? INK : selected ? ACCENT : MUTED);
+                }
+                clippedTexts.add(new ClippedText(clipArea, iconHitLeft, top, 20, 20, label("IPN".equals(section.externalProvider())
+                    && ModMenuConfig.hasScreen("inventoryprofilesnext") ? "ipn.open_config" : "external_open_hint")));
+                rightCursor = right - 22;
+            } else if (section.badge() != null) {
+                drawSourceBadgeIcon(g, right - 18, top + 2, section.badge());
+                rightCursor = right - 22;
+            }
+
+            String providerText = section.remote() ? "Erbium SAPI"
+                : section.externalProvider() != null ? section.externalProvider()
+                : section.badge() != null ? section.badge().label() : null;
+            if (providerText != null) {
+                int maxProvider = Math.max(8, rightCursor - (left + 12));
+                Component providerComp = Component.literal(providerText);
+                int drawW = Math.min(maxProvider, font.width(providerComp));
+                int providerX = Math.max(left + 12, rightCursor - drawW);
+//? if mc >= 26
+                g.text(font, fitText(providerComp, maxProvider, providerX, top, drawW, 20, providerComp), providerX, top + 8, MUTED);
+//? else
+//?~                 g.drawString(font, fitText(providerComp, maxProvider, providerX, top, drawW, 20, providerComp), providerX, top + 8, MUTED);
+//? end
+                rightCursor = providerX - 6;
+            }
+
+            drawFoldArrow(g, left + 2, top + 7, section.collapsed(), color);
+            String countSuffix = section.collapsed() ? " (" + section.rows().size() + ")" : "";
+            int countW = font.width(countSuffix);
+            int titleX = left + 14;
+            int maxTitle = Math.max(8, rightCursor - titleX - countW);
+//? if mc >= 26
+            g.text(font, fitText(this, Component.literal(section.title()), maxTitle), titleX, top + 8, color);
+//? else
+//?~             g.drawString(font, fitText(this, Component.literal(section.title()), maxTitle), titleX, top + 8, color);
+//? end
+            if (!countSuffix.isEmpty()) {
+                int sx = titleX + Math.min(maxTitle, font.width(section.title()));
+//? if mc >= 26
+                if (sx + countW <= rightCursor) g.text(font, countSuffix, sx, top + 8, MUTED);
+//? else
+//?~                 if (sx + countW <= rightCursor) g.drawString(font, countSuffix, sx, top + 8, MUTED);
+//? end
+            }
+            graphicsLine(g, left, right, top + 19);
+        }
+    }
+
+    private final class OptionCheckbox extends ThemedButton {
+        private final boolean checked;
+
+        OptionCheckbox(Component name, int x, int y, int width, boolean checked, Runnable toggle) {
+            super(x, y, width, 20, name, ignored -> toggle.run(), DEFAULT_NARRATION);
+            this.checked = checked;
+        }
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
+//? end
+            drawSettingsFrame(g, this);
+            int left = getX() + getWidth() - 17;
+            int top = getY() + 3;
+            int border = (isHovered() || isFocused()) ? INK : MUTED;
+            g.fill(left, top, left + 14, top + 14, border);
+            g.fill(left + 1, top + 1, left + 13, top + 13, 0xff242424);
+            if (checked) g.fill(left + 3, top + 3, left + 11, top + 11, INK);
+//? if mc >= 26
+            g.text(font, fitText(this, getMessage(), getWidth() - 33), getX() + 8, getY() + 6, INK);
+//? else
+//?~             g.drawString(font, fitText(this, getMessage(), getWidth() - 33), getX() + 8, getY() + 6, INK);
+//? end
+        }
+
+        @Override public void updateWidgetNarration(NarrationElementOutput output) {
+            super.updateWidgetNarration(output);
+            output.add(net.minecraft.client.gui.narration.NarratedElementType.USAGE,
+                label(checked ? "enabled" : "disabled"));
+        }
+    }
+
+    private final class InlineCheckbox extends ThemedButton {
+        private final boolean checked;
+
+        InlineCheckbox(int x, int y, boolean checked, Runnable toggle) {
+            super(x, y, 20, 20, Component.empty(), ignored -> toggle.run(), DEFAULT_NARRATION);
+            this.checked = checked;
+        }
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
+//? end
+            drawSettingsFrame(g, this);
+            int left = getX() + 3;
+            int top = getY() + 3;
+            int border = (isHovered() || isFocused()) ? INK : MUTED;
+            g.fill(left, top, left + 14, top + 14, border);
+            g.fill(left + 1, top + 1, left + 13, top + 13, 0xff242424);
+            if (checked) g.fill(left + 3, top + 3, left + 11, top + 11, INK);
+        }
+    }
+
+    private final class AdvancedSettingsButton extends OutlineButton {
+        private final boolean modified;
+
+        AdvancedSettingsButton(int x, int y, boolean modified, Runnable click) {
+            super(Component.empty(), x, y, 22, ButtonStyle.STANDARD, click);
+            this.modified = modified;
+        }
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
+//? end
+//? if mc >= 26
+            super.extractContents(g, x, y, delta);
+//? else
+//?~             super.drawThemedContents(g, x, y, delta);
+//? end
+            int left = getX() + 5;
+            int top = getY() + 5;
+            int color = (isHovered() || isFocused()) ? INK : modified ? ACCENT : MUTED;
+            int[] knobs = { 2, 8, 4 };
+            for (int row = 0; row < 3; row++) {
+                int ly = top + 1 + row * 4;
+                g.fill(left, ly, left + 12, ly + 1, BORDER);
+                g.fill(left, ly, left + knobs[row], ly + 1, color);
+                g.fill(left + knobs[row], ly - 1, left + knobs[row] + 2, ly + 2, color);
+            }
+        }
+    }
+
+    private final class PopupCloseButton extends OutlineButton {
+        private final boolean accentIdle;
+
+        PopupCloseButton(int x, int y, Runnable click) {
+            this(x, y, 18, false, click);
+        }
+
+        PopupCloseButton(int x, int y, int width, boolean accentIdle, Runnable click) {
+            super(Component.empty(), x, y, width, ButtonStyle.STANDARD, click);
+            this.accentIdle = accentIdle;
+        }
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
+//? end
+//? if mc >= 26
+            super.extractContents(g, x, y, delta);
+//? else
+//?~             super.drawThemedContents(g, x, y, delta);
+//? end
+            int size = 8;
+            int left = getX() + (getWidth() - size - 1) / 2;
+            int top = getY() + (getHeight() - size) / 2;
+            int color = accentIdle ? ACCENT : (isHovered() || isFocused()) ? ACCENT : INK;
+            for (int i = 0; i < size; i++) {
+                g.fill(left + i, top + i, left + i + 2, top + i + 1, color);
+                g.fill(left + size - 1 - i, top + i, left + size + 1 - i, top + i + 1, color);
+            }
+        }
+    }
+
+    private final class PlusButton extends OutlineButton {
+        PlusButton(int x, int y, Runnable click) {
+            super(Component.empty(), x, y, 20, ButtonStyle.STANDARD, click);
+        }
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
+//? end
+//? if mc >= 26
+            super.extractContents(g, x, y, delta);
+//? else
+//?~             super.drawThemedContents(g, x, y, delta);
+//? end
+            int color = (isHovered() || isFocused()) ? ACCENT : INK;
+            int cx = getX() + getWidth() / 2;
+            int cy = getY() + getHeight() / 2;
+            g.fill(cx - 4, cy - 1, cx + 4, cy + 1, color);
+            g.fill(cx - 1, cy - 4, cx + 1, cy + 4, color);
+        }
+    }
+
+    private abstract class SettingsSlider extends AbstractWidget {
+        SettingsSlider(int x, int y, int width, Component name) {
+            super(x, y, width, 20, name);
+        }
+
+        protected final int valueWidth() { return Math.min(62, Math.max(44, getWidth() / 4)); }
+
+        protected final int trackRight() { return getX() + getWidth() - valueWidth() - 10; }
+
+        protected final int trackLeft() {
+            int trackWidth = Math.min(116, Math.max(48, getWidth() / 3));
+            return Math.max(getX() + 56, trackRight() - trackWidth);
+        }
+
+        protected final int trackSpan() { return Math.max(1, trackRight() - trackLeft()); }
+
+//? if mc >= 26
+        protected final void drawValue(GuiGraphicsExtractor g, Component value, int color) {
+//? else
+//?~         protected final void drawValue(GuiGraphics g, Component value, int color) {
+//? end
+            String text = fitText(this, value, valueWidth());
+//? if mc >= 26
+            g.text(font, text, getX() + getWidth() - 8 - font.width(text), getY() + 6, color);
+//? else
+//?~             g.drawString(font, text, getX() + getWidth() - 8 - font.width(text), getY() + 6, color);
+//? end
+        }
+    }
+
+    private final class ConflictSlider extends SettingsSlider {
+        private BindingConflict value;
+        private final Consumer<BindingConflict> onChange;
+        private boolean sliding;
+
+        ConflictSlider(Component name, int x, int y, int width, BindingConflict initial, Consumer<BindingConflict> onChange) {
+            super(x, y, width, name);
+            this.value = initial;
+            this.onChange = onChange;
+        }
+
+        private void setFromMouse(double mouseX) {
+            double ratio = Math.max(0.0, Math.min(1.0, (mouseX - trackLeft()) / (double) trackSpan()));
+            BindingConflict[] levels = ALERT_LEVELS;
+            setValue(levels[(int) Math.round(ratio * (levels.length - 1))]);
+        }
+
+        private void setValue(BindingConflict next) {
+            if (next == value) return;
+            value = next;
+            onChange.accept(next);
+        }
+
+//? if mc >= 1.21.9
+        @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
+            sliding = true;
+            setFromMouse(event.x());
+        }
+
+        @Override protected void onDrag(MouseButtonEvent event, double dx, double dy) {
+            if (sliding) setFromMouse(event.x());
+        }
+
+        @Override public void onRelease(MouseButtonEvent event) {
+            sliding = false;
+        }
+
+        @Override public boolean keyPressed(KeyEvent input) {
+            String key = InputConstants.getKey(input).getName();
+            BindingConflict[] levels = ALERT_LEVELS;
+            if (key.equals("key.keyboard.left") && java.util.Arrays.asList(ALERT_LEVELS).indexOf(value) > 0) {
+                setValue(levels[java.util.Arrays.asList(ALERT_LEVELS).indexOf(value) - 1]);
+                return true;
+            }
+            if (key.equals("key.keyboard.right") && java.util.Arrays.asList(ALERT_LEVELS).indexOf(value) + 1 < levels.length) {
+                setValue(levels[java.util.Arrays.asList(ALERT_LEVELS).indexOf(value) + 1]);
+                return true;
+            }
+            return super.keyPressed(input);
+        }
+//? else
+//?~         @Override public void onClick(double mouseX, double mouseY) {
+//?~             sliding = true;
+//?~             setFromMouse(mouseX);
+//?~         }
+//?~
+//?~         @Override protected void onDrag(double mouseX, double mouseY, double dx, double dy) {
+//?~             if (sliding) setFromMouse(mouseX);
+//?~         }
+//?~
+//?~         @Override public void onRelease(double mouseX, double mouseY) {
+//?~             sliding = false;
+//?~         }
+//?~
+//?~         @Override public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+//?~             String key = InputConstants.getKey(keyCode, scanCode).getName();
+//?~             BindingConflict[] levels = ALERT_LEVELS;
+//?~             if (key.equals("key.keyboard.left") && java.util.Arrays.asList(ALERT_LEVELS).indexOf(value) > 0) {
+//?~                 setValue(levels[java.util.Arrays.asList(ALERT_LEVELS).indexOf(value) - 1]);
+//?~                 return true;
+//?~             }
+//?~             if (key.equals("key.keyboard.right") && java.util.Arrays.asList(ALERT_LEVELS).indexOf(value) + 1 < levels.length) {
+//?~                 setValue(levels[java.util.Arrays.asList(ALERT_LEVELS).indexOf(value) + 1]);
+//?~                 return true;
+//?~             }
+//?~             return super.keyPressed(keyCode, scanCode, modifiers);
+//?~         }
+//? end
+
+//? if mc >= 26
+        protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
+            extractWidgetRenderState(g, renderMouseX, renderMouseY, renderDelta);
+        }
+
+        @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+//? else
+//?~         @Override public void renderWidget(GuiGraphics g, int mouseX, int mouseY, float delta) {
+//? end
+            boolean highlighted = (isHovered() || isFocused()) || sliding;
+            int left = getX();
+            int top = getY();
+            int right = left + getWidth();
+            int bottom = top + getHeight();
+            g.fill(left, top, right, bottom, highlighted ? BUTTON_HOVER : BUTTON_SURFACE);
+            int stroke = 0x40000000 | ((highlighted ? 0x00fff1f8 : ACCENT) & 0xffffff);
+            g.fill(left, top, right, top + 1, stroke);
+            g.fill(left, bottom - 1, right, bottom, stroke);
+            g.fill(left, top + 1, left + 1, bottom - 1, stroke);
+            g.fill(right - 1, top + 1, right, bottom - 1, stroke);
+
+            int tLeft = trackLeft();
+            int tRight = trackRight();
+            int span = trackSpan();
+            int cy = top + getHeight() / 2;
+            int maxOrdinal = ALERT_LEVELS.length - 1;
+            int thumbX = tLeft + span * java.util.Arrays.asList(ALERT_LEVELS).indexOf(value) / maxOrdinal;
+            int fillColor = value == BindingConflict.NONE ? MUTED : conflictColor(value);
+
+//? if mc >= 26
+            g.text(font, fitText(this, getMessage(), Math.max(8, tLeft - left - 16)), left + 8, top + 6, INK);
+//? else
+//?~             g.drawString(font, fitText(this, getMessage(), Math.max(8, tLeft - left - 16)), left + 8, top + 6, INK);
+//? end
+            g.fill(tLeft, cy - 1, tRight, cy + 1, BORDER);
+            if (thumbX > tLeft) g.fill(tLeft, cy - 1, thumbX, cy + 1, fillColor);
+            for (int i = 0; i <= maxOrdinal; i++) {
+                int tickX = tLeft + span * i / maxOrdinal;
+                g.fill(tickX, cy - 3, tickX + 1, cy + 3, i <= java.util.Arrays.asList(ALERT_LEVELS).indexOf(value) ? fillColor : BORDER);
+            }
+            g.fill(thumbX - 3, cy - 5, thumbX + 3, cy + 5, highlighted ? 0xfffff1f8 : ACCENT);
+
+            drawValue(g, conflictLevelLabel(value), fillColor);
+        }
+
+        @Override protected void updateWidgetNarration(NarrationElementOutput output) {
+            defaultButtonNarrationText(output);
+        }
+    }
+
+    private final class HoldSlider extends SettingsSlider {
+        private int milliseconds = client.conflictOptions().holdMs();
+        private boolean sliding;
+
+        HoldSlider(int x, int y, int width) {
+            super(x, y, width, label("hold_threshold"));
+        }
+
+        private void slide(double x) {
+            double ratio = Math.max(0.0, Math.min(1.0, (x - trackLeft()) / trackSpan()));
+            milliseconds = 50 + (int) Math.round(ratio * 195) * 10;
+        }
+
+        private void save(int value) {
+            error = null;
+            client.saveHoldThreshold(value, failure -> showError(label("save_failed", failure.getMessage())));
+            milliseconds = value;
+        }
+
+//? if mc >= 1.21.9
+        @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
+            if (event.x() >= trackRight() + 4) {
+                if (doubleClick) minecraft.schedule(this::editValue);
+            } else if (event.x() >= trackLeft() - 4) {
+                sliding = true;
+                slide(event.x());
+            }
+        }
+
+        @Override protected void onDrag(MouseButtonEvent event, double dx, double dy) {
+            if (sliding) slide(event.x());
+        }
+
+        @Override public void onRelease(MouseButtonEvent event) {
+            if (!sliding) return;
+            sliding = false;
+            save(milliseconds);
+        }
+//? else
+//?~         @Override public void onClick(double mouseX, double mouseY) {
+//?~             if (mouseX >= trackRight() + 4) {
+//?~                 if (lastClickDouble) minecraft.tell(this::editValue);
+//?~             } else if (mouseX >= trackLeft() - 4) {
+//?~                 sliding = true;
+//?~                 slide(mouseX);
+//?~             }
+//?~         }
+//?~
+//?~         @Override protected void onDrag(double mouseX, double mouseY, double dx, double dy) {
+//?~             if (sliding) slide(mouseX);
+//?~         }
+//?~
+//?~         @Override public void onRelease(double mouseX, double mouseY) {
+//?~             if (!sliding) return;
+//?~             sliding = false;
+//?~             save(milliseconds);
+//?~         }
+//? end
+
+        private void editValue() {
+            var input = new SearchField(trackRight() + 4, getY(), valueWidth() - 2, 20, Component.literal("ms")) {
+                private void commit() {
+                    if (getValue().matches("[0-9]{1,4}")) save(Math.max(50, Math.min(2000, Integer.parseInt(getValue()))));
+                    paneWidgets.remove(this);
+                    removeWidget(this);
+                }
+
+                @Override public void setFocused(boolean focused) {
+                    boolean wasFocused = isFocused();
+                    super.setFocused(focused);
+                    if (wasFocused && !focused) commit();
+                }
+
+//? if mc >= 1.21.9
+                @Override public boolean keyPressed(KeyEvent event) {
+                    if (InputConstants.getKey(event).getName().equals("key.keyboard.enter")) {
+                        ErbiumScreen.this.setFocused(null);
+                        return true;
+                    }
+                    return super.keyPressed(event);
+                }
+//? else
+//?~                 @Override public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+//?~                     if (InputConstants.getKey(keyCode, scanCode).getName().equals("key.keyboard.enter")) {
+//?~                         ErbiumScreen.this.setFocused(null);
+//?~                         return true;
+//?~                     }
+//?~                     return super.keyPressed(keyCode, scanCode, modifiers);
+//?~                 }
+//? end
+            };
+            input.setMaxLength(4);
+            input.setValue(Integer.toString(milliseconds));
+            addWidget(input);
+            paneWidgets.add(0, input);
+            ErbiumScreen.this.setFocused(input);
+        }
+
+//? if mc >= 26
+        protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
+            extractWidgetRenderState(g, renderMouseX, renderMouseY, renderDelta);
+        }
+
+        @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~         @Override public void renderWidget(GuiGraphics g, int x, int y, float delta) {
+//? end
+            int center = getY() + 10;
+            int thumb = trackLeft() + (milliseconds - 50) * trackSpan() / 1950;
+            drawSettingsFrame(g, this);
+//? if mc >= 26
+            g.text(font, fitText(this, getMessage(), trackLeft() - getX() - 14), getX() + 8, getY() + 6, INK);
+//? else
+//?~             g.drawString(font, fitText(this, getMessage(), trackLeft() - getX() - 14), getX() + 8, getY() + 6, INK);
+//? end
+            g.fill(trackLeft(), center - 1, trackRight(), center + 1, BORDER);
+            g.fill(trackLeft(), center - 1, thumb, center + 1, ACCENT);
+            g.fill(thumb - 2, center - 5, thumb + 3, center + 5, ACCENT);
+            drawValue(g, Component.literal(milliseconds + " ms"), ACCENT);
+        }
+
+        @Override protected void updateWidgetNarration(NarrationElementOutput output) {
+            defaultButtonNarrationText(output);
+        }
+    }
+
+//? if mc >= 26
+    private static void drawSettingsFrame(GuiGraphicsExtractor g, AbstractWidget widget) {
+//? else
+//?~     private static void drawSettingsFrame(GuiGraphics g, AbstractWidget widget) {
+//? end
+        int left = widget.getX(), top = widget.getY(), right = left + widget.getWidth(), bottom = top + widget.getHeight();
+        boolean focused = widget.isHovered() || widget.isFocused();
+        int stroke = focused ? 0x40fff1f8 : (ACCENT & 0xffffff) | 0x40000000;
+        g.fill(left, top, right, bottom, focused ? BUTTON_HOVER : BUTTON_SURFACE);
+        g.fill(left, top, right, top + 1, stroke);
+        g.fill(left, bottom - 1, right, bottom, stroke);
+        g.fill(left, top + 1, left + 1, bottom - 1, stroke);
+        g.fill(right - 1, top + 1, right, bottom - 1, stroke);
+    }
+
+    private enum ButtonStyle { STANDARD, ADD, LINK }
+
+    private class OutlineButton extends ThemedButton {
+        private final ButtonStyle style;
+        private int bindingColor;
+        private boolean cycleHotbar;
+
+        OutlineButton(Component name, int x, int y, int width, ButtonStyle style, Runnable click) {
+            super(x, y, width, 20, name, ignored -> click.run(), DEFAULT_NARRATION);
+            this.style = style;
+        }
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
+//? end
+            boolean highlighted = active && ((isHovered() || isFocused()) || recordingButton == this);
+            int rgb = (!active ? MUTED : highlighted ? 0x00fff1f8 : ACCENT) & 0xffffff;
+            int opacity = !active ? 0x26000000 : style == ButtonStyle.ADD ? 0x80000000 : 0x40000000;
+            int left = getX();
+            int top = getY();
+            int right = left + getWidth();
+            int bottom = top + getHeight();
+            g.fill(left, top, right, bottom, highlighted ? BUTTON_HOVER : BUTTON_SURFACE);
+            int stroke = opacity | rgb;
+            g.fill(left, top, right, top + 1, stroke);
+            g.fill(left, bottom - 1, right, bottom, stroke);
+            g.fill(left, top + 1, left + 1, bottom - 1, stroke);
+            g.fill(right - 1, top + 1, right, bottom - 1, stroke);
+
+            int color = !active ? MUTED : bindingColor != 0 ? bindingColor : highlighted || style == ButtonStyle.ADD ? ACCENT : INK;
+            if (style == ButtonStyle.ADD) {
+//? if mc >= 26
+                g.centeredText(font, fitText(this, getMessage(), getWidth() - 8), left + getWidth() / 2, top + 6, color);
+//? else
+//?~                 g.drawCenteredString(font, fitText(this, getMessage(), getWidth() - 8), left + getWidth() / 2, top + 6, color);
+//? end
+            } else if (style == ButtonStyle.LINK) {
+//? if mc >= 26
+                g.text(font, fitText(this, getMessage(), getWidth() - 26), left + 9, top + 6, color);
+//? else
+//?~                 g.drawString(font, fitText(this, getMessage(), getWidth() - 26), left + 9, top + 6, color);
+//? end
+                for (int column = 0; column < 5; column++) {
+                    int arrow = right - 13 + column;
+                    g.fill(arrow, top + 6 + column, arrow + 1, top + 15 - column, color);
+                }
+            } else if (!(this instanceof SortButton) && !(this instanceof FilterButton) && !(this instanceof ResetButton)
+                    && !(this instanceof AdvancedSettingsButton) && !(this instanceof PopupCloseButton)
+                    && !(this instanceof PlusButton)) {
+                var message = getMessage();
+                if (cycleHotbar && !hotbarLabels.isEmpty()) {
+                    int slot = (int) Math.floorMod(TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - hotbarCycleStart), hotbarLabels.size());
+                    message = message.copy().append(" + ").append(fixedKeyLabel(hotbarLabels.get(slot)));
+                }
+//? if mc >= 26
+                g.centeredText(font, fitComponent(this, message, getWidth() - 6), left + getWidth() / 2, top + 6, color);
+//? else
+//?~                 g.drawCenteredString(font, fitComponent(this, message, getWidth() - 6), left + getWidth() / 2, top + 6, color);
+//? end
+            }
+        }
+    }
+
+    private final class SortButton extends OutlineButton {
+        SortButton(int x) {
+            super(Component.empty(), x, 15, 22, ButtonStyle.STANDARD, ErbiumScreen.this::cycleSort);
+        }
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
+//? end
+//? if mc >= 26
+            super.extractContents(g, x, y, delta);
+//? else
+//?~             super.drawThemedContents(g, x, y, delta);
+//? end
+            int left = getX() + 5;
+            int top = getY() + 5;
+            boolean reverse = sortMode == SortMode.TEXT_DESC || sortMode == SortMode.MINECRAFT_FIRST;
+            for (int row = 0; row < 3; row++) {
+                int line = top + 1 + row * 4;
+                int length = 3 + (reverse ? row : 2 - row) * 2;
+                g.fill(left, line, left + length, line + 1, ACCENT);
+            }
+            if (sortMode == SortMode.MOD_FIRST || sortMode == SortMode.MINECRAFT_FIRST) {
+                g.fill(left + 9, top + 3, left + 12, top + 8, ACCENT);
+            } else {
+                g.fill(left + 10, top + 1, left + 11, top + 9, ACCENT);
+                int tip = reverse ? top + 1 : top + 8;
+                g.fill(left + 9, tip, left + 12, tip + 1, ACCENT);
+            }
+        }
+    }
+
+    private enum FilterMode { ALL, CONFLICTS, UNBOUND }
+
+    private final class FilterButton extends OutlineButton {
+        FilterButton(int x) {
+            super(Component.empty(), x, 15, 22, ButtonStyle.STANDARD, ErbiumScreen.this::cycleFilter);
+        }
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
+//? end
+//? if mc >= 26
+            super.extractContents(g, x, y, delta);
+//? else
+//?~             super.drawThemedContents(g, x, y, delta);
+//? end
+            int left = getX() + 5;
+            int top = getY() + 5;
+            switch (filterMode) {
+                case ALL -> {
+                    for (int row = 0; row < 3; row++) {
+                        int line = top + row * 4;
+                        g.fill(left, line, left + 2, line + 2, ACCENT);
+                        g.fill(left + 4, line, left + 12, line + 2, ACCENT);
+                    }
+                }
+                case CONFLICTS -> {
+                    g.fill(left + 5, top, left + 7, top + 6, ACCENT);
+                    g.fill(left + 5, top + 8, left + 7, top + 10, ACCENT);
+                }
+                case UNBOUND -> {
+                    g.fill(left, top + 3, left + 4, top + 7, ACCENT);
+                    g.fill(left + 8, top + 3, left + 12, top + 7, ACCENT);
+                    g.fill(left + 5, top + 1, left + 7, top + 3, ACCENT);
+                    g.fill(left + 5, top + 7, left + 7, top + 9, ACCENT);
+                }
+            }
+        }
+    }
+
+    private final class ResetButton extends OutlineButton {
+        ResetButton(Component name, int x, int y, int width, Runnable action) {
+            super(name, x, y, width, ButtonStyle.STANDARD, action);
+        }
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
+//? end
+//? if mc >= 26
+            super.extractContents(g, x, y, delta);
+//? else
+//?~             super.drawThemedContents(g, x, y, delta);
+//? end
+            int left = getX() + (getWidth() < 24 ? 3 : getWidth() - 16);
+            int top = getY() + 5;
+            int color = (isHovered() || isFocused()) ? ACCENT : INK;
+            g.fill(left + 3, top, left + 8, top + 1, color);
+            g.fill(left + 8, top + 1, left + 9, top + 3, color);
+            g.fill(left + 9, top + 3, left + 10, top + 7, color);
+            g.fill(left + 8, top + 7, left + 9, top + 9, color);
+            g.fill(left + 3, top + 9, left + 8, top + 10, color);
+            g.fill(left + 2, top + 7, left + 3, top + 9, color);
+            g.fill(left + 1, top, left + 2, top + 5, color);
+            g.fill(left + 1, top + 4, left + 6, top + 5, color);
+//? if mc >= 26
+            if (getWidth() >= 24) g.text(font, fitText(this, getMessage(), getWidth() - 27), getX() + 8, getY() + 6, color);
+//? else
+//?~             if (getWidth() >= 24) g.drawString(font, fitText(this, getMessage(), getWidth() - 27), getX() + 8, getY() + 6, color);
+//? end
+        }
+    }
+
+//? if mc >= 26
+    private static void drawCrystal(GuiGraphicsExtractor g, int x, int y) {
+//? else
+//?~     private static void drawCrystal(GuiGraphics g, int x, int y) {
+//? end
+        crystalFace(g, x, y, 0xff9d386d, 20, 0, 24, 4, 24, 22, 20, 26, 13, 26, 10, 23, 10, 11, 1, 11, 0, 8, 0, 4, 3, 0);
+        crystalFace(g, x, y, 0xfffff3fa, 3, 0, 20, 0, 17, 5, 5, 5);
+        crystalFace(g, x, y, 0xfff3b1d4, 0, 4, 3, 0, 5, 5, 1, 11, 0, 8);
+        crystalFace(g, x, y, 0xffffcde5, 5, 5, 17, 5, 13, 11, 1, 11);
+        crystalFace(g, x, y, 0xffffebf6, 17, 5, 17, 20, 10, 23, 10, 11, 13, 11);
+        crystalFace(g, x, y, 0xffdc75ad, 20, 0, 24, 4, 24, 22, 17, 20, 17, 5);
+        crystalFace(g, x, y, 0xffed98c4, 10, 23, 17, 20, 24, 22, 20, 26, 13, 26);
+        int arrow = 0xffd55f9c;
+        g.fill(x + 15, y + 9, x + 16, y + 17, arrow);
+        g.fill(x + 12, y + 16, x + 16, y + 17, arrow);
+        g.fill(x + 12, y + 15, x + 13, y + 18, arrow);
+        g.fill(x + 13, y + 14, x + 14, y + 15, arrow);
+        g.fill(x + 13, y + 18, x + 14, y + 19, arrow);
+    }
+
+//? if mc >= 26
+    private static void crystalFace(GuiGraphicsExtractor g, int x, int y, int color, int... points) {
+//? else
+//?~     private static void crystalFace(GuiGraphics g, int x, int y, int color, int... points) {
+//? end
+        for (int row = 0; row < 26; row++) {
+            double scanY = row + 0.5;
+            double left = Double.POSITIVE_INFINITY, right = Double.NEGATIVE_INFINITY;
+            for (int i = 0, j = points.length - 2; i < points.length; j = i, i += 2) {
+                int a = points[j + 1], b = points[i + 1];
+                if ((a > scanY) == (b > scanY)) continue;
+                double edge = points[j] + (scanY - a) * (points[i] - points[j]) / (b - a);
+                left = Math.min(left, edge);
+                right = Math.max(right, edge);
+            }
+            if (left < right) g.fill(x + (int) Math.round(left), y + row, x + (int) Math.round(right), y + row + 1, color);
+        }
+    }
+
+    private ResetButton addReset(Component name, int x, int y, int width, Runnable action) {
+        var button = new ResetButton(name, x, y, width, action);
+        addWidget(button);
+        paneWidgets.add(button);
+        return button;
+    }
+
+    private enum ClipArea { FREE, NAV, PANE, POPUP }
+
+    private record ClippedText(ClipArea area, int x, int y, int w, int h, Component full) {}
+
+    private static final String ELLIPSIS = "...";
+    private final List<ClippedText> clippedTexts = new ArrayList<>();
+    private ClipArea clipArea = ClipArea.FREE;
+
+    private String fitText(Component text, int width) {
+        return font.width(text) <= width ? text.getString()
+            : font.plainSubstrByWidth(text.getString(), Math.max(0, width - font.width(ELLIPSIS))) + ELLIPSIS;
+    }
+
+    /** Fits text into a width, and remembers the full text so hovering the given area shows it in a tooltip. */
+    private String fitText(Component text, int width, int x, int y, int w, int h, Component full) {
+        if (font.width(text) > width) clippedTexts.add(new ClippedText(clipArea, x, y, w, h, full));
+        return fitText(text, width);
+    }
+
+    private String fitText(AbstractWidget owner, Component text, int width) {
+        return fitText(text, width, owner.getX(), owner.getY(), owner.getWidth(), owner.getHeight(), text);
+    }
+
+    private String fitText(AbstractWidget owner, Component text, int width, Component full) {
+        return fitText(text, width, owner.getX(), owner.getY(), owner.getWidth(), owner.getHeight(), full);
+    }
+
+    /** Keeps the message's own styling when it fits; otherwise falls back to a truncated plain string. */
+    private Component fitComponent(AbstractWidget owner, Component text, int width) {
+        if (font.width(text) <= width) return text;
+        return Component.literal(fitText(owner, text, width));
+    }
+
+    private Component hoveredClip(int mouseX, int mouseY) {
+        for (int i = clippedTexts.size() - 1; i >= 0; i--) {
+            var clip = clippedTexts.get(i);
+            if (popupRef != null ? clip.area() != ClipArea.POPUP : clip.area() == ClipArea.POPUP) continue;
+            if (mouseX < clip.x() || mouseX >= clip.x() + clip.w() || mouseY < clip.y() || mouseY >= clip.y() + clip.h()) continue;
+            switch (clip.area()) {
+                case PANE -> { if (mouseX < sidebar + 1 || mouseY < BODY_TOP || mouseY >= bodyBottom) continue; }
+                case NAV -> { if (mouseX >= sidebar || mouseY < BODY_TOP || mouseY >= navBottom) continue; }
+                default -> {}
+            }
+            return clip.full();
+        }
+        return null;
+    }
+
+    private class SearchField extends EditBox {
+        private static final int HORIZONTAL_INSET = 5;
+        private static final int VERTICAL_INSET = 6;
+        private static final int CLEAR_WIDTH = 14;
+
+        SearchField(int x, int y, int width, int height) {
+            this(x, y, width, height, label("search"));
+        }
+
+        SearchField(int x, int y, int width, int height, Component prompt) {
+            super(font, x + HORIZONTAL_INSET, y + VERTICAL_INSET, Math.max(1, width - 2 * HORIZONTAL_INSET - CLEAR_WIDTH),
+                height - 2 * VERTICAL_INSET, prompt);
+            setBordered(false);
+            setHint(prompt.copy().withStyle(s -> s.withColor(MUTED & 0xffffff)));
+            setTextColor(INK);
+        }
+
+        boolean canClear() { return !getValue().isEmpty(); }
+
+        private int outerRight() { return getX() + getWidth() + HORIZONTAL_INSET + CLEAR_WIDTH; }
+
+        private boolean clearHit(double x, double y) {
+            return canClear() && x >= outerRight() - CLEAR_WIDTH && isMouseOver(x, y);
+        }
+
+//? if mc >= 1.21.9
+        @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
+            if (clearHit(event.x(), event.y())) {
+                setValue("");
+                return;
+            }
+            super.onClick(event, doubleClick);
+        }
+//? else
+//?~         @Override public void onClick(double mouseX, double mouseY) {
+//?~             if (clearHit(mouseX, mouseY)) {
+//?~                 setValue("");
+//?~                 return;
+//?~             }
+//?~             super.onClick(mouseX, mouseY);
+//?~         }
+//? end
+
+        @Override public boolean isMouseOver(double x, double y) {
+            return isActive() && isVisible()
+                && x >= getX() - HORIZONTAL_INSET && x < outerRight()
+                && y >= getY() - VERTICAL_INSET && y < getY() + getHeight() + VERTICAL_INSET;
+        }
+
+//? if mc >= 26
+        private static final java.lang.invoke.MethodHandle SUPER_EDITBOX_EXTRACT = resolveEditBoxExtract();
+
+        private static java.lang.invoke.MethodHandle resolveEditBoxExtract() {
+            if (!IS_26_4) return null;
+            try {
+                return java.lang.invoke.MethodHandles.lookup().findSpecial(
+                    EditBox.class, "extractWidgetRenderState",
+                    java.lang.invoke.MethodType.methodType(void.class, GuiGraphicsExtractor.class),
+                    SearchField.class);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("Cannot resolve 26.4+ EditBox.extractWidgetRenderState", e);
+            }
+        }
+
+        public void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
+            extractWidgetRenderState(graphics, guiMouseX(graphics), guiMouseY(graphics), guiPartialTicks(graphics));
+        }
+
+        @Override public void extractWidgetRenderState(GuiGraphicsExtractor graphics, int x, int y, float delta) {
+//? else
+//?~         @Override public void renderWidget(GuiGraphics graphics, int x, int y, float delta) {
+//? end
+            int left = getX() - HORIZONTAL_INSET;
+            int top = getY() - VERTICAL_INSET;
+            int right = outerRight();
+            int bottom = getY() + getHeight() + VERTICAL_INSET;
+            boolean highlighted = isFocused() || isHovered();
+            int stroke = 0x40000000 | ((highlighted ? 0x00fff1f8 : ACCENT) & 0xffffff);
+            graphics.fill(left, top, right, bottom, highlighted ? BUTTON_HOVER : BUTTON_SURFACE);
+            graphics.fill(left, top, right, top + 1, stroke);
+            graphics.fill(left, bottom - 1, right, bottom, stroke);
+            graphics.fill(left, top + 1, left + 1, bottom - 1, stroke);
+            graphics.fill(right - 1, top + 1, right, bottom - 1, stroke);
+            graphics.enableScissor(getX(), top + 1, getX() + getWidth(), bottom - 1);
+//? if mc >= 26
+            if (IS_26_4) {
+                try { SUPER_EDITBOX_EXTRACT.invoke(this, graphics); }
+                catch (RuntimeException | Error e) { throw e; }
+                catch (Throwable e) { throw new IllegalStateException(e); }
+            } else {
+                super.extractWidgetRenderState(graphics, x, y, delta);
+            }
+//? else
+//?~             super.renderWidget(graphics, x, y, delta);
+//? end
+            graphics.disableScissor();
+//? if mc >= 26
+            if (canClear()) graphics.centeredText(font, "×", right - CLEAR_WIDTH / 2, top + 6,
+//? else
+//?~             if (canClear()) graphics.drawCenteredString(font, "×", right - CLEAR_WIDTH / 2, top + 6,
+//? end
+                clearHit(x, y) ? INK : MUTED);
+        }
+    }
+
+    private final class CustomName extends SearchField {
+        private final String ref;
+        private boolean editing;
+
+        CustomName(ClientErbium.Row row, int x, int y, int width, String value) {
+            super(x, y, width, 20, label("unnamed"));
+            ref = row.ref();
+            setMaxLength(80);
+            setValue(value);
+            setEditable(false);
+        }
+
+        @Override boolean canClear() { return editing && super.canClear(); }
+
+        void beginEditing() {
+            editing = true;
+            setEditable(true);
+            ErbiumScreen.this.setFocused(this);
+        }
+
+//? if mc >= 1.21.9
+        @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
+            if (doubleClick) beginEditing();
+            if (editing) super.onClick(event, doubleClick);
+        }
+//? else
+//?~         @Override public void onClick(double mouseX, double mouseY) {
+//?~             if (lastClickDouble) beginEditing();
+//?~             if (editing) super.onClick(mouseX, mouseY);
+//?~         }
+//? end
+
+        @Override public void setFocused(boolean focused) {
+            super.setFocused(focused);
+            if (!focused) {
+                editing = false;
+                setEditable(false);
+            }
+        }
+
+//? if mc >= 26
+        @Override public void extractWidgetRenderState(GuiGraphicsExtractor g) {
+            extractWidgetRenderState(g, renderMouseX, renderMouseY, renderDelta);
+        }
+
+        @Override public void extractWidgetRenderState(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~         @Override public void renderWidget(GuiGraphics g, int x, int y, float delta) {
+//? end
+            int color = failedRows.contains(ref) ? WARNING : INK;
+            setTextColor(color);
+            if (editing) {
+//? if mc >= 26
+                super.extractWidgetRenderState(g, x, y, delta);
+//? else
+//?~                 super.renderWidget(g, x, y, delta);
+//? end
+                return;
+            }
+            Component title = getValue().isBlank() ? label("unnamed") : Component.literal(getValue());
+            String text = fitText(this, title, getWidth());
+//? if mc >= 26
+            g.text(font, text, getX(), getY(), color);
+//? else
+//?~             g.drawString(font, text, getX(), getY(), color);
+//? end
+            g.fill(getX(), getY() + 9, getX() + font.width(text), getY() + 10, color);
+        }
+    }
+
+    @FunctionalInterface
+    private interface Edit { void apply() throws IOException; }
+
+    private final ClientErbium client;
+    private final Screen parent;
+    private final KeyBindsScreen vanilla;
+    private final List<AbstractWidget> navWidgets = new ArrayList<>();
+    private final List<AbstractWidget> settingsTabWidgets = new ArrayList<>();
+    private final List<AbstractWidget> paneWidgets = new ArrayList<>();
+    private final List<AbstractWidget> popupWidgets = new ArrayList<>();
+    private final Map<AbstractWidget, List<Component>> tooltips = new HashMap<>();
+    private final Map<AbstractWidget, List<ConflictTarget>> conflictTargets = new HashMap<>();
+    private AbstractWidget conflictJumpWidget;
+    private int conflictJumpIndex;
+    private String flashRowRef;
+    private long flashRowUntil;
+    private String popupRef;
+    private ClientErbium.Row popupRow;
+    private int popupX, popupY, popupW, popupH;
+    private boolean rowsDirty;
+    private final Map<String, Draft> drafts = new HashMap<>();
+    private final Set<String> failedRows = new java.util.HashSet<>();
+    private final Set<String> held = new LinkedHashSet<>();
+    private final Set<String> captured = new LinkedHashSet<>();
+    private final Map<String, List<ConflictItem>> conflicts = new HashMap<>();
+    private final Map<String, BindingConflict> categoryConflicts = new HashMap<>();
+    private BindingConflict customConflict = BindingConflict.NONE;
+    private List<Section> categories = List.of();
+    private final Map<String, Boolean> collapsedCategories = new HashMap<>();
+    private String autoExpandedCategory;
+    private final long hotbarCycleStart = System.nanoTime();
+    private List<String> hotbarLabels = List.of();
+    private List<ClientErbium.Row> allRows = List.of();
+    private List<Section> sections = List.of();
+    private Page page = Page.BINDINGS;
+    private SettingsTab settingsTab = SettingsTab.GENERAL;
+    private boolean creditsCollapsed;
+    private final boolean serverReview;
+    private int serverRevision;
+    private double scroll;
+    private final SmoothListScroll paneWheel = new SmoothListScroll();
+    private final SmoothListScroll navWheel = new SmoothListScroll();
+    private double navScroll;
+    private boolean draggingPane, draggingNav;
+    private double thumbOffset;
+    private String query = "";
+    private String activeSection;
+    private String recording;
+    private boolean redirectTarget;
+    private Button recordingButton;
+    private Component error;
+    private long saveAfter = Long.MAX_VALUE;
+    private EditBox search;
+    private Button done;
+    private Button leaveServer;
+    private long errorUntil;
+    private long reviewHintUntil;
+    private Button conflictFilter;
+    private Button settingsButton;
+    private SortButton sortButton;
+    private SortMode sortMode = SortMode.MOD_FIRST;
+    private FilterMode filterMode = FilterMode.ALL;
+    private int sidebar;
+    private int bodyBottom;
+    private int navBottom;
+    private int debugClicks;
+    private long debugClickStart;
+//? if mc >= 26
+//?~     private int renderMouseX = -1;
+//?~     private int renderMouseY = -1;
+//?~     private float renderDelta;
+//? end
+//? if mc < 1.21.9
+//?~     private long lastClickAt;
+//?~     private double lastClickX;
+//?~     private double lastClickY;
+//?~     private boolean lastClickDouble;
+//? end
+    private int bodyHeight;
+    private int contentEnd;
+
+    ErbiumScreen(ClientErbium client, Screen parent, KeyBindsScreen vanilla) {
+        this(client, parent, vanilla, false);
+    }
+
+    ErbiumScreen(ClientErbium client, Screen parent, KeyBindsScreen vanilla, boolean serverReview) {
+        super(label(serverReview ? "server_review" : "title"));
+        this.serverReview = serverReview;
+        if (serverReview) reviewHintUntil = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        this.client = client;
+        this.parent = parent;
+        this.vanilla = vanilla;
+        this.sortMode = client.conflictOptions().sortMode();
+        if (serverReview && hasOwnerBindings()) this.page = Page.SERVER;
+    }
+
+    static Component label(String key, Object... args) { return Translations.label(key, args); }
+
+    private static String readVersion() {
+        try (var stream = ErbiumScreen.class.getResourceAsStream("/erbium.version")) {
+            return stream == null ? "" : new String(stream.readAllBytes(), StandardCharsets.UTF_8).strip();
+        } catch (IOException e) { return ""; }
+    }
+
+    private static String displayKey(String key) {
+        return ClientErbium.bindingKeyName(key).getString();
+    }
+
+    private static String displayShortcut(Shortcut shortcut) {
+        if (shortcut == null) return label("unbound").getString();
+        var parts = new ArrayList<String>();
+        for (var modifier : Shortcut.Modifier.values()) if (shortcut.modifiers().contains(modifier)) parts.add(modifier.name());
+        shortcut.keys().forEach(key -> parts.add(displayKey(key)));
+        return String.join(" + ", parts);
+    }
+
+    @Override protected void init() {
+        sidebar = Math.max(76, Math.min(152, width / 4));
+        bodyBottom = height - EDGE_MARGIN;
+        bodyHeight = Math.max(1, bodyBottom - BODY_TOP);
+        navBottom = Math.max(BODY_TOP, bodyBottom - 2 * NAV_ROW - 7);
+        search = new SearchField(sidebar + 12, 15, Math.max(40, width - sidebar - (serverReview ? 126 : 100)), 20);
+        search.setValue(query);
+        search.setResponder(value -> {
+            query = value;
+            scroll = navScroll = 0;
+            rebuild(false);
+        });
+        addRenderableWidget(search);
+        done = addRenderableWidget(serverReview
+            ? toolbarIcon("server_continue", width - 34, true, () -> {
+                if (!client.remote().isReviewing()) {
+                    client.screen(parent);
+                    return;
+                }
+                if (commitDrafts()) update(client.remote()::confirm, false);
+            })
+            : new PopupCloseButton(width - 34, 15, 22, true, this::onClose));
+        setThemedTooltip(done, label(serverReview ? "server_continue" : "close"));
+        if (serverReview) {
+            leaveServer = addRenderableWidget(toolbarIcon("server_leave", width - 60, false, client.remote()::leave));
+            setThemedTooltip(leaveServer, label("server_leave"));
+        }
+        int offset = serverReview ? 26 : 0;
+        conflictFilter = addRenderableWidget(new FilterButton(width - 60 - offset));
+        updateFilterButton();
+        sortButton = addRenderableWidget(new SortButton(width - 86 - offset));
+        updateSortButton();
+        settingsButton = addRenderableWidget(new ThemedButton(7, 5, 30 + (int) Math.ceil(font.width("Erbium") * 1.5), 33,
+            Component.literal("Erbium"), ignored -> {
+                openPage(Page.SETTINGS);
+            }, narration -> narration.get()) {
+//? if mc >= 26
+            @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~             @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
+//? end
+                drawCrystal(g, 8, 9);
+//? if mc >= 1.21.6
+                g.pose().pushMatrix().translate(36, 10.5f).scale(1.5f, 1.5f);
+//? else
+//?~                 g.pose().pushPose();
+//?~                 g.pose().translate(36, 10.5f, 0);
+//?~                 g.pose().scale(1.5f, 1.5f, 1f);
+//? end
+//? if mc >= 26
+                g.text(font, getMessage(), 0, 0, ACCENT);
+//? else
+//?~                 g.drawString(font, getMessage(), 0, 0, ACCENT);
+//? end
+//? if mc >= 1.21.6
+                g.pose().popMatrix();
+//? else
+//?~                 g.pose().popPose();
+//? end
+                if (!VERSION.isBlank()) {
+                    String ver = VERSION.startsWith("v") || VERSION.startsWith("V") ? VERSION.substring(1) : VERSION;
+//? if mc >= 26
+                    g.text(font, fitText(Component.literal(ver), sidebar - 40), 36, 27, MUTED);
+//? else
+//?~                     g.drawString(font, fitText(Component.literal(ver), sidebar - 40), 36, 27, MUTED);
+//? end
+                }
+            }
+        });
+        setThemedTooltip(settingsButton, label("open_settings"));
+        navWidgets.clear();
+        settingsTabWidgets.clear();
+        paneWidgets.clear();
+        popupWidgets.clear();
+        conflictTargets.clear();
+        conflictJumpWidget = null;
+        conflictJumpIndex = 0;
+        rebuild();
+    }
+
+    private void openPage(Page target) {
+        commitDrafts();
+        cancelCapture();
+        collapseAutoExpanded(null);
+        page = target;
+        scroll = 0;
+        rebuild(false);
+    }
+
+    private void cycleSort() {
+        commitDrafts();
+        cancelCapture();
+        var modes = SortMode.values();
+        var next = modes[(sortMode.ordinal() + 1) % modes.length];
+        update(() -> client.saveConflictOptions(client.conflictOptions().withSortMode(next)), false);
+        scroll = navScroll = 0;
+        rebuild(false);
+    }
+
+    private void updateSortButton() {
+        Component mode = label("sort." + sortMode.name().toLowerCase(Locale.ROOT));
+        sortButton.setMessage(mode);
+        setThemedTooltip(sortButton, label("sort", mode));
+    }
+
+    private boolean isMinecraftBinding(ClientErbium.Row row) {
+        return row.vanilla() != null && client.isVanillaMinecraftMapping(row.vanilla());
+    }
+
+    private Comparator<ClientErbium.Row> bindingOrder() {
+        Comparator<String> text = String.CASE_INSENSITIVE_ORDER;
+        if (sortMode == SortMode.TEXT_DESC) text = text.reversed();
+        var byText = Comparator.comparing(ClientErbium.Row::category, text)
+            .thenComparing(ClientErbium.Row::name, text);
+        return switch (sortMode) {
+            case MOD_FIRST -> Comparator.comparing(this::isMinecraftBinding).thenComparing(byText);
+            case MINECRAFT_FIRST -> Comparator.comparing((ClientErbium.Row row) -> !isMinecraftBinding(row)).thenComparing(byText);
+            case TEXT_ASC, TEXT_DESC -> byText;
+        };
+    }
+
+    private void cycleFilter() {
+        commitDrafts();
+        cancelCapture();
+        var modes = FilterMode.values();
+        filterMode = modes[(filterMode.ordinal() + 1) % modes.length];
+        updateFilterButton();
+        scroll = navScroll = 0;
+        rebuild(false);
+    }
+
+    private void updateFilterButton() {
+        Component mode = label("filter_" + filterMode.name().toLowerCase(Locale.ROOT));
+        conflictFilter.setMessage(mode);
+        setThemedTooltip(conflictFilter, mode);
+    }
+
+//? if mc >= 1.21.9
+    private static boolean isShiftLeftClick(MouseButtonEvent event) {
+        return event.hasShiftDown()
+            && InputConstants.Type.MOUSE.getOrCreate(event.button()).getName().equals("key.mouse.left");
+    }
+//? end
+
+    private boolean openExternalConfig(String modName, String provider) {
+        commitDrafts();
+        cancelCapture();
+        if ("Erbium".equals(provider)) {
+            settingsTab = SettingsTab.BINDINGS;
+            openPage(Page.SETTINGS);
+            return true;
+        }
+        Compats.flushAll();
+        if (EmiKeys.providerName().equals(provider)) {
+            Screen target = EmiKeys.createConfigScreen(this);
+            if (target == null) target = ModMenuConfig.open("emi", this);
+            if (target == null) return false;
+            client.screen(target);
+            return true;
+        }
+        Screen target = switch (provider) {
+            case "REI" -> ReiKeys.createConfigScreen(this);
+            case "IPN" -> ModMenuConfig.open("inventoryprofilesnext", this);
+            default -> MaLiLibKeys.createConfigScreen(modName, this);
+        };
+        if (target == null) return false;
+        client.screen(target);
+        return true;
+    }
+
+    private void collapseAutoExpanded(String keepTitle) {
+        if (autoExpandedCategory != null && !autoExpandedCategory.equals(keepTitle)) {
+            collapsedCategories.put(autoExpandedCategory, true);
+            autoExpandedCategory = null;
+        }
+    }
+
+    private void toggleSection(Section section) {
+        commitDrafts();
+        cancelCapture();
+        if (section.id().equals(autoExpandedCategory)) autoExpandedCategory = null;
+        collapsedCategories.put(section.id(), !section.collapsed());
+        rebuild(false);
+    }
+
+    private boolean isSectionCollapsed(String title, boolean external, boolean searching) {
+        if (searching) return false;
+        return collapsedCategories.getOrDefault(title, external);
+    }
+
+    private void rebuild() { rebuild(true); }
+
+    private void rebuild(boolean refreshBindings) {
+        paneWheel.cancel();
+        navWheel.cancel();
+        var prevSort = sortMode;
+        sortMode = client.conflictOptions().sortMode();
+        if (sortButton != null) updateSortButton();
+        String filter = query.strip().toLowerCase(Locale.ROOT);
+        boolean searching = !filter.isEmpty();
+        Map<String, List<ClientErbium.Row>> groups = new LinkedHashMap<>();
+        Map<String, String> externalProviders = new LinkedHashMap<>();
+        Map<String, SourceBadge> sourceBadges = new LinkedHashMap<>();
+        var remote = client.remote();
+        if (page == Page.SERVER && !hasOwnerBindings()) page = Page.BINDINGS;
+        if (refreshBindings || rowsDirty || serverRevision != remote.revision() || allRows.isEmpty()) {
+            rowsDirty = false;
+            var rows = new ArrayList<>(client.rows());
+            rows.addAll(client.remoteRows());
+            serverRevision = remote.revision();
+            allRows = rows.stream().sorted(bindingOrder()).toList();
+            var bindings = new HashMap<net.minecraft.client.KeyMapping, Shortcut>();
+            for (var row : allRows) if (row.vanilla() != null) bindings.put(row.vanilla(), row.shortcut());
+            hotbarLabels = java.util.Arrays.stream(minecraft.options.keyHotbarSlots)
+                .map(mapping -> displayShortcut(bindings.get(mapping))).toList();
+            calculateConflicts();
+        } else if (prevSort != sortMode) {
+            allRows = allRows.stream().sorted(bindingOrder()).toList();
+        }
+        Map<String, List<String>> remoteKeys = new LinkedHashMap<>();
+        boolean ownerPage = page == Page.SERVER;
+        for (boolean remoteFirst : List.of(true, false)) {
+            for (var row : allRows) {
+                if (row.user() != null || remoteRow(row) != remoteFirst) continue;
+                if (ownerPage ? !ownerBinding(row) : ownerBinding(row)) continue;
+                String category = categoryId(row);
+                if (remoteFirst) remoteKeys.computeIfAbsent(category, ignored -> new ArrayList<>()).add(remoteKey(row));
+                String provider = row.externalProvider();
+                if (provider != null) externalProviders.putIfAbsent(category, provider);
+                else if (!remoteFirst) {
+                    SourceBadge badge = sourceBadgeFor(row);
+                    if (badge != null) sourceBadges.putIfAbsent(category, badge);
+                }
+                if (matches(row, filter)) groups.computeIfAbsent(category, ignored -> new ArrayList<>()).add(row);
+            }
+        }
+        var next = new ArrayList<Section>();
+        int top = serverReview && hasReviewableKeys(page) ? 28 : 0;
+        for (var entry : groups.entrySet()) {
+            String provider = externalProviders.get(entry.getKey());
+            var keys = remoteKeys.getOrDefault(entry.getKey(), List.of());
+            SourceBadge badge = provider == null && keys.isEmpty() ? sourceBadges.get(entry.getKey()) : null;
+            boolean collapsed = isSectionCollapsed(entry.getKey(), provider != null, searching);
+            next.add(new Section(entry.getValue().get(0).category(), entry.getValue(), top, provider, badge, collapsed, keys));
+            top += collapsed ? 28 : 24 + ROW * entry.getValue().size() + 8;
+        }
+        categories = next;
+        sections = categories;
+        navBottom = Math.max(BODY_TOP, bodyBottom - (hasOwnerBindings() ? 2 : 1) * NAV_ROW - 7);
+        if (page == Page.CUSTOM) {
+            var custom = allRows.stream().filter(row -> row.user() != null && matches(row, filter)).toList();
+            sections = List.of(new Section(label("custom").getString(), custom, 0));
+            top = 23 + (custom.size() + 1) * ROW;
+        } else if (page == Page.SETTINGS) {
+            top = switch (settingsTab) {
+                case GENERAL -> 166;
+                case CONFLICTS -> 114;
+                case BINDINGS -> 14 + erbiumBindings().size() * ROW;
+                case PERSONALIZATION -> 114;
+                case ABOUT -> (creditsCollapsed ? 120 : 144) + 64;
+            };
+        } else if (page == Page.DEBUG) {
+            top = 76;
+        } else if (page != Page.BINDINGS && page != Page.SERVER) {
+            top = 0;
+        }
+        contentEnd = top;
+        scroll = clamp(scroll, maxScroll());
+        navScroll = clamp(navScroll, maxNavScroll());
+        buildPane();
+        buildNav();
+        buildPopup();
+    }
+
+    private void calculateConflicts() {
+        client.refreshContexts();
+        conflicts.clear();
+        categoryConflicts.clear();
+        customConflict = BindingConflict.NONE;
+        var policies = new HashMap<String, BindingConflict.Policy>();
+        for (var row : allRows) {
+            var policy = client.conflictPolicy(row);
+            if (policy != null) policies.put(row.ref(), policy);
+        }
+        var remote = client.remote();
+        var conflictRows = new ArrayList<ClientErbium.Row>(allRows.size() + 32);
+        for (var row : allRows) {
+            if (!remoteRow(row) || serverReview || remote.selected(remoteKey(row))) conflictRows.add(row);
+        }
+        if (!client.conflictOptions().displayAll()) {
+            for (var extra : client.extraHiddenVanillaRows()) {
+                conflictRows.add(extra);
+                var policy = client.conflictPolicy(extra);
+                if (policy != null) policies.put(extra.ref(), policy);
+            }
+        }
+        var resolved = BindingConflict.resolve(conflictRows.stream()
+            .map(row -> new BindingConflict.Binding(row.ref(), row.shortcut(), row.gesture()))
+            .toList(), policies);
+        boolean externalConflicts = client.conflictOptions().externalConflicts();
+        var activeRows = new ArrayList<ClientErbium.Row>(allRows.size());
+        var contexts = new HashMap<String, KeyContexts.Resolved>();
+        for (var row : allRows) {
+            if (!externalConflicts && row.isExternalLibrary()) continue;
+            var entry = resolved.get(row.ref());
+            if (entry == null || entry.chords().isEmpty()) continue;
+            activeRows.add(row);
+            contexts.put(row.ref(), client.context(row));
+        }
+        var byKey = new HashMap<String, List<ClientErbium.Row>>();
+        for (var row : activeRows) {
+            for (String key : conflictKeys(resolved.get(row.ref()))) {
+                byKey.computeIfAbsent(key, ignored -> new ArrayList<>()).add(row);
+            }
+        }
+        for (var row : activeRows) {
+            BindingConflict severity = BindingConflict.NONE;
+            var items = new ArrayList<ConflictItem>();
+            var entry = resolved.get(row.ref());
+            var first = contexts.get(row.ref());
+            var candidates = new LinkedHashSet<ClientErbium.Row>();
+            for (String key : conflictKeys(entry)) candidates.addAll(byKey.get(key));
+            for (var other : candidates) {
+                if (other.ref().equals(row.ref())) continue;
+                var conflict = BindingConflict.between(entry, resolved.get(other.ref()));
+                if (conflict == BindingConflict.NONE) continue;
+                var second = contexts.get(other.ref());
+                if (row.ref().startsWith("erbium:") || other.ref().startsWith("erbium:")) {
+                    if (!client.contextsConflict(first, second)) continue;
+                } else if (first.unknown() || second.unknown()) {
+                    if (!client.conflictOptions().unknownWarning()) continue;
+                    conflict = BindingConflict.UNKNOWN_SCOPE;
+                } else if (!client.contextsConflict(first, second)) continue;
+                if (client.conflictOptions().category().shows(conflict)) severity = higher(severity, conflict);
+                items.add(new ConflictItem(conflict, other.ref(), other.category(), other.name().isBlank() ? label("unnamed").getString() : other.name()));
+            }
+            if (items.isEmpty()) continue;
+            conflicts.put(row.ref(), items);
+            if (row.user() != null) customConflict = higher(customConflict, severity);
+            else categoryConflicts.merge(categoryId(row), severity, ErbiumScreen::higher);
+        }
+    }
+
+    private static Set<String> conflictKeys(BindingConflict.Entry entry) {
+        Set<String> keys = new LinkedHashSet<>();
+        for (var chord : entry.chords()) {
+            for (String key : chord.keys()) {
+                keys.add(key);
+                String side = key.replace("key.keyboard.left.", "").replace("key.keyboard.right.", "");
+                switch (side) {
+                    case "control" -> keys.add("@CTRL");
+                    case "alt" -> keys.add("@ALT");
+                    case "shift" -> keys.add("@SHIFT");
+                    case "win", "super" -> keys.add("@SUPER");
+                }
+            }
+            chord.modifiers().forEach(modifier -> keys.add("@" + modifier.name()));
+        }
+        return keys;
+    }
+
+    private static BindingConflict higher(BindingConflict first, BindingConflict second) {
+        return first.ordinal() >= second.ordinal() ? first : second;
+    }
+
+    private static int conflictColor(BindingConflict conflict) {
+        return switch (conflict) {
+            case EXACT -> 0xffff636d;
+            case TIMING -> 0xffffa152;
+            case PARTIAL -> 0xfff2e6b5;
+            case UNKNOWN_SCOPE -> 0xffa6b4c8;
+            case NONE -> 0xffffffff;
+        };
+    }
+
+    private void openManagerBinding() {
+        if (!commitDrafts()) return;
+        filterMode = FilterMode.ALL;
+        updateFilterButton();
+        if (!query.isEmpty()) search.setValue("");
+        openPage(Page.BINDINGS);
+        for (var section : sections) {
+            if (section.rows().stream().noneMatch(row -> row.ref().equals("manager"))) continue;
+            if (section.collapsed()) {
+                collapsedCategories.put(section.id(), false);
+                rebuild(false);
+                for (var updated : sections) {
+                    if (updated.id().equals(section.id())) {
+                        section = updated;
+                        break;
+                    }
+                }
+            }
+            scroll = clamp(section.top(), maxScroll());
+            buildPane();
+            showActiveCategory();
+            break;
+        }
+    }
+
+    private boolean matchesFilterMode(ClientErbium.Row row) {
+        if (filterMode == FilterMode.UNBOUND && row.shortcut() != null) return false;
+        if (filterMode == FilterMode.CONFLICTS && conflicts.getOrDefault(row.ref(), List.of()).stream()
+                .noneMatch(item -> client.conflictOptions().binding().shows(item.severity()))) return false;
+        return true;
+    }
+
+    private boolean matches(ClientErbium.Row row, String filter) {
+        if (!matchesFilterMode(row)) return false;
+        if (filter.isEmpty()) return true;
+        Draft draft = drafts.get(row.ref());
+        String name = draft == null ? row.name() : draft.name();
+        String value = row.category() + " " + name + " " + bindingText(row, displayShortcut(row.shortcut())).getString();
+        if (row.malilib() != null) value += " " + row.malilib().subCategory() + " " + MaLiLibKeys.providerName();
+        if (row.rei() != null) value += " rei";
+        if (isToolbarActivator(row)) value += " " + String.join(" ", hotbarLabels);
+        if (row.user() != null) value += " " + (draft == null ? row.user().expression() : draft.expression());
+        return JechSearch.contains(value.toLowerCase(Locale.ROOT), filter);
+    }
+
+    private void buildNav() {
+        if (navWidgets.contains(getFocused())) setFocused(null);
+        navWidgets.forEach(w -> { tooltips.remove(w); removeWidget(w); });
+        navWidgets.clear();
+        int index = 0;
+        for (var section : categories) {
+            int y = BODY_TOP + index++ * NAV_ROW - (int) navScroll;
+            if (y + NAV_ROW <= BODY_TOP || y >= navBottom) continue;
+            sidebarButton(Component.literal(section.title()), y,
+                () -> (page == Page.BINDINGS || page == Page.SERVER) && section.id().equals(activeSection),
+                categoryConflicts.getOrDefault(section.id(), BindingConflict.NONE),
+                section.externalProvider(), section, () -> {
+                commitDrafts();
+                cancelCapture();
+                collapseAutoExpanded(section.id());
+                if (page != Page.SERVER) page = Page.BINDINGS;
+                if (section.collapsed()) {
+                    collapsedCategories.put(section.id(), false);
+                    if (section.defaultCollapsed()) autoExpandedCategory = section.id();
+                }
+                rebuild(false);
+                for (var updated : sections) {
+                    if (updated.id().equals(section.id())) {
+                        scroll = clamp(updated.top(), maxScroll());
+                        buildPane();
+                        showActiveCategory();
+                        break;
+                    }
+                }
+            });
+        }
+        int bottom = navBottom + 5;
+        if (hasOwnerBindings()) {
+            navLink(page == Page.SERVER ? Page.BINDINGS : Page.SERVER, page == Page.SERVER ? "server_local" : "server", bottom);
+            bottom += NAV_ROW;
+        }
+        navLink(Page.CUSTOM, "custom", bottom);
+    }
+
+    private void navLink(Page target, String label, int y) {
+        sidebarButton(label(label), y, () -> page == target || (target == Page.SETTINGS && page == Page.DEBUG),
+            target == Page.CUSTOM ? customConflict : BindingConflict.NONE, null, null, () -> {
+            commitDrafts();
+            cancelCapture();
+            collapseAutoExpanded(null);
+            page = target;
+            scroll = 0;
+            rebuild(false);
+        });
+    }
+
+    private void sidebarButton(Component name, int y, BooleanSupplier selected, BindingConflict severity,
+                               String externalProvider, Section section, Runnable click) {
+        var button = new SidebarButton(name, y, selected, severity, externalProvider, section, click);
+        addWidget(button);
+        navWidgets.add(button);
+    }
+
+    private int paneTop() {
+        return page == Page.SETTINGS ? BODY_TOP + SETTINGS_TAB_BAR : BODY_TOP;
+    }
+
+    private int paneBottom() {
+        return page == Page.SETTINGS && settingsTab == SettingsTab.ABOUT ? Math.max(paneTop(), bodyBottom - ABOUT_FOOTER) : bodyBottom;
+    }
+
+    private List<ClientErbium.Row> erbiumBindings() {
+        return allRows.stream()
+            .filter(row -> row.ref().equals("manager") || row.ref().startsWith("erbium:"))
+            .toList();
+    }
+
+    private static String escapeSeparator(String raw) {
+        return raw.replace("\\", "\\\\").replace("\n", "\\n").replace("\t", "\\t");
+    }
+
+    private static String unescapeSeparator(String text) {
+        StringBuilder out = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (ch == '\\' && i + 1 < text.length()) {
+                char next = text.charAt(++i);
+                switch (next) {
+                    case 'n' -> out.append('\n');
+                    case 't' -> out.append('\t');
+                    case '\\' -> out.append('\\');
+                    default -> { out.append('\\'); out.append(next); }
+                }
+            } else {
+                out.append(ch);
+            }
+        }
+        return out.toString();
+    }
+
+    private void openUrl(String url) {
+        if (url == null || (!url.startsWith("https://") && !url.startsWith("http://"))) return;
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        String[] cmd = os.startsWith("windows") ? new String[] { "explorer.exe", url }
+            : os.startsWith("mac") ? new String[] { "open", url }
+            : new String[] { "xdg-open", url };
+        try {
+            new ProcessBuilder(cmd)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectError(ProcessBuilder.Redirect.DISCARD)
+                .start();
+        } catch (IOException | SecurityException e) {
+            showError(Component.literal(url));
+        }
+    }
+
+    private final class SettingsTabButton extends ThemedButton {
+        private final SettingsTab tab;
+
+        SettingsTabButton(SettingsTab tab, int x, int y, int width) {
+            super(x, y, width, 20, label("tab." + tab.name().toLowerCase(Locale.ROOT)), ignored -> {
+                if (settingsTab != tab) {
+                    commitDrafts();
+                    cancelCapture();
+                    settingsTab = tab;
+                    scroll = 0;
+                    rebuild(false);
+                }
+            }, DEFAULT_NARRATION);
+            this.tab = tab;
+        }
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
+//? end
+            boolean selected = settingsTab == tab;
+            int fill = selected ? BUTTON_HOVER : isHovered() || isFocused() ? BUTTON_HOVER : BUTTON_SURFACE;
+            int border = selected ? ACCENT : isHovered() || isFocused() ? ACCENT : BORDER;
+            g.fill(getX(), getY(), getX() + width, getY() + height, fill);
+            g.fill(getX(), getY(), getX() + width, getY() + 1, border);
+            g.fill(getX(), getY() + height - 1, getX() + width, getY() + height, selected ? ACCENT : border);
+            g.fill(getX(), getY() + 1, getX() + 1, getY() + height - 1, border);
+            g.fill(getX() + width - 1, getY() + 1, getX() + width, getY() + height - 1, border);
+            if (selected) g.fill(getX() + 1, getY() + height - 2, getX() + width - 1, getY() + height - 1, ACCENT);
+            String text = fitText(this, getMessage(), width - 6);
+            int tx = getX() + (width - font.width(text)) / 2;
+            int color = selected || isHovered() || isFocused() ? ACCENT : INK;
+//? if mc >= 26
+            g.text(font, text, tx, getY() + 6, color);
+//? else
+//?~             g.drawString(font, text, tx, getY() + 6, color);
+//? end
+        }
+    }
+
+//? if mc >= 26
+    private static void drawFoldArrow(GuiGraphicsExtractor g, int x, int y, boolean collapsed, int color) {
+//? else
+//?~     private static void drawFoldArrow(GuiGraphics g, int x, int y, boolean collapsed, int color) {
+//? end
+        if (collapsed) {
+            for (int col = 0; col < 5; col++) {
+                g.fill(x + 2 + col, y + col, x + 3 + col, y + 9 - col, color);
+            }
+        } else {
+            for (int row = 0; row < 5; row++) {
+                g.fill(x + row, y + 2 + row, x + 9 - row, y + 3 + row, color);
+            }
+        }
+    }
+
+    private final class CollapsibleButton extends ThemedButton {
+        private final boolean collapsed;
+
+        CollapsibleButton(Component title, int x, int y, int width, boolean collapsed, Runnable click) {
+            super(x, y, width, 20, title, ignored -> click.run(), DEFAULT_NARRATION);
+            this.collapsed = collapsed;
+        }
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
+//? end
+            int left = getX(), top = getY(), right = left + getWidth();
+            boolean hot = isHovered() || isFocused();
+            if (hot) g.fill(left, top + 2, right, top + 19, 0x553b2938);
+            int color = hot ? ACCENT : INK;
+            drawFoldArrow(g, left + 2, top + 7, collapsed, color);
+//? if mc >= 26
+            g.text(font, fitText(this, getMessage(), Math.max(8, getWidth() - 16)), left + 14, top + 8, color);
+//? else
+//?~             g.drawString(font, fitText(this, getMessage(), Math.max(8, getWidth() - 16)), left + 14, top + 8, color);
+//? end
+            graphicsLine(g, left, right, top + 19);
+        }
+    }
+
+    private final class AboutHeaderButton extends ThemedButton {
+        AboutHeaderButton(int x, int y, int width) {
+            super(x, y, width, 40, Component.literal("Erbium"), ignored -> openUrl(GITHUB_URL), DEFAULT_NARRATION);
+        }
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
+//? end
+            boolean hot = isHovered() || isFocused();
+            int fill = hot ? BUTTON_HOVER : BUTTON_SURFACE;
+            int border = hot ? ACCENT : BORDER;
+            g.fill(getX(), getY(), getX() + width, getY() + height, fill);
+            g.fill(getX(), getY(), getX() + width, getY() + 1, border);
+            g.fill(getX(), getY() + height - 1, getX() + width, getY() + height, border);
+            g.fill(getX(), getY() + 1, getX() + 1, getY() + height - 1, border);
+            g.fill(getX() + width - 1, getY() + 1, getX() + width, getY() + height - 1, border);
+            drawCrystal(g, getX() + 10, getY() + 8);
+//? if mc >= 1.21.6
+            g.pose().pushMatrix().translate(getX() + 40, getY() + 6).scale(1.5f, 1.5f);
+//? else
+//?~             g.pose().pushPose();
+//?~             g.pose().translate(getX() + 40, getY() + 6, 0);
+//?~             g.pose().scale(1.5f, 1.5f, 1f);
+//? end
+//? if mc >= 26
+            g.text(font, Component.literal("Erbium"), 0, 0, ACCENT);
+//? else
+//?~             g.drawString(font, Component.literal("Erbium"), 0, 0, ACCENT);
+//? end
+//? if mc >= 1.21.6
+            g.pose().popMatrix();
+//? else
+//?~             g.pose().popPose();
+//? end
+            if (!VERSION.isBlank()) {
+                String ver = VERSION.startsWith("v") || VERSION.startsWith("V") ? VERSION : "v" + VERSION;
+//? if mc >= 26
+                g.text(font, fitText(Component.literal(ver), Math.max(8, width - 48)), getX() + 40, getY() + 24, MUTED);
+//? else
+//?~                 g.drawString(font, fitText(Component.literal(ver), Math.max(8, width - 48)), getX() + 40, getY() + 24, MUTED);
+//? end
+            }
+        }
+    }
+
+    private void buildPane() {
+        if (settingsTabWidgets.contains(getFocused())) setFocused(null);
+        settingsTabWidgets.forEach(w -> { tooltips.remove(w); removeWidget(w); });
+        settingsTabWidgets.clear();
+        if (paneWidgets.contains(getFocused())) setFocused(null);
+        paneWidgets.forEach(w -> { tooltips.remove(w); conflictTargets.remove(w); removeWidget(w); });
+        paneWidgets.clear();
+        conflictJumpWidget = null;
+        conflictJumpIndex = 0;
+        recordingButton = null;
+        activeSection = null;
+        int left = sidebar + 12;
+        int right = width - 14;
+        if (serverReview && hasReviewableKeys(page)) buildServerControls(left, right);
+        if (page == Page.DEBUG) {
+            int top = BODY_TOP - (int) scroll;
+            var options = client.conflictOptions();
+            if (visible(top + 26)) checkbox(Component.literal("Display All Keymapping"),
+                left, top + 26, right - left, options.displayAll(),
+                () -> update(() -> client.saveConflictOptions(options.withDisplayAll(!options.displayAll()))));
+            if (visible(top + 52)) control(Component.literal("Dump key context"), left, top + 52, right - left, ButtonStyle.LINK,
+                () -> update(() -> KeyContextDump.openFolder(KeyContextDump.write(minecraft, client))));
+            return;
+        }
+        if (page == Page.SETTINGS) {
+            int w = right - left;
+            SettingsTab[] tabs = SettingsTab.values();
+            int gap = 4;
+            int tabW = Math.max(24, (w - gap * (tabs.length - 1)) / tabs.length);
+            int tabX = left;
+            for (int i = 0; i < tabs.length; i++) {
+                int curW = i == tabs.length - 1 ? right - tabX : tabW;
+                var tabBtn = new SettingsTabButton(tabs[i], tabX, BODY_TOP + 4, curW);
+                addWidget(tabBtn);
+                settingsTabWidgets.add(tabBtn);
+                tabX += curW + gap;
+            }
+            int top = paneTop() + 6 - (int) scroll;
+            var options = client.conflictOptions();
+            switch (settingsTab) {
+                case GENERAL -> {
+                    if (visible(top)) {
+                        var threshold = new HoldSlider(left, top, w);
+                        addWidget(threshold);
+                        paneWidgets.add(threshold);
+                    }
+                    if (visible(top + 26)) {
+                        var overrideBox = checkbox(label("override_vanilla_display"), left, top + 26, w,
+                            options.overrideVanillaDisplay(), () -> update(() -> client.saveConflictOptions(
+                                client.conflictOptions().withOverrideVanillaDisplay(!options.overrideVanillaDisplay()))));
+                        setThemedTooltip(overrideBox, label("override_vanilla_display_hint"));
+                    }
+                    if (visible(top + 52)) {
+                        control(label("vanilla_bindings"), left, top + 52, w, ButtonStyle.LINK, this::openVanilla);
+                    }
+                    if (visible(top + 78)) {
+                        var resetKeys = addReset(label("reset_keybindings"), left, top + 78, w,
+                            () -> update(client::resetKeybindingsOnly));
+                        setThemedTooltip(resetKeys, label("reset_keybindings_hint"));
+                    }
+                    if (visible(top + 104)) {
+                        var resetDefaults = addReset(label("reset_defaults"), left, top + 104, w,
+                            () -> update(() -> {
+                                client.resetSettingsOnly();
+                                sortMode = client.conflictOptions().sortMode();
+                                updateSortButton();
+                            }));
+                        setThemedTooltip(resetDefaults, label("reset_defaults_hint"));
+                    }
+                    if (visible(top + 130)) {
+                        var refreshBtn = control(label("server_refresh"), left, top + 130, w, ButtonStyle.LINK,
+                            this::refreshServerTranslations);
+                        if (serverReview || !client.remote().available()) refreshBtn.active = false;
+                    }
+                }
+                case CONFLICTS -> {
+                    if (visible(top)) slider(label("conflicts_category_label"), left, top, w, options.category(),
+                        level -> update(() -> {
+                            client.saveConflictOptions(client.conflictOptions().withCategory(level));
+                            calculateConflicts();
+                            buildNav();
+                        }, false));
+                    if (visible(top + 26)) slider(label("conflicts_binding_label"), left, top + 26, w, options.binding(),
+                        level -> update(() -> {
+                            client.saveConflictOptions(client.conflictOptions().withBinding(level));
+                        }, false));
+                    if (visible(top + 52)) checkbox(label("unknown_scope_warning"), left, top + 52, w,
+                        options.unknownWarning(), () -> update(() -> client.saveConflictOptions(
+                            client.conflictOptions().withUnknownWarning(!options.unknownWarning()))));
+                    if (visible(top + 78)) checkbox(label("external_library_conflicts"), left, top + 78, w,
+                        options.externalConflicts(), () -> update(() -> client.saveConflictOptions(
+                            client.conflictOptions().withExternalConflicts(!options.externalConflicts()))));
+                }
+                case BINDINGS -> {
+                    var rows = erbiumBindings();
+                    for (int i = 0; i < rows.size(); i++) {
+                        int y = top + i * ROW;
+                        if (!visible(y)) continue;
+                        buildRow(rows.get(i), y);
+                    }
+                }
+                case PERSONALIZATION -> {
+                    if (visible(top)) {
+                        checkbox(label("show_tooltips"), left, top, w, options.showTooltips(),
+                            () -> update(() -> client.saveConflictOptions(
+                                client.conflictOptions().withShowTooltips(!options.showTooltips()))));
+                    }
+                    if (visible(top + 26)) {
+                        var catBox = checkbox(label("conflict_show_category"), left, top + 26, w,
+                            options.conflictShowCategory(), () -> update(() -> client.saveConflictOptions(
+                                client.conflictOptions().withConflictShowCategory(!options.conflictShowCategory()))));
+                        setThemedTooltip(catBox, label("conflict_show_category_hint"));
+                    }
+                    if (visible(top + 52)) {
+                        int sepW = Math.min(120, Math.max(60, w / 3));
+                        var headerSepField = new SearchField(right - sepW, top + 52, sepW, 20, label("conflict_header_separator"));
+                        headerSepField.setMaxLength(32);
+                        headerSepField.setValue(escapeSeparator(options.conflictHeaderSeparator()));
+                        headerSepField.setResponder(text -> {
+                            String unescaped = unescapeSeparator(text);
+                            if (!unescaped.equals(client.conflictOptions().conflictHeaderSeparator())) {
+                                update(() -> client.saveConflictOptions(
+                                    client.conflictOptions().withConflictHeaderSeparator(unescaped)), false);
+                            }
+                        });
+                        setThemedTooltip(headerSepField, label("conflict_header_separator_hint"));
+                        addWidget(headerSepField);
+                        paneWidgets.add(headerSepField);
+                    }
+                    if (visible(top + 78)) {
+                        int sepW = Math.min(120, Math.max(60, w / 3));
+                        var sepField = new SearchField(right - sepW, top + 78, sepW, 20, label("conflict_separator"));
+                        sepField.setMaxLength(32);
+                        sepField.setValue(escapeSeparator(options.conflictSeparator()));
+                        sepField.setResponder(text -> {
+                            String unescaped = unescapeSeparator(text);
+                            if (!unescaped.equals(client.conflictOptions().conflictSeparator())) {
+                                update(() -> client.saveConflictOptions(
+                                    client.conflictOptions().withConflictSeparator(unescaped)), false);
+                            }
+                        });
+                        setThemedTooltip(sepField, label("conflict_separator_hint"));
+                        addWidget(sepField);
+                        paneWidgets.add(sepField);
+                    }
+                }
+                case ABOUT -> {
+                    if (visible(top, 40)) {
+                        var header = new AboutHeaderButton(left, top, w);
+                        setThemedTooltip(header, Component.literal(GITHUB_URL));
+                        addWidget(header);
+                        paneWidgets.add(header);
+                    }
+                    int creditsY = top + 92;
+                    if (visible(creditsY)) {
+                        var creditsBtn = new CollapsibleButton(label("about.credits"), left, creditsY, w, creditsCollapsed, () -> {
+                            creditsCollapsed = !creditsCollapsed;
+                            rebuild(false);
+                        });
+                        addWidget(creditsBtn);
+                        paneWidgets.add(creditsBtn);
+                    }
+                    if (!creditsCollapsed) {
+                        int sodiumY = top + 114;
+                        if (visible(sodiumY)) {
+                            int sodiumW = Math.min(w, font.width("Sodium") + 32);
+                            var sodiumBtn = control(Component.literal("Sodium"), left, sodiumY, sodiumW,
+                                ButtonStyle.LINK, () -> openUrl(SODIUM_GITHUB_URL));
+                            setThemedTooltip(sodiumBtn, Component.literal(SODIUM_GITHUB_URL));
+                        }
+                    }
+                    int linksTop = top + (creditsCollapsed ? 120 : 144);
+                    int btnW = Math.max(40, (w - 8) / 3);
+                    int row1Y = linksTop + 14;
+                    if (visible(row1Y)) {
+                        var gh = control(label("about.link_github"), left, row1Y, btnW, ButtonStyle.LINK,
+                            () -> openUrl(GITHUB_URL));
+                        setThemedTooltip(gh, Component.literal(GITHUB_URL));
+                        var issue = control(label("about.link_issue"), left + btnW + 4, row1Y, btnW, ButtonStyle.LINK,
+                            () -> openUrl(GITHUB_URL + "/issues"));
+                        setThemedTooltip(issue, Component.literal(GITHUB_URL + "/issues"));
+                        var rel = control(label("about.link_release"), left + (btnW + 4) * 2, row1Y,
+                            right - (left + (btnW + 4) * 2), ButtonStyle.LINK, () -> openUrl(GITHUB_URL + "/releases"));
+                        setThemedTooltip(rel, Component.literal(GITHUB_URL + "/releases"));
+                    }
+                    int row2Y = linksTop + 38;
+                    if (visible(row2Y)) {
+                        var mr = control(label("about.link_modrinth"), left, row2Y, btnW, ButtonStyle.LINK,
+                            () -> openUrl(MODRINTH_URL));
+                        setThemedTooltip(mr, Component.literal(MODRINTH_URL));
+                        var cf = control(label("about.link_curseforge"), left + btnW + 4, row2Y, btnW, ButtonStyle.LINK,
+                            () -> openUrl(CURSEFORGE_URL));
+                        setThemedTooltip(cf, Component.literal(CURSEFORGE_URL));
+                        var mcmod = control(label("about.link_mcmod"), left + (btnW + 4) * 2, row2Y,
+                            right - (left + (btnW + 4) * 2), ButtonStyle.LINK, () -> openUrl(MCMOD_URL));
+                        setThemedTooltip(mcmod, Component.literal(MCMOD_URL));
+                    }
+                }
+            }
+            return;
+        }
+        for (Section section : sections) {
+            if (section.top() <= scroll || activeSection == null) activeSection = section.id();
+            int headerY = BODY_TOP + section.top() - (int) scroll;
+            if ((page == Page.BINDINGS || page == Page.SERVER) && visible(headerY)) {
+                var header = new SectionHeaderButton(section, left, headerY, right - left);
+                addWidget(header);
+                paneWidgets.add(header);
+            }
+            if (section.collapsed()) continue;
+            int start = headerY + 23;
+            for (int i = 0; i < section.rows().size(); i++) {
+                int y = start + i * ROW;
+                if (!visible(y)) continue;
+                if (remoteRow(section.rows().get(i))) buildServerRow(section.rows().get(i), y, left, right);
+                else buildRow(section.rows().get(i), y);
+            }
+        }
+        if (page == Page.CUSTOM) {
+            int y = BODY_TOP + 23 + sections.get(0).rows().size() * ROW - (int) scroll;
+            if (visible(y)) {
+                int half = (right - left - 4) / 2;
+                control(label("add_message"), left, y, half, ButtonStyle.ADD, () -> addCustom(BindingKind.MESSAGE));
+                control(label("add_redirect"), left + half + 4, y, right - left - half - 4, ButtonStyle.ADD,
+                    () -> addCustom(BindingKind.REDIRECT));
+            }
+        }
+    }
+
+    private static boolean remoteRow(ClientErbium.Row row) { return row.ref().startsWith("remote:"); }
+
+    private static String remoteKey(ClientErbium.Row row) { return row.ref().substring("remote:".length()); }
+
+    private static boolean ownerBinding(ClientErbium.Row row) { return row.ref().startsWith("remote:erbium-server:"); }
+
+    private static String categoryId(ClientErbium.Row row) {
+        return (remoteRow(row) ? remoteCategoryPrefix(row) : "local:") + row.category();
+    }
+
+    private static String remoteCategoryPrefix(ClientErbium.Row row) {
+        if (ownerBinding(row)) return "owner:";
+        String key = remoteKey(row);
+        return "remote:" + key.substring(0, key.indexOf(':')) + ":";
+    }
+
+    private boolean hasOwnerBindings() {
+        return client.remote().definitions().stream().anyMatch(binding -> binding.owner().equals("erbium-server"));
+    }
+
+    private boolean hasReviewableKeys(Page current) {
+        if (current != Page.BINDINGS && current != Page.SERVER) return false;
+        boolean ownerPage = current == Page.SERVER;
+        return client.remote().definitions().stream()
+            .anyMatch(binding -> binding.owner().equals("erbium-server") == ownerPage);
+    }
+
+    private void toggleRemoteGroup(Section section) {
+        var remote = client.remote();
+        boolean enabled = section.remoteKeys().stream().anyMatch(remote::selected);
+        update(() -> remote.select(section.remoteKeys(), !enabled));
+    }
+
+    private record PixelSprite(String[] rows, int[] palette) {
+        static PixelSprite of(String[] rows, Object... entries) {
+            int[] pal = new int[128];
+            for (int i = 0; i < entries.length; i += 2) {
+                pal[(Character) entries[i]] = (Integer) entries[i + 1];
+            }
+            return new PixelSprite(rows, pal);
+        }
+
+//? if mc >= 26
+        void draw(GuiGraphicsExtractor g, int x, int y) {
+//? else
+//?~         void draw(GuiGraphics g, int x, int y) {
+//? end
+            for (int r = 0; r < rows.length; r++) {
+                String row = rows[r];
+                int len = row.length();
+                int c = 0;
+                while (c < len) {
+                    char ch = row.charAt(c);
+                    int color = ch < 128 ? palette[ch] : 0;
+                    if (color == 0) { c++; continue; }
+                    int end = c + 1;
+                    while (end < len && row.charAt(end) == ch) end++;
+                    g.fill(x + c, y + r, x + end, y + r + 1, color);
+                    c = end;
+                }
+            }
+        }
+
+//? if mc >= 26
+        void drawScaled(GuiGraphicsExtractor g, int x, int y, int scale) {
+//? else
+//?~         void drawScaled(GuiGraphics g, int x, int y, int scale) {
+//? end
+            for (int r = 0; r < rows.length; r++) {
+                String row = rows[r];
+                int len = row.length();
+                int c = 0;
+                while (c < len) {
+                    char ch = row.charAt(c);
+                    int color = ch < 128 ? palette[ch] : 0;
+                    if (color == 0) { c++; continue; }
+                    int end = c + 1;
+                    while (end < len && row.charAt(end) == ch) end++;
+                    g.fill(x + c * scale, y + r * scale, x + end * scale, y + (r + 1) * scale, color);
+                    c = end;
+                }
+            }
+        }
+    }
+
+    private static final PixelSprite SPRITE_FABRIC = PixelSprite.of(new String[] {
+        "........o.......",
+        ".......olo......",
+        ".......olmo.....",
+        "......oolmmo....",
+        ".....odmlmmoo...",
+        "....olmmloomlo..",
+        "...olmmmmmoomlo.",
+        "..olmmmmmmmooeo.",
+        ".oolmmmmmmmooeo.",
+        ".oelmmmmmmmoooo.",
+        ".odmmmmmmmo.....",
+        "..odmmmmmo......",
+        "...oddmmo.......",
+        "....ooeo........",
+        ".....oo.........",
+        "................"
+    }, 'o', 0xff3b352c, 'e', 0xff625849, 'd', 0xffb8ac90, 'm', 0xffdbd0b4, 'l', 0xffede5cf);
+
+    private static final PixelSprite SPRITE_NEOFORGE = PixelSprite.of(new String[] {
+        "................",
+        "................",
+        ".....ee..ee.....",
+        "....eke..eke....",
+        "...ekieddeike...",
+        "...depdccdped...",
+        "...dccmllmccd...",
+        "...cmmmllmmmc...",
+        "..cmwsmlmmswmc..",
+        "...cwnmmmmnwc...",
+        "..dmsnmccmnsmd..",
+        "...dmmmmmmmmd...",
+        "...dccwnnwccd...",
+        "....ddwsswdd....",
+        "......dddd......",
+        "................"
+    }, 'e', 0xff63544d, 'k', 0xff877167, 'i', 0xffe6dad4, 'p', 0xffc7a9ae, 'd', 0xff99533c,
+       'c', 0xffb3663f, 'm', 0xffcc7840, 'l', 0xffd9904c, 'w', 0xfffaf5f4, 's', 0xffe8dcd4, 'n', 0xff18191e);
+
+    private static final PixelSprite SPRITE_QUILT = PixelSprite.of(new String[] {
+        "PPPP.MMMM.CCCC..",
+        "PPPs.sMMs.sCCC..",
+        "PPPP.MMMM.CCCC..",
+        "PsPs.MsMs.CsCs..",
+        "................",
+        "MsMs.CsCs.BsBs..",
+        "MMMM.CCCC.BBBB..",
+        "MMMs.sCCs.sBBB..",
+        "MMMM.CCCC.BBBB..",
+        "MsMs.CsCs.......",
+        "................",
+        "PsPs.BsBs..PP...",
+        "PPPP.BBBB.PPPP..",
+        "PPPs.sBBBPPPPPP.",
+        "PPPP.BBBB.PPPP..",
+        "...........PP..."
+    }, 'P', 0xff9722ff, 'M', 0xffec2ef2, 'C', 0xff2bb4ff, 'B', 0xff2f4bff, 's', 0xff231b2c);
+
+    private static final PixelSprite SPRITE_FORGE = PixelSprite.of(new String[] {
+        "................",
+        "................",
+        "......hhhhhhhhhh",
+        "hhhh.hlmmmmmmmmh",
+        ".hmmlhl.llllllll",
+        "..hmmlhmmmmmmm..",
+        "...hmmlmmmmmm...",
+        ".....mmmmmmm....",
+        "......mmmmm.....",
+        "......mmmmm.....",
+        ".....lmmmmml....",
+        "....lmmd.dmml...",
+        "...lmm.ddd.mml..",
+        "...ddd.ddd.ddd..",
+        "...ddd.....ddd..",
+        "................"
+    }, 'h', 0xffdce3ee, 'l', 0xffa8b3c4, 'm', 0xff7c8799, 'd', 0xff525b6b);
+
+    private static final PixelSprite SPRITE_MINECRAFT = PixelSprite.of(new String[] {
+        "aabbbbaabbbbaabb",
+        "aabbbbaabbbbaabb",
+        "bb33bbccbbcc33bb",
+        "bb33bbccbbcc33bb",
+        "33gg3333bb3322bb",
+        "33gg3333bb3322bb",
+        "1122111133222233",
+        "1122111133222233",
+        "2233332222113333",
+        "2233332222113333",
+        "11223322gg223322",
+        "11223322gg223322",
+        "2222331122112211",
+        "2222331122112211",
+        "3322gg2233223322",
+        "3322gg2233223322"
+    }, 'a', 0xff86d654, 'b', 0xff67b83c, 'c', 0xff4d942b, '1', 0xffab7d58,
+       '2', 0xff8a6142, '3', 0xff6e4c32, 'g', 0xffaca9a6);
+
+    private static final PixelSprite SPRITE_ERBIUM = PixelSprite.of(new String[] {
+        "..tttttttttttt..",
+        ".lttttttttttttr.",
+        "llttccccccccctrr",
+        "llcccccccccccrrr",
+        "llccccccccfffrrr",
+        ".lcccccffffffrrr",
+        "..ooooofffffarrr",
+        "......offfffarrr",
+        "......offfafarrr",
+        "......offaaafrrr",
+        "......offfaffrrr",
+        "......offffffrrr",
+        "......offffffrrr",
+        ".......bbbbbbbr.",
+        "........bbbbbb..",
+        "................"
+    }, 't', 0xfffff3fa, 'l', 0xfff3b1d4, 'c', 0xffffcde5, 'f', 0xffffebf6,
+       'r', 0xffdc75ad, 'b', 0xffed98c4, 'a', 0xffd55f9c, 'o', 0xff9d386d);
+
+    private static final PixelSprite SPRITE_ERBIUM_API = PixelSprite.of(new String[] {
+        ".ttttttttt......",
+        "ltttttttttr.....",
+        "lccccccccrr.....",
+        "lcccccfffrr.....",
+        ".oooooffarr.....",
+        ".....offarr.....",
+        ".....ofafar.....",
+        ".....ofaaar.....",
+        ".....offafr.y...",
+        ".....obbby.yuy.y",
+        "......bbb.yu.uy.",
+        ".........yy.v.yy",
+        "..........yu.uy.",
+        ".........y.yuy.y",
+        "............y...",
+        "................"
+    }, 't', 0xfffff3fa, 'l', 0xfff3b1d4, 'c', 0xffffcde5, 'f', 0xffffebf6,
+       'r', 0xffdc75ad, 'b', 0xffed98c4, 'a', 0xffd55f9c, 'o', 0xff9d386d,
+       'y', 0xffffe28a, 'u', 0xffd9a54c, 'v', 0xff8c5e22);
+
+    private static final PixelSprite SPRITE_REI = PixelSprite.of(new String[] {
+        "bbbbbbbbbbbbbbbb",
+        "bttttttttttttttb",
+        "bttttttttttttttb",
+        "bttttttttttttttb",
+        "bddddddddddddddb",
+        "bdwwwddwwwwdwwdb",
+        "bdwddwdwddddwwdb",
+        "bdmmmddmmmddmmdb",
+        "bdmdmddmddddmmdb",
+        "bdsddsdssssdssdb",
+        "bddddddddddddddb",
+        "bkkkkkkkkkkkkkkb",
+        "bkkkkkkkkkkkkkkb",
+        "bkkkkkkkkkkkkkkb",
+        "bkkkkkkkkkkkkkkb",
+        "bbbbbbbbbbbbbbbb"
+    }, 'b', 0xff545458, 't', 0xff323235, 'd', 0xff2b2b2e, 'k', 0xff242427,
+       'w', 0xfff2f2f4, 'm', 0xffdcdce0, 's', 0xffc2c2c8);
+
+    private static final PixelSprite SPRITE_MAFGLIB = PixelSprite.of(new String[] {
+        "................",
+        "..PP.GG.........",
+        "..pp.gg.........",
+        "..PP.GG.RRBB....",
+        "..PP.GG.rrbb....",
+        "..PP.GG.RR.BB...",
+        "..PP.GG.RR.BB...",
+        "..pp.gg.rr..bb..",
+        "..PP.GG.RR..BB..",
+        ".YYYYYYYYYYYYY..",
+        ".yyyyyyyyAAAAAA.",
+        "..L.....aAAAAA..",
+        "..L.......aaa...",
+        "..L......AAAAA..",
+        ".........AA.AA..",
+        "................"
+    }, 'P', 0xff7b1fa2, 'p', 0xff9f4cc9, 'G', 0xff0b6e35, 'g', 0xff249454,
+       'R', 0xffb71c29, 'r', 0xffd94854, 'B', 0xff0077d4, 'b', 0xff35a8f5,
+       'Y', 0xffffc845, 'y', 0xffeea61e, 'L', 0xffd18a00, 'A', 0xff98a2ad, 'a', 0xff626c77);
+
+    private static final PixelSprite SPRITE_EMI = PixelSprite.of(new String[] {
+        "ddppppppppppppdd",
+        "dpppppplpppppppd",
+        "ppplppplppplpppp",
+        "pppppppppppppppp",
+        "pEEEEpMMpMMpIIIp",
+        "pEepppMMMMMpiIip",
+        "pEEEppMpMpMppIpp",
+        "pEepppMpmpMppIpp",
+        "pEppppMpppMppIpp",
+        "pEppppMpppMppIpp",
+        "pEEEEpMpppMpIIIp",
+        "peeeepmpppmpiiip",
+        "ppplppplppplpppp",
+        "dppppplllppppppd",
+        "dppppppppppppppd",
+        "ddppppppppppppdd"
+    }, 'd', 0xff241731, 'p', 0xff352347, 'l', 0xff47315c,
+       'E', 0xfff58cff, 'e', 0xff5a2863,
+       'M', 0xff7dff9e, 'm', 0xff1e4d2d,
+       'I', 0xff75f0ff, 'i', 0xff1c4752);
+
+    private static final PixelSprite SPRITE_EMI_UNOFFICIAL = PixelSprite.of(new String[] {
+        "ddppppppppppppdd",
+        "dpppppplpppppppd",
+        "pEEEEpMMpMMpIIIp",
+        "pEepppMMMMMpiIip",
+        "pEEEppMpMpMppIpp",
+        "pEepppMpmpMppIpp",
+        "pEEEEpMpppMpIIIp",
+        "peeeepmpppmpiiip",
+        "pppppppppppppppp",
+        "pppppppppppppppp",
+        "pEpEEpMpMMpIpIIp",
+        "pEpEEpMpMMpIpIIp",
+        "pepeepmpmmpipiip",
+        "dppppppppppppppd",
+        "dppppppppppppppd",
+        "ddppppppppppppdd"
+    }, 'd', 0xff241731, 'p', 0xff352347, 'l', 0xff47315c,
+       'E', 0xfff58cff, 'e', 0xff5a2863,
+       'M', 0xff7dff9e, 'm', 0xff1e4d2d,
+       'I', 0xff75f0ff, 'i', 0xff1c4752);
+
+    private static final PixelSprite SPRITE_LIBIPN = PixelSprite.of(new String[] {
+        "0bbbbbbbbbbbbbb0",
+        "bwwwwwwwwwwwwwwb",
+        "bwwlwwlwlwwwwwwb",
+        "bwwlwwwwlwwwwwwb",
+        "bwwlwwlwlblwwwwb",
+        "bwwlwwlwllwwwwwb",
+        "bwwwwwwwwwwwwwwb",
+        "bwTwwTTTwwTwwTwb",
+        "bwTwwTwwTwTTwTwb",
+        "bwTwwTwwTwTTwTwb",
+        "bwTwwTTTwwTwTTwb",
+        "bwTwwTwwwwTwTTwb",
+        "bwTwwTwwwwTwwTwb",
+        "bwwwwwwwwwwwwwwb",
+        "bwwwwwwwwwwwwwwb",
+        "0bbbbbbbbbbbbbb0"
+    }, 'b', 0xffb7bed0, 'w', 0xfff4f5fa, 'l', 0xff817db3, 'T', 0xff328e99, '0', 0x00000000);
+
+    private static final PixelSprite SPRITE_MALILIB = PixelSprite.of(new String[] {
+        "uwwuwuwwuuwuwuwu",
+        "dsssssssssssbBsu",
+        "dsssrrssssyybBsu",
+        "drnnrrssgghhbBtu",
+        "drnnrrbsggyybBtu",
+        "0000000000000000",
+        "dRnnRRBsGGYYBBTu",
+        "uw0w0w0w0w0w0wwu",
+        "du000u000u0u00dd",
+        "drRsbBbgGrrsggsu",
+        "0000000000000000",
+        "dhhTbBbgGrrsggtu",
+        "drRTbBBgGRRsgghu",
+        "drRTbBBGGrrsggtu",
+        "dRRTBBBGGRRsGGTu",
+        "dudduududduududd"
+    }, 'w', 0xffb8935e, 'u', 0xff9c7949, 'd', 0xff826238, 's', 0xff241b12,
+       'r', 0xffa62420, 'R', 0xff7c1916, 'n', 0xff6e4224, 'b', 0xff2e60a4,
+       'B', 0xff204478, 'g', 0xff628226, 'G', 0xff48621b, 'y', 0xff9e8e26,
+       'Y', 0xff7e701c, 't', 0xff1e7468, 'T', 0xff16544c, 'h', 0xffc4c2c8,
+       '0', 0xff0c0906);
+
+    private static final PixelSprite SPRITE_SAPI_ON = PixelSprite.of(new String[] {
+        ".ttttttttt......",
+        "ltttttttttr.....",
+        "lccccccccrr.....",
+        "lcccccfffrr.....",
+        ".oooooffarr.....",
+        ".....offarr.ww..",
+        ".....ofafarwwww.",
+        ".....ofaaarwwww.",
+        ".....offafrwwwww",
+        ".....obbbgggggwg",
+        "....wwgggwwwwggg",
+        "...wwwwggggggggg",
+        "..wwwwgggggggggg",
+        "..ssssssssssssss",
+        "...ssssssssssss.",
+        "................"
+    }, 't', 0xfffff3fa, 'l', 0xfff3b1d4, 'c', 0xffffcde5, 'f', 0xffffebf6,
+       'r', 0xffdc75ad, 'b', 0xffed98c4, 'a', 0xffd55f9c, 'o', 0xff9d386d,
+       'w', 0xfff8f2f6, 'g', 0xffe0d3dd, 's', 0xffbba9b8);
+
+    private static final PixelSprite SPRITE_SAPI_OFF = PixelSprite.of(new String[] {
+        ".ttttttttt......",
+        "ltttttttttr.....",
+        "lccccccccrr.....",
+        "lcccccfffrr.....",
+        ".oooooffarr.....",
+        ".....offarr.ww..",
+        ".....ofafarwwww.",
+        ".....ofaaarwwww.",
+        ".....off00ww00ww",
+        ".....obb0100010g",
+        "....wwgg0010100g",
+        "...wwwwg0001000g",
+        "..wwwwgg0010100g",
+        "..ssssss0100010s",
+        "...sssss00sss00.",
+        "................"
+    }, 't', 0xffcfc6cd, 'l', 0xffb3aab1, 'c', 0xff9d949b, 'f', 0xffb8afb6,
+       'r', 0xff80777e, 'b', 0xff8c828a, 'a', 0xff6b636a, 'o', 0xff5a5259,
+       'w', 0xffa69ca4, 'g', 0xff8a8088, 's', 0xff6e656c, '0', 0xff160f15, '1', ACCENT);
+
+    private static final PixelSprite SPRITE_SAPI_OFF_HOVER = PixelSprite.of(SPRITE_SAPI_OFF.rows(),
+       't', 0xffcfc6cd, 'l', 0xffb3aab1, 'c', 0xff9d949b, 'f', 0xffb8afb6,
+       'r', 0xff80777e, 'b', 0xff8c828a, 'a', 0xff6b636a, 'o', 0xff5a5259,
+       'w', 0xffa69ca4, 'g', 0xff8a8088, 's', 0xff6e656c, '0', 0xff160f15, '1', INK);
+
+    private SourceBadge sourceBadgeFor(ClientErbium.Row row) {
+        if (row.ref().startsWith("external:")) return SourceBadge.ERBIUM;
+        if (isMinecraftBinding(row)) return SourceBadge.MINECRAFT;
+        if (row.vanilla() != null || row.kuma() != null) return LOADER_BADGE;
+        return null;
+    }
+
+//? if mc >= 26
+    private static void drawSourceBadgeIcon(GuiGraphicsExtractor g, int x, int y, SourceBadge badge) {
+//? else
+//?~     private static void drawSourceBadgeIcon(GuiGraphics g, int x, int y, SourceBadge badge) {
+//? end
+        switch (badge) {
+            case MINECRAFT -> SPRITE_MINECRAFT.draw(g, x, y);
+            case NEOFORGE -> SPRITE_NEOFORGE.draw(g, x, y);
+            case FORGE -> SPRITE_FORGE.draw(g, x, y);
+            case FABRIC -> SPRITE_FABRIC.draw(g, x, y);
+            case QUILT -> SPRITE_QUILT.draw(g, x, y);
+            case ERBIUM -> SPRITE_ERBIUM_API.draw(g, x, y);
+        }
+    }
+
+//? if mc >= 26
+    private void drawRemoteIcon(GuiGraphicsExtractor g, int x, int y, Section section, boolean hovered) {
+//? else
+//?~     private void drawRemoteIcon(GuiGraphics g, int x, int y, Section section, boolean hovered) {
+//? end
+        boolean enabled = section.remoteKeys().stream().anyMatch(client.remote()::selected);
+        if (enabled) SPRITE_SAPI_ON.draw(g, x, y);
+        else (hovered ? SPRITE_SAPI_OFF_HOVER : SPRITE_SAPI_OFF).draw(g, x, y);
+    }
+
+    private Button toolbarIcon(String message, int x, boolean check, Runnable click) {
+        return new OutlineButton(label(message), x, 15, 22, ButtonStyle.STANDARD, click) {
+//? if mc >= 26
+            @Override protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+//? else
+//?~             @Override protected void drawThemedContents(GuiGraphics g, int mouseX, int mouseY, float delta) {
+//? end
+                drawSettingsFrame(g, this);
+                int left = getX() + 6;
+                int top = getY() + 5;
+                int color = (isHovered() || isFocused()) ? ACCENT : INK;
+                if (check) {
+                    for (int i = 0; i < 4; i++) g.fill(left + i, top + 5 + i, left + i + 2, top + 7 + i, color);
+                    for (int i = 0; i < 7; i++) g.fill(left + 3 + i, top + 8 - i, left + 5 + i, top + 10 - i, color);
+                } else {
+                    g.fill(left + 6, top, left + 11, top + 1, color);
+                    g.fill(left + 10, top, left + 11, top + 10, color);
+                    g.fill(left + 6, top + 9, left + 11, top + 10, color);
+                    g.fill(left + 1, top + 4, left + 8, top + 6, color);
+                    for (int i = 0; i < 3; i++) {
+                        g.fill(left + i, top + 4 - i, left + i + 1, top + 6 + i, color);
+                    }
+                }
+            }
+        };
+    }
+
+    private void refreshServerTranslations() {
+        var remote = client.remote();
+        long remaining = remote.refreshSeconds();
+        if (remaining > 0) showError(label("server_refresh_wait", remaining));
+        else update(remote::refresh);
+    }
+
+    private void buildServerControls(int left, int right) {
+        int y = BODY_TOP + 3 - (int) scroll;
+        if (!visible(y)) return;
+        var remote = client.remote();
+        boolean ownerPage = page == Page.SERVER;
+        var keys = remote.definitions().stream()
+            .filter(binding -> binding.owner().equals("erbium-server") == ownerPage)
+            .map(io.github.zct_studio.erbium.core.RemoteBindings.Definition::key)
+            .toList();
+        if (keys.isEmpty()) return;
+        boolean all = keys.stream().allMatch(remote::selected);
+        control(label(all ? "server_select_none" : "server_select_all"), left, y, right - left,
+            () -> update(() -> remote.select(keys, !all)));
+    }
+
+    private void buildServerRow(ClientErbium.Row row, int y, int left, int right) {
+        var remote = client.remote();
+        String key = remoteKey(row);
+        int toggleX = right - 24;
+        int keysWidth = Math.min(146, (right - left) / 2);
+        int resetX = toggleX - 20;
+        bindingButton(row, resetX - keysWidth - 4, y, keysWidth);
+        if (row.differsFromDefaults()) addReset(label("reset"), resetX, y, 16,
+            () -> update(() -> remote.edit(key, null, true)));
+        boolean selected = remote.selected(key);
+        var toggle = new InlineCheckbox(right - 20, y, selected,
+            () -> update(() -> remote.select(List.of(key), !selected)));
+        addWidget(toggle);
+        paneWidgets.add(toggle);
+        setThemedTooltip(toggle, label(selected ? "server_group_disable" : "server_group_enable"));
+    }
+
+    private static Component conflictLevelLabel(BindingConflict level) {
+        return label("conflict.level." + level.name().toLowerCase(Locale.ROOT));
+    }
+
+    private OptionCheckbox checkbox(Component name, int x, int y, int width, boolean checked, Runnable toggle) {
+        var checkbox = new OptionCheckbox(name, x, y, width, checked, toggle);
+        addWidget(checkbox);
+        paneWidgets.add(checkbox);
+        return checkbox;
+    }
+
+    private ConflictSlider slider(Component name, int x, int y, int width, BindingConflict value, Consumer<BindingConflict> onChange) {
+        var control = new ConflictSlider(name, x, y, width, value, onChange);
+        addWidget(control);
+        paneWidgets.add(control);
+        return control;
+    }
+
+    private void addCustom(BindingKind kind) {
+        commitDrafts();
+        filterMode = FilterMode.ALL;
+        updateFilterButton();
+        if (!query.isBlank()) search.setValue("");
+        update(() -> {
+            String ref = client.addCustom(kind, label("custom").getString());
+            rebuild();
+            scroll = maxScroll();
+            buildPane();
+            for (var widget : paneWidgets) {
+                if (widget instanceof CustomName name && name.ref.equals(ref)) name.beginEditing();
+            }
+        }, false);
+    }
+
+    private boolean visible(int y) { return visible(y, 20); }
+
+    private boolean visible(int y, int height) { return y + height > paneTop() && y < paneBottom(); }
+
+    private void buildRow(ClientErbium.Row row, int y) {
+        int left = sidebar + 12;
+        int right = width - 14;
+        int typeWidth = Math.min(61, (right - left) / 4);
+        if (row.user() != null) {
+            Draft value = drafts.getOrDefault(row.ref(), new Draft(row.name(), row.user().expression()));
+            int available = right - left - typeWidth - 33;
+            int nameWidth = Math.max(22, available / 4);
+            int keysWidth = Math.max(36, available / 3);
+            int macroWidth = Math.max(22, available - nameWidth - keysWidth);
+            var name = new CustomName(row, left, y, nameWidth, value.name());
+            addWidget(name);
+            paneWidgets.add(name);
+            int outputX = left + nameWidth + 4;
+            if (row.user().kind() == BindingKind.REDIRECT) {
+                name.setResponder(text -> draft(row, text, drafts.getOrDefault(row.ref(), value).expression()));
+                redirectButton(row, outputX, y, macroWidth, value.expression());
+            } else {
+                var expression = field(outputX, y, macroWidth, "message_hint", value.expression());
+                name.setResponder(ignored -> draft(row, name.getValue(), expression.getValue()));
+                expression.setResponder(ignored -> draft(row, name.getValue(), expression.getValue()));
+            }
+            bindingButton(row, outputX + macroWidth + 4, y, keysWidth);
+            typeButton(row, right - typeWidth - 19, y, typeWidth);
+            control(Component.literal("×"), right - 16, y, 16, () -> update(() -> save(row, row.shortcut(), true, false)));
+            return;
+        }
+        int keysWidth = Math.min(146, (right - left) / 2);
+        if (row.malilib() != null) {
+            var entry = row.malilib();
+            int advX = right - 19 - 22;
+            var adv = new AdvancedSettingsButton(advX, y, entry.settingsModified(), () -> openPopup(row.ref()));
+            setThemedTooltip(adv, malilibPreviewTooltip(entry));
+            addWidget(adv);
+            paneWidgets.add(adv);
+            int toggleReserve = entry.hasToggle() ? 24 : 0;
+            int keyWidth = Math.min(keysWidth, Math.max(36, advX - 4 - left - toggleReserve));
+            int keyX = advX - 4 - keyWidth;
+            if (entry.hasToggle()) {
+                var toggle = new InlineCheckbox(keyX - 4 - 20, y, entry.toggled(),
+                    () -> update(() -> MaLiLibKeys.toggleBoolean(entry)));
+                addWidget(toggle);
+                paneWidgets.add(toggle);
+            }
+            bindingButton(row, keyX, y, keyWidth);
+            if (row.differsFromDefaults()) {
+                addReset(label("reset_binding"), right - 16, y, 16, () ->
+                    update(() -> save(row, row.defaults(), false, true)));
+            }
+            return;
+        }
+        if (row.ref().startsWith("ipn:")) {
+            int advX = right - 19 - 22;
+            var advanced = new AdvancedSettingsButton(advX, y, false, () -> openPopup(row.ref()));
+            setThemedTooltip(advanced, IpnKeys.tooltip(row.ref()));
+            addWidget(advanced);
+            paneWidgets.add(advanced);
+            int keyWidth = Math.min(keysWidth, Math.max(36, advX - 4 - left));
+            bindingButton(row, advX - 4 - keyWidth, y, keyWidth);
+            if (row.differsFromDefaults()) {
+                addReset(label("reset_binding"), right - 16, y, 16,
+                    () -> update(() -> save(row, row.defaults(), false, true)));
+            }
+            return;
+        }
+        if (row.ref().startsWith("emi:")) {
+            int keyWidth = Math.min(keysWidth, Math.max(36, right - 19 - 24 - left));
+            int keyX = right - 19 - keyWidth;
+            int actionX = keyX - 24;
+            if (row.ref().endsWith(":0")) {
+                var add = new PlusButton(actionX, y, () -> update(() -> EmiKeys.add(row.ref())));
+                setThemedTooltip(add, label("emi.add_binding"));
+                addWidget(add);
+                paneWidgets.add(add);
+            } else {
+                var del = new PopupCloseButton(actionX, y, 20, false, () -> update(() -> EmiKeys.remove(row.ref())));
+                setThemedTooltip(del, label("delete"));
+                addWidget(del);
+                paneWidgets.add(del);
+            }
+            bindingButton(row, keyX, y, keyWidth);
+            if (row.differsFromDefaults()) {
+                addReset(label("reset_binding"), right - 16, y, 16, () ->
+                    update(() -> save(row, row.defaults(), false, true)));
+            }
+            return;
+        }
+        if (row.rei() != null || row.kuma() != null) {
+            int keyWidth = Math.min(keysWidth, Math.max(36, right - 19 - left));
+            bindingButton(row, right - 19 - keyWidth, y, keyWidth);
+            if (row.differsFromDefaults()) {
+                addReset(label("reset_binding"), right - 16, y, 16, () ->
+                    update(() -> save(row, row.defaults(), false, true)));
+            }
+            return;
+        }
+        var keyBtn = bindingButton(row, right - typeWidth - keysWidth - 23, y, keysWidth);
+        if (row.isReadOnly()) keyBtn.active = false;
+        if (row.hasFixedTrigger()) {
+            var trigger = control(label("gesture.single"), right - typeWidth - 19, y, typeWidth, () -> {});
+            trigger.active = false;
+        } else {
+            typeButton(row, right - typeWidth - 19, y, typeWidth);
+        }
+        if (row.differsFromDefaults()) {
+            addReset(label("reset_binding"), right - 16, y, 16, () ->
+                update(() -> save(row, row.defaults(), false, true)));
+        }
+    }
+
+    private EditBox field(int x, int y, int width, String hint, String value) {
+        EditBox field = new SearchField(x, y, width, 20, label(hint));
+        field.setMaxLength(256);
+        field.setValue(value);
+        addWidget(field);
+        paneWidgets.add(field);
+        return field;
+    }
+
+    private void draft(ClientErbium.Row row, String name, String expression) {
+        drafts.put(row.ref(), new Draft(name, expression));
+        saveAfter = System.nanoTime() + AUTOSAVE_DELAY_NANOS;
+    }
+
+    @Override public void tick() {
+        super.tick();
+        if (isCapturing() && !captured.isEmpty()) {
+            held.removeIf(k -> !client.isKeyPhysicallyDown(k));
+            if (held.isEmpty()) finishCapture();
+        }
+        if (serverReview) client.remote().tickReview();
+        if (System.nanoTime() >= saveAfter) commitDrafts();
+        if (serverRevision != client.remote().revision()) rebuild();
+    }
+
+    private void typeButton(ClientErbium.Row row, int x, int y, int width) {
+        Component text = row.malilib() != null
+            ? label("malilib.trigger." + row.malilib().trigger().name().toLowerCase(Locale.ROOT))
+            : label("gesture." + row.gesture().name().toLowerCase(Locale.ROOT));
+        control(text, x, y, width, () -> { if (commitDrafts()) update(() -> client.saveGesture(row)); });
+    }
+
+    private static boolean isToolbarActivator(ClientErbium.Row row) {
+        return row.ref().equals("minecraft:key.saveToolbarActivator")
+            || row.ref().equals("minecraft:key.loadToolbarActivator");
+    }
+
+    private static Component fixedKeyLabel(String text) {
+        return Component.literal(text).withStyle(ChatFormatting.GRAY);
+    }
+
+    private Component bindingText(ClientErbium.Row row, String editable) {
+        String ref = row.ref();
+        if (ref.startsWith("minecraft:key.debug.") && !ref.equals("minecraft:key.debug.overlay")
+                && !ref.equals("minecraft:key.debug.modifier")) {
+            for (var candidate : allRows) {
+                if (candidate.ref().equals("minecraft:key.debug.modifier") && candidate.shortcut() != null)
+                    return Component.empty().append(fixedKeyLabel(displayShortcut(candidate.shortcut()))).append(" + " + editable);
+            }
+        }
+        return Component.literal(editable);
+    }
+
+    private OutlineButton bindingButton(ClientErbium.Row row, int x, int y, int width) {
+        boolean selected = row.ref().equals(recording) && !redirectTarget;
+        String editable = selected ? captureLabel().getString() : displayShortcut(row.shortcut());
+        OutlineButton button = control(bindingText(row, editable),
+            x, y, width, () -> startCapture(row, false));
+        button.cycleHotbar = isToolbarActivator(row);
+        if (selected) {
+            recordingButton = button;
+            return button;
+        }
+        applyBindingConflict(button, row);
+        return button;
+    }
+
+    private static final BindingConflict[] CONFLICT_DISPLAY_ORDER = {
+        BindingConflict.EXACT, BindingConflict.TIMING, BindingConflict.PARTIAL, BindingConflict.UNKNOWN_SCOPE
+    };
+
+    private void applyBindingConflict(OutlineButton button, ClientErbium.Row row) {
+        var opts = client.conflictOptions();
+        var threshold = opts.binding();
+        var items = conflicts.get(row.ref());
+        BindingConflict highest = BindingConflict.NONE;
+        var grouped = new java.util.EnumMap<BindingConflict, List<ConflictTarget>>(BindingConflict.class);
+        if (items != null) {
+            for (var item : items) {
+                if (!threshold.shows(item.severity())) continue;
+                if (item.severity().ordinal() > highest.ordinal()) highest = item.severity();
+                String text = opts.conflictShowCategory() ? item.category() + ":" + item.name() : item.name();
+                grouped.computeIfAbsent(item.severity(), ignored -> new ArrayList<>())
+                    .add(new ConflictTarget(item.severity(), item.ref(), text));
+            }
+        }
+        button.bindingColor = conflictColor(highest);
+        if (highest == BindingConflict.NONE) {
+            conflictTargets.remove(button);
+            setThemedTooltip(button, List.of());
+            return;
+        }
+        var ordered = new ArrayList<ConflictTarget>();
+        for (var level : CONFLICT_DISPLAY_ORDER) {
+            var list = grouped.get(level);
+            if (list != null) ordered.addAll(list);
+        }
+        conflictTargets.put(button, ordered);
+    }
+
+    private AbstractWidget hoveredConflictWidget(int mouseX, int mouseY) {
+        if (popupRef != null || isCapturing() || mouseX < sidebar || mouseY < paneTop() || mouseY >= paneBottom()) return null;
+        for (var widget : paneWidgets) {
+            if (widget.isMouseOver(mouseX, mouseY) && conflictTargets.containsKey(widget)) return widget;
+        }
+        return null;
+    }
+
+    private void updateConflictJump(int mouseX, int mouseY) {
+        if (isCapturing() || popupRef != null || !client.conflictOptions().showTooltips()) {
+            conflictJumpWidget = null;
+            conflictJumpIndex = 0;
+            return;
+        }
+        boolean held = client.isScreenShortcutHeld(ClientErbium.SCREEN_JUMP_CONFLICT);
+        AbstractWidget hovered = hoveredConflictWidget(mouseX, mouseY);
+        if (conflictJumpWidget != null) {
+            if (hovered != conflictJumpWidget) {
+                conflictJumpWidget = null;
+                conflictJumpIndex = 0;
+                return;
+            }
+            if (!held) {
+                var targets = conflictTargets.get(conflictJumpWidget);
+                int idx = conflictJumpIndex;
+                conflictJumpWidget = null;
+                conflictJumpIndex = 0;
+                if (targets != null && !targets.isEmpty()) {
+                    jumpToBinding(targets.get(Math.floorMod(idx, targets.size())).ref());
+                }
+            }
+        } else if (held && hovered != null) {
+            var targets = conflictTargets.get(hovered);
+            if (targets != null && !targets.isEmpty()) {
+                conflictJumpWidget = hovered;
+                conflictJumpIndex = 0;
+            }
+        }
+    }
+
+    private List<Component> buildConflictTooltip(AbstractWidget widget) {
+        var targets = conflictTargets.get(widget);
+        if (targets == null || targets.isEmpty()) return List.of();
+        var opts = client.conflictOptions();
+        boolean selecting = conflictJumpWidget == widget;
+        int selectedIdx = selecting ? Math.floorMod(conflictJumpIndex, targets.size()) : -1;
+        var lines = new ArrayList<Component>();
+        if (selecting) {
+            lines.add(label("conflict.jump_hint").copy().withStyle(ChatFormatting.GRAY));
+        }
+        int flatIndex = 0;
+        for (var level : CONFLICT_DISPLAY_ORDER) {
+            int start = flatIndex;
+            while (flatIndex < targets.size() && targets.get(flatIndex).severity() == level) flatIndex++;
+            if (flatIndex == start) continue;
+            String prefix = label("conflict." + level.name().toLowerCase(Locale.ROOT), "").getString();
+            int headerRgb = conflictColor(level) & 0xffffff;
+            var current = Component.empty().append(Component.literal(prefix).withStyle(s -> s.withColor(headerRgb)));
+            String headerSep = opts.conflictHeaderSeparator();
+            String itemSep = opts.conflictSeparator();
+            for (int i = start; i < flatIndex; i++) {
+                String sep = i == start ? headerSep : itemSep;
+                String[] sepParts = sep.split("\n", -1);
+                if (!sepParts[0].isEmpty()) current.append(Component.literal(sepParts[0]));
+                for (int p = 1; p < sepParts.length; p++) {
+                    lines.add(current);
+                    current = Component.empty();
+                    if (!sepParts[p].isEmpty()) current.append(Component.literal(sepParts[p]));
+                }
+                Component itemText = Component.literal(targets.get(i).label());
+                if (i == selectedIdx) {
+                    itemText = itemText.copy().withStyle(s -> s.withColor(ACCENT & 0xffffff).withBold(true));
+                }
+                current.append(itemText);
+            }
+            lines.add(current);
+        }
+        return lines;
+    }
+
+    private void jumpToBinding(String ref) {
+        if (!commitDrafts()) return;
+        cancelCapture();
+        var targetRow = allRows.stream().filter(r -> r.ref().equals(ref)).findFirst().orElse(null);
+        if (targetRow == null) return;
+        if (filterMode != FilterMode.ALL) {
+            filterMode = FilterMode.ALL;
+            updateFilterButton();
+        }
+        if (!query.isEmpty()) search.setValue("");
+        collapseAutoExpanded(null);
+        page = targetRow.user() != null ? Page.CUSTOM : ownerBinding(targetRow) ? Page.SERVER : Page.BINDINGS;
+        rebuild(false);
+        if (page == Page.CUSTOM) {
+            var rows = sections.isEmpty() ? List.<ClientErbium.Row>of() : sections.get(0).rows();
+            for (int i = 0; i < rows.size(); i++) {
+                if (rows.get(i).ref().equals(ref)) {
+                    int targetY = 23 + i * ROW;
+                    scroll = clamp(Math.max(0, targetY - (paneBottom() - paneTop()) / 3), maxScroll());
+                    break;
+                }
+            }
+        } else {
+            Section found = null;
+            for (var section : sections) {
+                if (section.rows().stream().anyMatch(r -> r.ref().equals(ref))) {
+                    found = section;
+                    break;
+                }
+            }
+            if (found != null) {
+                if (found.collapsed()) {
+                    collapsedCategories.put(found.id(), false);
+                    if (found.defaultCollapsed()) autoExpandedCategory = found.id();
+                    String foundId = found.id();
+                    rebuild(false);
+                    found = sections.stream().filter(s -> s.id().equals(foundId)).findFirst().orElse(null);
+                }
+                if (found != null) {
+                    for (int i = 0; i < found.rows().size(); i++) {
+                        if (found.rows().get(i).ref().equals(ref)) {
+                            int targetY = found.top() + 23 + i * ROW;
+                            scroll = clamp(Math.max(0, targetY - (paneBottom() - paneTop()) / 3), maxScroll());
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        flashRowRef = ref;
+        flashRowUntil = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1500);
+        buildPane();
+        showActiveCategory();
+    }
+
+    private void redirectButton(ClientErbium.Row row, int x, int y, int width, String expression) {
+        boolean selected = row.ref().equals(recording) && redirectTarget;
+        Component key = expression.isBlank() ? label("redirect_target") : Component.literal(displayShortcut(Shortcut.parse(expression)));
+        OutlineButton button = control(selected ? captureLabel() : key, x, y, width, () -> startCapture(row, true));
+        if (selected) recordingButton = button;
+    }
+
+    private void startCapture(ClientErbium.Row row, boolean output) {
+        if (row.isReadOnly()) return;
+        setFocused(null);
+        commitDrafts();
+        recording = row.ref();
+        redirectTarget = output;
+        held.clear();
+        captured.clear();
+        error = null;
+        buildPane();
+    }
+
+    private OutlineButton control(Component name, int x, int y, int width, Runnable action) {
+        return control(name, x, y, width, ButtonStyle.STANDARD, action);
+    }
+
+    private OutlineButton control(Component name, int x, int y, int width, ButtonStyle style, Runnable action) {
+        var button = new OutlineButton(name, x, y, width, style, action);
+        addWidget(button);
+        paneWidgets.add(button);
+        return button;
+    }
+
+    private Component captureLabel() {
+        if (captured.isEmpty()) return label("capture");
+        return Component.literal(String.join(" + ", captured.stream().map(ErbiumScreen::displayKey).toList()));
+    }
+
+    boolean isCapturing() { return recording != null; }
+
+    boolean capturesWheel() { return isCapturing() && !redirectTarget && captured.size() < 4; }
+
+    boolean captureInput(String key, int action) {
+        if (!isCapturing()) return false;
+        if (action == InputConstants.PRESS) {
+            if (key.equals(InputConstants.UNKNOWN.getName())) return true;
+            held.add(key);
+            captured.add(key);
+            if (recordingButton != null) {
+                Component capturedLabel = captureLabel();
+                var row = allRows.stream().filter(candidate -> candidate.ref().equals(recording)).findFirst();
+                recordingButton.setMessage(redirectTarget || row.isEmpty() ? capturedLabel
+                    : bindingText(row.get(), capturedLabel.getString()));
+            }
+        } else if (action == InputConstants.RELEASE && !captured.isEmpty()) {
+            held.remove(key);
+            held.removeIf(k -> !client.isKeyPhysicallyDown(k));
+            if (held.isEmpty()) finishCapture();
+        }
+        return true;
+    }
+
+    private void finishCapture() {
+        String ref = recording;
+        boolean output = redirectTarget;
+        var keys = List.copyOf(captured);
+        boolean cleared = keys.equals(List.of(Shortcut.ESCAPE));
+        cancelCapture();
+        if (ref.startsWith("ipn:alternative:") && popupRef != null) {
+            int index = Integer.parseInt(ref.substring("ipn:alternative:".length()));
+            update(() -> IpnKeys.changeAlternative(popupRef, index, cleared ? null : new Shortcut(keys, Set.of())));
+            return;
+        }
+        allRows.stream().filter(row -> row.ref().equals(ref)).findFirst().ifPresent(row -> {
+            if (output) {
+                String name = drafts.getOrDefault(ref, new Draft(row.name(), row.user().expression())).name();
+                draft(row, name, cleared ? "" : new Shortcut(keys, Set.of()).toString());
+                commitDrafts();
+                rebuild();
+            } else {
+                update(() -> save(row, cleared ? null : new Shortcut(keys, Set.of()), false, false));
+            }
+        });
+    }
+
+    void cancelCapture() {
+        if (!isCapturing()) return;
+        recording = null;
+        redirectTarget = false;
+        held.clear();
+        captured.clear();
+        buildPane();
+    }
+
+    private void save(ClientErbium.Row row, Shortcut shortcut, boolean delete, boolean reset) throws IOException {
+        if (remoteRow(row)) {
+            client.remote().edit(remoteKey(row), shortcut, reset);
+            return;
+        }
+        Draft draft = drafts.getOrDefault(row.ref(), new Draft(row.name(), row.user() == null ? "" : row.user().expression()));
+        try {
+            client.save(row, draft.name(), row.category(), shortcut, draft.expression(), delete, reset);
+        } catch (IOException | IllegalArgumentException e) {
+            if (row.user() != null) failedRows.add(row.ref());
+            throw e;
+        }
+        drafts.remove(row.ref());
+        failedRows.remove(row.ref());
+    }
+
+    private boolean commitDrafts() {
+        saveAfter = Long.MAX_VALUE;
+        if (drafts.isEmpty()) return true;
+        error = null;
+        var source = allRows.isEmpty() ? client.rows() : allRows;
+        for (var row : source) {
+            if (!drafts.containsKey(row.ref())) continue;
+            try {
+                save(row, row.shortcut(), false, false);
+                rowsDirty = true;
+            } catch (IOException | IllegalArgumentException e) {
+                failedRows.add(row.ref());
+                if (error == null) showError(label("save_failed", e.getMessage()));
+            }
+        }
+        return drafts.isEmpty();
+    }
+
+    private void update(Edit edit) { update(edit, true); }
+
+    private void update(Edit edit, boolean refresh) {
+        try {
+            error = null;
+            edit.apply();
+            if (refresh) rebuild();
+        } catch (IOException | IllegalArgumentException e) {
+            showError(label("save_failed", e.getMessage()));
+        }
+    }
+
+    private void openVanilla() {
+        if (commitDrafts()) {
+            cancelCapture();
+            Compats.flushAll();
+            client.openVanilla(vanilla != null ? vanilla : new KeyBindsScreen(this, minecraft.options));
+        }
+    }
+
+    private int maxScroll() {
+        int last = (page == Page.BINDINGS || page == Page.SERVER) && !sections.isEmpty() ? sections.get(sections.size() - 1).top() : 0;
+        return Math.max(last, contentEnd - (paneBottom() - paneTop()));
+    }
+
+    private int maxNavScroll() {
+        return Math.max(0, categories.size() * NAV_ROW - (navBottom - BODY_TOP));
+    }
+
+    private void showActiveCategory() {
+        if ((page != Page.BINDINGS && page != Page.SERVER) || activeSection == null) return;
+        for (int i = 0; i < categories.size(); i++) {
+            if (!categories.get(i).id().equals(activeSection)) continue;
+            int top = i * NAV_ROW;
+            int bottom = top + NAV_ROW - (navBottom - BODY_TOP);
+            double updated = clamp(Math.max(bottom, Math.min(top, navScroll)), maxNavScroll());
+            if (updated != navScroll) {
+                navScroll = updated;
+                buildNav();
+            }
+            return;
+        }
+    }
+
+    private static double clamp(double value, int max) { return Math.max(0, Math.min(max, value)); }
+
+//? if mc >= 1.20.2
+    @Override public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+        if (handleScroll(x, y, vertical)) return true;
+        return super.mouseScrolled(x, y, horizontal, vertical);
+    }
+//? else
+//?~     @Override public boolean mouseScrolled(double x, double y, double vertical) {
+//?~         if (handleScroll(x, y, vertical)) return true;
+//?~         return super.mouseScrolled(x, y, vertical);
+//?~     }
+//? end
+
+    private boolean handleScroll(double x, double y, double vertical) {
+        if (popupRef != null) return true;
+        if (conflictJumpWidget != null && client.isScreenShortcutHeld(ClientErbium.SCREEN_JUMP_CONFLICT)) {
+            var targets = conflictTargets.get(conflictJumpWidget);
+            if (targets != null && !targets.isEmpty()) {
+                int step = vertical < 0 ? 1 : -1;
+                conflictJumpIndex = Math.floorMod(conflictJumpIndex + step, targets.size());
+                return true;
+            }
+        }
+        if (x < sidebar && y >= BODY_TOP && y < navBottom) {
+            if (navWheel.offer(navScroll, vertical, 32, maxNavScroll())) return true;
+            navScroll = clamp(navScroll - vertical * 32, maxNavScroll());
+            buildNav();
+            return true;
+        }
+        if (x >= sidebar && y >= paneTop() && y < paneBottom() && !isCapturing()) {
+            if (paneWheel.offer(scroll, vertical, 42, maxScroll())) return true;
+            scroll = clamp(scroll - vertical * 42, maxScroll());
+            buildPane();
+            showActiveCategory();
+            return true;
+        }
+        return false;
+    }
+
+//? if mc >= 1.21.9
+    private boolean startScrollbarDrag(MouseButtonEvent event) {
+        return startScrollbarDrag(event.x(), event.y(), event.button());
+    }
+//? end
+
+    private boolean startScrollbarDrag(double mouseX, double mouseY, int button) {
+        if (isCapturing() || mouseY < BODY_TOP
+            || !InputConstants.Type.MOUSE.getOrCreate(button).getName().equals("key.mouse.left")) return false;
+        boolean nav = mouseX >= sidebar - 6 && mouseX < sidebar && mouseY < navBottom;
+        boolean pane = mouseX >= width - 7 && mouseY >= paneTop() && mouseY < paneBottom();
+        if (!nav && !pane) return false;
+        int max = nav ? maxNavScroll() : maxScroll();
+        int topEdge = nav ? BODY_TOP : paneTop();
+        int height = nav ? navBottom - BODY_TOP : paneBottom() - paneTop();
+        if (max <= 0 || height <= 10) return false;
+        paneWheel.cancel();
+        navWheel.cancel();
+        int thumb = thumbHeight(height, max);
+        double top = topEdge + (height - thumb) * (nav ? navScroll : scroll) / max;
+        thumbOffset = mouseY >= top && mouseY < top + thumb ? mouseY - top : thumb / 2.0;
+        draggingNav = nav;
+        draggingPane = pane;
+        dragScrollbar(mouseY);
+        return true;
+    }
+
+    private void dragScrollbar(double y) {
+        int max = draggingNav ? maxNavScroll() : maxScroll();
+        int topEdge = draggingNav ? BODY_TOP : paneTop();
+        int height = draggingNav ? navBottom - BODY_TOP : paneBottom() - paneTop();
+        int travel = height - thumbHeight(height, max);
+        if (travel <= 0) return;
+        double position = clamp((y - topEdge - thumbOffset) * max / travel, max);
+        if (draggingNav) {
+            navScroll = position;
+            buildNav();
+        } else {
+            scroll = position;
+            buildPane();
+            showActiveCategory();
+        }
+    }
+
+//? if mc >= 1.21.9
+    @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (!draggingNav && !draggingPane) return super.mouseDragged(event, dx, dy);
+        dragScrollbar(event.y());
+        return true;
+    }
+
+    @Override public boolean mouseReleased(MouseButtonEvent event) {
+        if (!draggingNav && !draggingPane) return super.mouseReleased(event);
+        draggingNav = draggingPane = false;
+        return true;
+    }
+
+    private boolean debugClick(MouseButtonEvent event) {
+        return debugClick(event.x(), event.y(), event.button(), event.hasControlDown() && event.hasAltDown() && event.hasShiftDown());
+    }
+//? else
+//?~     @Override public boolean mouseDragged(double mouseX, double mouseY, int button, double dx, double dy) {
+//?~         if (!draggingNav && !draggingPane) return super.mouseDragged(mouseX, mouseY, button, dx, dy);
+//?~         dragScrollbar(mouseY);
+//?~         return true;
+//?~     }
+//?~
+//?~     @Override public boolean mouseReleased(double mouseX, double mouseY, int button) {
+//?~         if (!draggingNav && !draggingPane) return super.mouseReleased(mouseX, mouseY, button);
+//?~         draggingNav = draggingPane = false;
+//?~         return true;
+//?~     }
+//? end
+
+    private boolean debugClick(double mouseX, double mouseY, int button, boolean modifiers) {
+        if (!settingsButton.isMouseOver(mouseX, mouseY)
+            || !InputConstants.Type.MOUSE.getOrCreate(button).getName().equals("key.mouse.left")
+            || !modifiers) {
+            debugClicks = 0;
+            return false;
+        }
+        long now = System.nanoTime();
+        if (debugClicks == 0 || now - debugClickStart > TimeUnit.SECONDS.toNanos(10)) {
+            debugClicks = 0;
+            debugClickStart = now;
+        }
+        if (++debugClicks == 10) {
+            debugClicks = 0;
+            commitDrafts();
+            cancelCapture();
+            page = Page.DEBUG;
+            scroll = 0;
+            rebuild(false);
+        }
+        return true;
+    }
+
+//? if mc >= 1.21.9
+    @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (popupRef != null) {
+            if (event.x() < popupX || event.x() >= popupX + popupW || event.y() < popupY || event.y() >= popupY + popupH) {
+                closePopup();
+                return true;
+            }
+            for (var widget : List.copyOf(popupWidgets)) {
+                if (widget.mouseClicked(event, doubleClick)) {
+                    if (popupWidgets.contains(widget)) setFocused(widget);
+                    return true;
+                }
+            }
+            return true;
+        }
+        if ((!serverReview && debugClick(event)) || startScrollbarDrag(event)) return true;
+        if (settingsButton.mouseClicked(event, doubleClick)) {
+            setFocused(settingsButton);
+            return true;
+        }
+        if (event.x() < sidebar) {
+            if (event.y() < BODY_TOP) return true;
+            boolean categoriesHit = event.y() < navBottom;
+            if (!categoriesHit && event.y() < navBottom + 5) return true;
+            return clickWidget(event, doubleClick, navWidgets, categoriesHit ? BODY_TOP - NAV_ROW : navBottom + 5,
+                categoriesHit ? navBottom : height);
+        }
+        if (event.y() >= BODY_TOP) {
+            if (page == Page.SETTINGS && event.y() < paneTop()) {
+                return clickWidget(event, doubleClick, settingsTabWidgets, BODY_TOP, paneTop());
+            }
+            if (event.y() >= paneBottom()) return true;
+            return clickWidget(event, doubleClick, paneWidgets, paneTop() - 40, paneBottom());
+        }
+        if (leaveServer != null && leaveServer.mouseClicked(event, doubleClick)) return true;
+        if (search.mouseClicked(event, doubleClick)) {
+            setFocused(search);
+            setDragging(true);
+            return true;
+        }
+        if (sortButton.mouseClicked(event, doubleClick)) {
+            setFocused(sortButton);
+            return true;
+        }
+        if (conflictFilter.mouseClicked(event, doubleClick)) {
+            setFocused(conflictFilter);
+            return true;
+        }
+        if (done.mouseClicked(event, doubleClick)) return true;
+        setFocused(null);
+        return true;
+    }
+
+    private boolean clickWidget(MouseButtonEvent event, boolean doubleClick, List<AbstractWidget> widgets,
+                                int top, int bottom) {
+        for (var widget : List.copyOf(widgets)) {
+            if (!widget.active || widget.getY() < top || widget.getY() >= bottom || !widget.mouseClicked(event, doubleClick)) continue;
+            if (widgets.contains(widget)) {
+                setFocused(widget);
+                setDragging(true);
+            } else if (getFocused() == search) {
+                setFocused(null);
+            }
+            return true;
+        }
+        setFocused(null);
+        return true;
+    }
+//? else
+//?~     @Override public boolean mouseClicked(double mouseX, double mouseY, int button) {
+//?~         long now = System.nanoTime();
+//?~         lastClickDouble = button == 0 && now - lastClickAt < TimeUnit.MILLISECONDS.toNanos(250)
+//?~             && Math.abs(mouseX - lastClickX) < 4 && Math.abs(mouseY - lastClickY) < 4;
+//?~         lastClickAt = lastClickDouble ? 0 : now;
+//?~         lastClickX = mouseX;
+//?~         lastClickY = mouseY;
+//?~         if (popupRef != null) {
+//?~             if (mouseX < popupX || mouseX >= popupX + popupW || mouseY < popupY || mouseY >= popupY + popupH) {
+//?~                 closePopup();
+//?~                 return true;
+//?~             }
+//?~             for (var widget : List.copyOf(popupWidgets)) {
+//?~                 if (widget.mouseClicked(mouseX, mouseY, button)) {
+//?~                     if (popupWidgets.contains(widget)) setFocused(widget);
+//?~                     return true;
+//?~                 }
+//?~             }
+//?~             return true;
+//?~         }
+//?~         boolean debugModifiers = Screen.hasControlDown() && Screen.hasAltDown() && Screen.hasShiftDown();
+//?~         if ((!serverReview && debugClick(mouseX, mouseY, button, debugModifiers)) || startScrollbarDrag(mouseX, mouseY, button)) return true;
+//?~         if (settingsButton.mouseClicked(mouseX, mouseY, button)) {
+//?~             setFocused(settingsButton);
+//?~             return true;
+//?~         }
+//?~         if (mouseX < sidebar) {
+//?~             if (mouseY < BODY_TOP) return true;
+//?~             boolean categoriesHit = mouseY < navBottom;
+//?~             if (!categoriesHit && mouseY < navBottom + 5) return true;
+//?~             return clickWidget(mouseX, mouseY, button, navWidgets, categoriesHit ? BODY_TOP - NAV_ROW : navBottom + 5,
+//?~                 categoriesHit ? navBottom : height);
+//?~         }
+//?~         if (mouseY >= BODY_TOP) {
+//?~             if (page == Page.SETTINGS && mouseY < paneTop()) {
+//?~                 return clickWidget(mouseX, mouseY, button, settingsTabWidgets, BODY_TOP, paneTop());
+//?~             }
+//?~             if (mouseY >= paneBottom()) return true;
+//?~             return clickWidget(mouseX, mouseY, button, paneWidgets, paneTop() - 40, paneBottom());
+//?~         }
+//?~         if (leaveServer != null && leaveServer.mouseClicked(mouseX, mouseY, button)) return true;
+//?~         if (search.mouseClicked(mouseX, mouseY, button)) {
+//?~             setFocused(search);
+//?~             setDragging(true);
+//?~             return true;
+//?~         }
+//?~         if (sortButton.mouseClicked(mouseX, mouseY, button)) {
+//?~             setFocused(sortButton);
+//?~             return true;
+//?~         }
+//?~         if (conflictFilter.mouseClicked(mouseX, mouseY, button)) {
+//?~             setFocused(conflictFilter);
+//?~             return true;
+//?~         }
+//?~         if (done.mouseClicked(mouseX, mouseY, button)) return true;
+//?~         setFocused(null);
+//?~         return true;
+//?~     }
+//?~
+//?~     private boolean clickWidget(double mouseX, double mouseY, int button, List<AbstractWidget> widgets,
+//?~                                 int top, int bottom) {
+//?~         for (var widget : List.copyOf(widgets)) {
+//?~             if (!widget.active || widget.getY() < top || widget.getY() >= bottom || !widget.mouseClicked(mouseX, mouseY, button)) continue;
+//?~             if (widgets.contains(widget)) {
+//?~                 setFocused(widget);
+//?~                 setDragging(true);
+//?~             } else if (getFocused() == search) {
+//?~                 setFocused(null);
+//?~             }
+//?~             return true;
+//?~         }
+//?~         setFocused(null);
+//?~         return true;
+//?~     }
+//? end
+
+    private void stepCategory(int delta) {
+        if ((page != Page.BINDINGS && page != Page.SERVER) || categories.isEmpty()) return;
+        int current = 0;
+        for (int i = 0; i < categories.size(); i++) {
+            if (categories.get(i).id().equals(activeSection)) {
+                current = i;
+                break;
+            }
+        }
+        int nextIdx = Math.max(0, Math.min(categories.size() - 1, current + delta));
+        if (nextIdx == current) return;
+        var target = categories.get(nextIdx);
+        commitDrafts();
+        cancelCapture();
+        collapseAutoExpanded(target.id());
+        if (target.collapsed()) {
+            collapsedCategories.put(target.id(), false);
+            if (target.defaultCollapsed()) autoExpandedCategory = target.id();
+        }
+        rebuild(false);
+        for (var updated : sections) {
+            if (updated.id().equals(target.id())) {
+                scroll = clamp(updated.top(), maxScroll());
+                buildPane();
+                showActiveCategory();
+                break;
+            }
+        }
+    }
+
+//? if mc >= 1.21.9
+    @Override public boolean keyPressed(KeyEvent input) {
+        if (isCapturing()) return true;
+        String key = InputConstants.getKey(input).getName();
+        if (popupRef != null) {
+            if (key.equals(Shortcut.ESCAPE)) {
+                closePopup();
+                return true;
+            }
+            return super.keyPressed(input);
+        }
+        if (client.matchesScreenShortcut(ClientErbium.SCREEN_UNFOCUS_SEARCH, key, input)) {
+            if (getFocused() == search) {
+                setFocused(null);
+                return true;
+            }
+        }
+        boolean typingText = getFocused() instanceof EditBox box && box.canConsumeInput();
+        if (!(getFocused() instanceof CustomName name && name.editing)) {
+            if ((!typingText || client.screenShortcutSafeWhileTyping(ClientErbium.SCREEN_FOCUS_SEARCH))
+                    && client.matchesScreenShortcut(ClientErbium.SCREEN_FOCUS_SEARCH, key, input)) {
+                setFocused(search);
+                return true;
+            }
+            if ((!typingText || client.screenShortcutSafeWhileTyping(ClientErbium.SCREEN_PREV_CATEGORY))
+                    && client.matchesScreenShortcut(ClientErbium.SCREEN_PREV_CATEGORY, key, input)) {
+                stepCategory(-1);
+                return true;
+            }
+            if ((!typingText || client.screenShortcutSafeWhileTyping(ClientErbium.SCREEN_NEXT_CATEGORY))
+                    && client.matchesScreenShortcut(ClientErbium.SCREEN_NEXT_CATEGORY, key, input)) {
+                stepCategory(1);
+                return true;
+            }
+            if ((!typingText || client.screenShortcutSafeWhileTyping(ClientErbium.SCREEN_SCROLL_TOP))
+                    && client.matchesScreenShortcut(ClientErbium.SCREEN_SCROLL_TOP, key, input)) {
+                scroll = 0;
+                navScroll = 0;
+                buildPane();
+                buildNav();
+                return true;
+            }
+        }
+        if (!serverReview && input.hasShiftDown() && key.equals("key.keyboard.p") && !typingText) {
+            openVanilla();
+            return true;
+        }
+        if (getFocused() instanceof EditBox field && field != search && key.equals("key.keyboard.enter")) {
+            if (commitDrafts()) rebuild();
+            return true;
+        }
+        return super.keyPressed(input);
+    }
+//? else
+//?~     @Override public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+//?~         if (isCapturing()) return true;
+//?~         String key = InputConstants.getKey(keyCode, scanCode).getName();
+//?~         if (popupRef != null) {
+//?~             if (key.equals(Shortcut.ESCAPE)) {
+//?~                 closePopup();
+//?~                 return true;
+//?~             }
+//?~             return super.keyPressed(keyCode, scanCode, modifiers);
+//?~         }
+//?~         if (client.matchesScreenShortcut(ClientErbium.SCREEN_UNFOCUS_SEARCH, key, modifiers)) {
+//?~             if (getFocused() == search) {
+//?~                 setFocused(null);
+//?~                 return true;
+//?~             }
+//?~         }
+//?~         boolean typingText = getFocused() instanceof EditBox box && box.canConsumeInput();
+//?~         if (!(getFocused() instanceof CustomName name && name.editing)) {
+//?~             if ((!typingText || client.screenShortcutSafeWhileTyping(ClientErbium.SCREEN_FOCUS_SEARCH))
+//?~                     && client.matchesScreenShortcut(ClientErbium.SCREEN_FOCUS_SEARCH, key, modifiers)) {
+//?~                 setFocused(search);
+//?~                 return true;
+//?~             }
+//?~             if ((!typingText || client.screenShortcutSafeWhileTyping(ClientErbium.SCREEN_PREV_CATEGORY))
+//?~                     && client.matchesScreenShortcut(ClientErbium.SCREEN_PREV_CATEGORY, key, modifiers)) {
+//?~                 stepCategory(-1);
+//?~                 return true;
+//?~             }
+//?~             if ((!typingText || client.screenShortcutSafeWhileTyping(ClientErbium.SCREEN_NEXT_CATEGORY))
+//?~                     && client.matchesScreenShortcut(ClientErbium.SCREEN_NEXT_CATEGORY, key, modifiers)) {
+//?~                 stepCategory(1);
+//?~                 return true;
+//?~             }
+//?~             if ((!typingText || client.screenShortcutSafeWhileTyping(ClientErbium.SCREEN_SCROLL_TOP))
+//?~                     && client.matchesScreenShortcut(ClientErbium.SCREEN_SCROLL_TOP, key, modifiers)) {
+//?~                 scroll = 0;
+//?~                 navScroll = 0;
+//?~                 buildPane();
+//?~                 buildNav();
+//?~                 return true;
+//?~             }
+//?~         }
+//?~         if (!serverReview && Screen.hasShiftDown() && key.equals("key.keyboard.p") && !typingText) {
+//?~             openVanilla();
+//?~             return true;
+//?~         }
+//?~         if (getFocused() instanceof EditBox field && field != search && key.equals("key.keyboard.enter")) {
+//?~             if (commitDrafts()) rebuild();
+//?~             return true;
+//?~         }
+//?~         return super.keyPressed(keyCode, scanCode, modifiers);
+//?~     }
+//? end
+
+//? if mc >= 26
+    private static final boolean IS_26_4 = detect264();
+    private static final java.lang.invoke.MethodHandle GUI_MOUSE_X = guiHandle("mouseX", java.lang.invoke.MethodType.methodType(int.class));
+    private static final java.lang.invoke.MethodHandle GUI_MOUSE_Y = guiHandle("mouseY", java.lang.invoke.MethodType.methodType(int.class));
+    private static final java.lang.invoke.MethodHandle GUI_PARTIAL_TICKS = guiHandle("partialTicks", java.lang.invoke.MethodType.methodType(float.class));
+    private static final java.lang.invoke.MethodHandle GUI_WITHOUT_MOUSE = guiHandle("extractWithoutMouse", java.lang.invoke.MethodType.methodType(void.class, Runnable.class));
+    private static final java.lang.invoke.MethodHandle WIDGET_EXTRACT_264 = widgetExtract264();
+    private static final java.lang.invoke.MethodHandle SUPER_SCREEN_EXTRACT = screenSpecial("extractRenderState");
+    private static final java.lang.invoke.MethodHandle SUPER_SCREEN_PANORAMA = screenSpecial("extractPanorama");
+
+    private static boolean detect264() {
+        try {
+            Screen.class.getMethod("extractRenderState", GuiGraphicsExtractor.class);
+            return true;
+        } catch (NoSuchMethodException absent) {
+            return false;
+        }
+    }
+
+    private static java.lang.invoke.MethodHandle guiHandle(String name, java.lang.invoke.MethodType type) {
+        if (!IS_26_4) return null;
+        try {
+            return java.lang.invoke.MethodHandles.publicLookup().findVirtual(GuiGraphicsExtractor.class, name, type);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Cannot resolve GuiGraphicsExtractor." + name, e);
+        }
+    }
+
+    private static java.lang.invoke.MethodHandle widgetExtract264() {
+        if (!IS_26_4) return null;
+        try {
+            return java.lang.invoke.MethodHandles.publicLookup().findVirtual(
+                AbstractWidget.class, "extractRenderState",
+                java.lang.invoke.MethodType.methodType(void.class, GuiGraphicsExtractor.class));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Cannot resolve AbstractWidget.extractRenderState", e);
+        }
+    }
+
+    private static java.lang.invoke.MethodHandle screenSpecial(String name) {
+        if (!IS_26_4) return null;
+        try {
+            return java.lang.invoke.MethodHandles.lookup().findSpecial(
+                Screen.class, name,
+                java.lang.invoke.MethodType.methodType(void.class, GuiGraphicsExtractor.class),
+                ErbiumScreen.class);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Cannot resolve Screen." + name, e);
+        }
+    }
+
+    private static int guiMouseX(GuiGraphicsExtractor g) {
+        try { return (int) GUI_MOUSE_X.invoke(g); }
+        catch (RuntimeException | Error e) { throw e; }
+        catch (Throwable e) { throw new IllegalStateException(e); }
+    }
+
+    private static int guiMouseY(GuiGraphicsExtractor g) {
+        try { return (int) GUI_MOUSE_Y.invoke(g); }
+        catch (RuntimeException | Error e) { throw e; }
+        catch (Throwable e) { throw new IllegalStateException(e); }
+    }
+
+    private static float guiPartialTicks(GuiGraphicsExtractor g) {
+        try { return (float) GUI_PARTIAL_TICKS.invoke(g); }
+        catch (RuntimeException | Error e) { throw e; }
+        catch (Throwable e) { throw new IllegalStateException(e); }
+    }
+
+    private static void extractWidget26(AbstractWidget widget, GuiGraphicsExtractor g, int x, int y, float delta) {
+        if (!IS_26_4) {
+            widget.extractRenderState(g, x, y, delta);
+            return;
+        }
+        Runnable draw = () -> {
+            try { WIDGET_EXTRACT_264.invoke(widget, g); }
+            catch (RuntimeException | Error e) { throw e; }
+            catch (Throwable e) { throw new IllegalStateException(e); }
+        };
+        if (x < 0 || y < 0) {
+            try { GUI_WITHOUT_MOUSE.invoke(g, draw); }
+            catch (RuntimeException | Error e) { throw e; }
+            catch (Throwable e) { throw new IllegalStateException(e); }
+        } else {
+            draw.run();
+        }
+    }
+
+    public void extractBackground(GuiGraphicsExtractor graphics) {
+        if (minecraft.level == null) {
+            try { SUPER_SCREEN_PANORAMA.invoke(this, graphics); }
+            catch (RuntimeException | Error e) { throw e; }
+            catch (Throwable e) { throw new IllegalStateException(e); }
+        }
+        extractBlurredBackground(graphics);
+    }
+
+    @Override public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+        if (minecraft.level == null) extractPanorama(graphics, delta);
+        extractBlurredBackground(graphics);
+    }
+//? elif mc >= 1.20.2
+//?~     @Override public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {}
+//? else
+//?~     @Override public void renderBackground(GuiGraphics graphics) {}
+//? end
+
+//? if mc >= 26
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        extractRenderState(graphics, guiMouseX(graphics), guiMouseY(graphics), guiPartialTicks(graphics));
+    }
+
+    @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+//? else
+//?~     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+//? if mc >= 1.20.5
+//?~         if (minecraft.level == null) renderPanorama(graphics, delta);
+//? if mc >= 1.21.2
+//?~         renderBlurredBackground(graphics);
+//? else
+//?~         renderBlurredBackground(delta);
+//? end
+//? elif mc >= 1.20.2
+//?~         super.renderBackground(graphics, mouseX, mouseY, delta);
+//? else
+//?~         super.renderBackground(graphics);
+//? end
+//? end
+        if (popupRef == null && !isCapturing()) {
+            long now = System.nanoTime();
+            double panePosition = paneWheel.advance(scroll, maxScroll(), now);
+            if (panePosition != scroll) {
+                scroll = panePosition;
+                buildPane();
+                showActiveCategory();
+            }
+            double navPosition = navWheel.advance(navScroll, maxNavScroll(), now);
+            if (navPosition != navScroll) {
+                navScroll = navPosition;
+                buildNav();
+            }
+        } else {
+            paneWheel.cancel();
+            navWheel.cancel();
+        }
+        clippedTexts.clear();
+        clipArea = ClipArea.FREE;
+        graphics.fill(sidebar + 1, BODY_TOP, width, height, SURFACE);
+        graphics.fill(0, 0, sidebar, height, SIDEBAR_SURFACE);
+        graphics.fill(sidebar, 0, sidebar + 1, height, BORDER);
+        graphics.fill(sidebar + 1, 0, width, BODY_TOP - 1, TOOLBAR_SURFACE);
+        graphics.fill(sidebar + 1, BODY_TOP - 1, width, BODY_TOP, BORDER);
+        renderError(graphics);
+        graphicsLine(graphics, 0, sidebar, BODY_TOP - 1);
+        int bgMouseX = popupRef != null ? -1 : mouseX;
+        int bgMouseY = popupRef != null ? -1 : mouseY;
+//? if mc >= 26
+//?~         renderMouseX = bgMouseX;
+//?~         renderMouseY = bgMouseY;
+//?~         renderDelta = delta;
+//? end
+        renderNav(graphics, bgMouseX, bgMouseY, delta);
+        int curPaneTop = paneTop();
+        int curPaneBottom = paneBottom();
+        if (page == Page.SETTINGS) {
+            clipArea = ClipArea.FREE;
+            int tabMouseY = bgMouseY >= BODY_TOP && bgMouseY < curPaneTop ? bgMouseY : -1;
+//? if mc >= 26
+            renderMouseY = tabMouseY;
+//? end
+            for (var widget : settingsTabWidgets) {
+//? if mc >= 26
+                extractWidget26(widget, graphics, bgMouseX, tabMouseY, delta);
+//? else
+//?~                 widget.render(graphics, bgMouseX, tabMouseY, delta);
+//? end
+            }
+            graphicsLine(graphics, sidebar + 1, width, curPaneTop - 1);
+        }
+        clipArea = ClipArea.PANE;
+        graphics.enableScissor(sidebar + 1, curPaneTop, width, curPaneBottom);
+        renderPane(graphics);
+        int paneMouseY = bgMouseY >= curPaneTop && bgMouseY < curPaneBottom ? bgMouseY : -1;
+//? if mc >= 26
+        renderMouseY = paneMouseY;
+//? end
+        for (int i = paneWidgets.size() - 1; i >= 0; i--) {
+            var widget = paneWidgets.get(i);
+//? if mc >= 26
+            extractWidget26(widget, graphics, bgMouseX, paneMouseY, delta);
+//? else
+//?~             widget.render(graphics, bgMouseX, paneMouseY, delta);
+//? end
+        }
+        graphics.disableScissor();
+        clipArea = ClipArea.FREE;
+        if (page == Page.SETTINGS && settingsTab == SettingsTab.ABOUT) {
+            int footerTop = curPaneBottom;
+            graphicsLine(graphics, sidebar + 1, width, footerTop);
+            Component license = label("about.license");
+            int areaW = Math.max(8, width - sidebar - 24);
+            String fitted = fitText(license, areaW);
+            int lx = sidebar + 12 + Math.max(0, (areaW - font.width(fitted)) / 2);
+//? if mc >= 26
+            graphics.text(font, fitted, lx, footerTop + 5, MUTED);
+//? else
+//?~             graphics.drawString(font, fitted, lx, footerTop + 5, MUTED);
+//? end
+        }
+        scrollbar(graphics, width - 5, curPaneTop, curPaneBottom - curPaneTop, scroll, maxScroll());
+//? if mc >= 26
+        renderMouseY = bgMouseY;
+        if (IS_26_4) {
+            Runnable drawSuper = () -> {
+                try { SUPER_SCREEN_EXTRACT.invoke(this, graphics); }
+                catch (RuntimeException | Error e) { throw e; }
+                catch (Throwable e) { throw new IllegalStateException(e); }
+            };
+            if (bgMouseX < 0 || bgMouseY < 0) {
+                try { GUI_WITHOUT_MOUSE.invoke(graphics, drawSuper); }
+                catch (RuntimeException | Error e) { throw e; }
+                catch (Throwable e) { throw new IllegalStateException(e); }
+            } else {
+                drawSuper.run();
+            }
+        } else {
+            super.extractRenderState(graphics, bgMouseX, bgMouseY, delta);
+        }
+        renderMouseX = mouseX;
+        renderMouseY = mouseY;
+//? else
+//?~         super.render(graphics, bgMouseX, bgMouseY, delta);
+//? end
+        clipArea = ClipArea.POPUP;
+        renderPopup(graphics, mouseX, mouseY, delta);
+        clipArea = ClipArea.FREE;
+        updateConflictJump(mouseX, mouseY);
+        renderThemedTooltip(graphics, mouseX, mouseY);
+    }
+
+    private void setThemedTooltip(AbstractWidget widget, Component... lines) {
+        setThemedTooltip(widget, List.of(lines));
+    }
+
+    private void setThemedTooltip(AbstractWidget widget, List<Component> lines) {
+        if (lines == null || lines.isEmpty()) tooltips.remove(widget);
+        else tooltips.put(widget, List.copyOf(lines));
+    }
+
+    private List<Component> malilibPreviewTooltip(MaLiLibKeys.Entry entry) {
+        var s = entry.settings();
+        List<Component> lines = new ArrayList<>();
+        lines.add(label("malilib.advanced_title").copy().withStyle(st -> st.withColor(ACCENT & 0xffffff)));
+        lines.add(previewLine("malilib.opt.context", label("malilib.context." + s.context().name().toLowerCase(Locale.ROOT))));
+        lines.add(previewLine("malilib.opt.activate_on", label("malilib.trigger." + s.activateOn().name().toLowerCase(Locale.ROOT))));
+        lines.add(previewLine("malilib.opt.allow_extra", label(s.allowExtraKeys() ? "enabled" : "disabled")));
+        lines.add(previewLine("malilib.opt.order_sensitive", label(s.orderSensitive() ? "enabled" : "disabled")));
+        lines.add(previewLine("malilib.opt.exclusive", label(s.exclusive() ? "enabled" : "disabled")));
+        lines.add(previewLine("malilib.opt.cancel", label(s.cancel() ? "enabled" : "disabled")));
+        if (s.supportsAllowEmpty()) lines.add(previewLine("malilib.opt.allow_empty", label(s.allowEmpty() ? "enabled" : "disabled")));
+        lines.add(label("malilib.advanced_hint").copy().withStyle(st -> st.withColor(MUTED & 0xffffff)));
+        return lines;
+    }
+
+    private static Component previewLine(String key, Component value) {
+        return Component.empty().append(label(key).copy().withStyle(s -> s.withColor(INK & 0xffffff)))
+            .append(Component.literal(": ").withStyle(s -> s.withColor(MUTED & 0xffffff)))
+            .append(value.copy().withStyle(s -> s.withColor(ACCENT & 0xffffff)));
+    }
+
+    private void openPopup(String ref) {
+        commitDrafts();
+        cancelCapture();
+        popupRef = ref;
+        buildPopup();
+    }
+
+    private void closePopup() {
+        cancelCapture();
+        popupRef = null;
+        popupRow = null;
+        clearPopupWidgets();
+    }
+
+    private void clearPopupWidgets() {
+        if (popupWidgets.contains(getFocused())) setFocused(null);
+        popupWidgets.forEach(w -> { tooltips.remove(w); removeWidget(w); });
+        popupWidgets.clear();
+    }
+
+    private void buildPopup() {
+        clearPopupWidgets();
+        popupRow = null;
+        if (popupRef == null) return;
+        var row = allRows.stream().filter(r -> r.ref().equals(popupRef) && (r.isMalilib() || r.ref().startsWith("ipn:"))).findFirst().orElse(null);
+        if (row == null) {
+            popupRef = null;
+            return;
+        }
+        popupRow = row;
+        if (row.ref().startsWith("ipn:")) {
+            buildIpnPopup(row);
+            return;
+        }
+        var entry = row.malilib();
+        var s = entry.settings();
+        List<Component> labels = new ArrayList<>();
+        labels.add(label("malilib.opt.context"));
+        labels.add(label("malilib.opt.activate_on"));
+        labels.add(label("malilib.opt.allow_extra"));
+        labels.add(label("malilib.opt.order_sensitive"));
+        labels.add(label("malilib.opt.exclusive"));
+        labels.add(label("malilib.opt.cancel"));
+        if (s.supportsAllowEmpty()) labels.add(label("malilib.opt.allow_empty"));
+
+        int maxLabel = labels.stream().mapToInt(font::width).max().orElse(100);
+        int controlWidth = 84;
+        layoutAdvancedPopup(maxLabel, controlWidth, 30 + labels.size() * 24 + 8);
+
+        int closeX = popupX + popupW - 24;
+        var close = new PopupCloseButton(closeX, popupY + 5, this::closePopup);
+        setThemedTooltip(close, label("close"));
+        addWidget(close);
+        popupWidgets.add(close);
+        if (entry.settingsModified()) {
+            var reset = new ResetButton(label("reset_binding"), closeX - 20, popupY + 5, 18,
+                () -> update(() -> MaLiLibKeys.resetSettings(entry)));
+            setThemedTooltip(reset, label("reset"));
+            addWidget(reset);
+            popupWidgets.add(reset);
+        }
+
+        int rowX = popupX + 10;
+        int rowW = popupW - 20;
+        int y = popupY + 30;
+        addPopupCycle(label("malilib.opt.context"), label("malilib.context." + s.context().name().toLowerCase(Locale.ROOT)),
+            rowX, y, rowW, controlWidth, () -> update(() -> MaLiLibKeys.updateSettings(entry, s.withContext(s.context().next()))));
+        y += 24;
+        addPopupCycle(label("malilib.opt.activate_on"), label("malilib.trigger." + s.activateOn().name().toLowerCase(Locale.ROOT)),
+            rowX, y, rowW, controlWidth, () -> update(() -> MaLiLibKeys.updateSettings(entry, s.withActivateOn(s.activateOn().next()))));
+        y += 24;
+        addPopupCheckbox(label("malilib.opt.allow_extra"), rowX, y, rowW, s.allowExtraKeys(),
+            () -> update(() -> MaLiLibKeys.updateSettings(entry, s.withAllowExtraKeys(!s.allowExtraKeys()))));
+        y += 24;
+        addPopupCheckbox(label("malilib.opt.order_sensitive"), rowX, y, rowW, s.orderSensitive(),
+            () -> update(() -> MaLiLibKeys.updateSettings(entry, s.withOrderSensitive(!s.orderSensitive()))));
+        y += 24;
+        addPopupCheckbox(label("malilib.opt.exclusive"), rowX, y, rowW, s.exclusive(),
+            () -> update(() -> MaLiLibKeys.updateSettings(entry, s.withExclusive(!s.exclusive()))));
+        y += 24;
+        addPopupCheckbox(label("malilib.opt.cancel"), rowX, y, rowW, s.cancel(),
+            () -> update(() -> MaLiLibKeys.updateSettings(entry, s.withCancel(!s.cancel()))));
+        y += 24;
+        if (s.supportsAllowEmpty()) {
+            addPopupCheckbox(label("malilib.opt.allow_empty"), rowX, y, rowW, s.allowEmpty(),
+                () -> update(() -> MaLiLibKeys.updateSettings(entry, s.withAllowEmpty(!s.allowEmpty()))));
+        }
+    }
+
+    private void layoutAdvancedPopup(int maxLabel, int controlWidth, int popupHeight) {
+        popupW = Math.min(width - 16, Math.max(220, maxLabel + controlWidth + 40));
+        popupH = popupHeight;
+        if (popupW + 16 <= width - sidebar) {
+            popupX = sidebar + (width - sidebar - popupW) / 2;
+        } else {
+            popupX = (width - popupW) / 2;
+        }
+        popupY = Math.max(8, (height - popupH) / 2);
+    }
+
+    private void buildIpnPopup(ClientErbium.Row row) {
+        var settings = IpnKeys.settings(row.ref());
+        int count = Math.max(3, settings.alternatives().size());
+        List<Component> names = List.of(label("malilib.opt.activate_on"), label("malilib.opt.context"),
+            label("malilib.opt.allow_extra"), label("malilib.opt.order_sensitive"), label("ipn.modifier"));
+        int maxLabel = names.stream().mapToInt(font::width).max().orElse(100);
+        int controlWidth = 84;
+        layoutAdvancedPopup(maxLabel, controlWidth, 36 + 20 * (names.size() + count));
+        var close = new PopupCloseButton(popupX + popupW - 24, popupY + 5, this::closePopup);
+        setThemedTooltip(close, label("close"));
+        addWidget(close);
+        popupWidgets.add(close);
+        int x = popupX + 8;
+        int w = popupW - 16;
+        int y = popupY + 29;
+        for (int i = 0; i < names.size(); i++, y += 20) {
+            int index = i;
+            Object value = settings.values().get(i);
+            addPopupCycle(names.get(i), ipnSettingValue(i, value), x, y, w - 24, controlWidth,
+                () -> update(() -> IpnKeys.changeSetting(row.ref(), index, false)));
+            popupReset(x + w - 20, y, !value.equals(settings.defaults().get(i)),
+                () -> update(() -> IpnKeys.changeSetting(row.ref(), index, true)));
+        }
+        for (int i = 0; i < count; i++, y += 20) {
+            int index = i;
+            String ref = "ipn:alternative:" + i;
+            Shortcut key = i < settings.alternatives().size() ? settings.alternatives().get(i) : null;
+            addPopupCycle(label("ipn.alternative", i + 1), ref.equals(recording) ? captureLabel()
+                : Component.literal(displayShortcut(key)), x, y, w - 24, controlWidth, () -> {
+                    if (index > settings.alternatives().size()) return;
+                    recording = ref;
+                    redirectTarget = false;
+                    held.clear();
+                    captured.clear();
+                    buildPopup();
+                });
+            if (ref.equals(recording)) recordingButton = (OutlineButton) popupWidgets.get(popupWidgets.size() - 1);
+            popupReset(x + w - 20, y, key != null,
+                () -> update(() -> IpnKeys.changeAlternative(row.ref(), index, null)));
+        }
+    }
+
+    private static Component ipnSettingValue(int index, Object value) {
+        if (value instanceof Enum<?> option) {
+            String key = option.name().toLowerCase(Locale.ROOT);
+            if (index == 0) return label("ipn.action." + key);
+            if (index == 1) return label("ipn.context." + key);
+            return Component.literal(option.toString());
+        }
+        return label(Boolean.TRUE.equals(value) ? "ipn.on" : "ipn.off");
+    }
+
+    private void popupReset(int x, int y, boolean enabled, Runnable action) {
+        if (!enabled) return;
+        var reset = new ResetButton(label("reset_binding"), x, y, 18, action);
+        setThemedTooltip(reset, label("reset"));
+        addWidget(reset);
+        popupWidgets.add(reset);
+    }
+
+    private void addPopupCycle(Component title, Component value, int x, int y, int rowWidth, int controlWidth, Runnable click) {
+        int labelWidth = Math.max(8, rowWidth - controlWidth - 8);
+        var button = new OutlineButton(value, x + rowWidth - controlWidth, y, controlWidth, ButtonStyle.STANDARD, click) {
+//? if mc >= 26
+            @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float delta) {
+//? else
+//?~             @Override protected void drawThemedContents(GuiGraphics g, int mx, int my, float delta) {
+//? end
+//? if mc >= 26
+                super.extractContents(g, mx, my, delta);
+//? else
+//?~                 super.drawThemedContents(g, mx, my, delta);
+//? end
+//? if mc >= 26
+                g.text(font, fitText(title, labelWidth, x, y, labelWidth + 4, 20, title), x + 4, y + 6, INK);
+//? else
+//?~                 g.drawString(font, fitText(title, labelWidth, x, y, labelWidth + 4, 20, title), x + 4, y + 6, INK);
+//? end
+            }
+        };
+        addWidget(button);
+        popupWidgets.add(button);
+    }
+
+    private void addPopupCheckbox(Component title, int x, int y, int width, boolean checked, Runnable toggle) {
+        var box = new OptionCheckbox(title, x, y, width, checked, toggle);
+        addWidget(box);
+        popupWidgets.add(box);
+    }
+
+//? if mc >= 26
+    private void renderPopup(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+//? else
+//?~     private void renderPopup(GuiGraphics g, int mouseX, int mouseY, float delta) {
+//? end
+        if (popupRef == null || popupRow == null) return;
+//? if mc >= 1.21.6 && mc < 26
+//?~         g.nextStratum();
+//? elif mc < 1.21.6
+//?~         g.pose().pushPose();
+//?~         g.pose().translate(0, 0, 200);
+//? end
+        g.fill(0, 0, width, height, 0x55000000);
+        g.fill(popupX, popupY, popupX + popupW, popupY + popupH, TOOLTIP_SURFACE);
+        g.fill(popupX, popupY, popupX + popupW, popupY + 1, TOOLTIP_BORDER);
+        g.fill(popupX, popupY + popupH - 1, popupX + popupW, popupY + popupH, TOOLTIP_BORDER);
+        g.fill(popupX, popupY + 1, popupX + 1, popupY + popupH - 1, TOOLTIP_BORDER);
+        g.fill(popupX + popupW - 1, popupY + 1, popupX + popupW, popupY + popupH - 1, TOOLTIP_BORDER);
+        graphicsLine(g, popupX + 8, popupX + popupW - 8, popupY + 26);
+        var row = popupRow;
+        int maxTitle = Math.max(16, popupW - (row.malilib() != null && row.malilib().settingsModified() ? 56 : 36));
+        Component titleComp = Component.literal(row.name());
+//? if mc >= 26
+        g.text(font, fitText(titleComp, maxTitle, popupX + 10, popupY + 6, maxTitle, 16, titleComp), popupX + 10, popupY + 10, ACCENT);
+//? else
+//?~         g.drawString(font, fitText(titleComp, maxTitle, popupX + 10, popupY + 6, maxTitle, 16, titleComp), popupX + 10, popupY + 10, ACCENT);
+//? end
+//? if mc >= 26
+        for (var widget : popupWidgets) extractWidget26(widget, g, mouseX, mouseY, delta);
+//? else
+//?~         for (var widget : popupWidgets) widget.render(g, mouseX, mouseY, delta);
+//? end
+//? if mc < 1.21.6
+//?~         g.pose().popPose();
+//? end
+    }
+
+    private record TooltipLine(FormattedCharSequence text, boolean prefixed) {}
+
+//? if mc >= 26
+    private void renderThemedTooltip(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+//? else
+//?~     private void renderThemedTooltip(GuiGraphics g, int mouseX, int mouseY) {
+//? end
+        List<Component> lines = hoveredTooltip(mouseX, mouseY);
+        if (lines == null || lines.isEmpty()) return;
+        int pad = 6;
+        int maxTextW = Math.max(60, width - 8 - pad * 2);
+        boolean wrapped = false;
+        for (Component line : lines) {
+            if (font.width(line) > maxTextW) {
+                wrapped = true;
+                break;
+            }
+        }
+        Component prefix = Component.literal("> ").withStyle(s -> s.withColor(ACCENT & 0xffffff));
+        int prefixW = wrapped ? font.width(prefix) : 0;
+        int contentMaxW = Math.max(40, maxTextW - prefixW);
+        List<TooltipLine> visual = new ArrayList<>();
+        int textWidth = 0;
+        for (Component line : lines) {
+            if (!wrapped) {
+                FormattedCharSequence seq = line.getVisualOrderText();
+                visual.add(new TooltipLine(seq, false));
+                textWidth = Math.max(textWidth, font.width(seq));
+            } else {
+                List<FormattedCharSequence> parts = font.split(line, contentMaxW);
+                if (parts.isEmpty()) {
+                    visual.add(new TooltipLine(FormattedCharSequence.EMPTY, true));
+                    textWidth = Math.max(textWidth, prefixW);
+                } else {
+                    for (int i = 0; i < parts.size(); i++) {
+                        FormattedCharSequence part = parts.get(i);
+                        visual.add(new TooltipLine(part, i == 0));
+                        textWidth = Math.max(textWidth, prefixW + font.width(part));
+                    }
+                }
+            }
+        }
+        int boxW = textWidth + pad * 2;
+        int boxH = visual.size() * 11 - 2 + pad * 2;
+        int x = mouseX + 10;
+        int y = mouseY - 10;
+        if (x + boxW > width - 4) x = Math.max(4, mouseX - 10 - boxW);
+        if (x + boxW > width - 4) x = Math.max(4, width - 4 - boxW);
+        if (y + boxH > height - 4) y = Math.max(4, height - 4 - boxH);
+        if (y < 4) y = 4;
+//? if mc >= 1.21.6 && mc < 26
+//?~         g.nextStratum();
+//? elif mc < 1.21.6
+//?~         g.pose().pushPose();
+//?~         g.pose().translate(0, 0, 400);
+//? end
+        g.fill(x, y, x + boxW, y + boxH, TOOLTIP_SURFACE);
+        g.fill(x, y, x + boxW, y + 1, TOOLTIP_BORDER);
+        g.fill(x, y + boxH - 1, x + boxW, y + boxH, TOOLTIP_BORDER);
+        g.fill(x, y + 1, x + 1, y + boxH - 1, TOOLTIP_BORDER);
+        g.fill(x + boxW - 1, y + 1, x + boxW, y + boxH - 1, TOOLTIP_BORDER);
+        int ty = y + pad;
+//? if mc < 1.21.6
+//?~         g.pose().translate(0, 0, 1);
+//? end
+        for (TooltipLine line : visual) {
+//? if mc >= 26
+            if (line.prefixed()) g.text(font, prefix, x + pad, ty, ACCENT);
+//? else
+//?~             if (line.prefixed()) g.drawString(font, prefix, x + pad, ty, ACCENT);
+//? end
+//? if mc >= 26
+            g.text(font, line.text(), x + pad + prefixW, ty, INK);
+//? else
+//?~             g.drawString(font, line.text(), x + pad + prefixW, ty, INK);
+//? end
+            ty += 11;
+        }
+//? if mc < 1.21.6
+//?~         g.pose().popPose();
+//? end
+    }
+
+    private List<Component> hoveredTooltip(int mouseX, int mouseY) {
+        if (!client.conflictOptions().showTooltips()) return null;
+        List<Component> widgetTip = hoveredWidgetTooltip(mouseX, mouseY);
+        Component clipTip = hoveredClip(mouseX, mouseY);
+        if (widgetTip == null || widgetTip.isEmpty()) {
+            return clipTip == null ? null : List.of(clipTip);
+        }
+        if (clipTip == null) return widgetTip;
+        String clipText = clipTip.getString();
+        for (Component existing : widgetTip) {
+            if (existing.getString().contains(clipText)) return widgetTip;
+        }
+        List<Component> combined = new ArrayList<>(widgetTip.size() + 1);
+        combined.add(clipTip);
+        combined.addAll(widgetTip);
+        return combined;
+    }
+
+    private List<Component> hoveredWidgetTooltip(int mouseX, int mouseY) {
+        if (popupRef != null) {
+            for (var widget : popupWidgets) {
+                if (widget.isMouseOver(mouseX, mouseY) && tooltips.containsKey(widget)) return tooltips.get(widget);
+            }
+            return null;
+        }
+        if (leaveServer != null && leaveServer.isMouseOver(mouseX, mouseY) && tooltips.containsKey(leaveServer)) {
+            return tooltips.get(leaveServer);
+        }
+        for (AbstractWidget top : List.of(done, conflictFilter, sortButton, settingsButton)) {
+            if (top != null && top.isMouseOver(mouseX, mouseY) && tooltips.containsKey(top)) return tooltips.get(top);
+        }
+        if (mouseX >= sidebar && page == Page.SETTINGS && mouseY >= BODY_TOP && mouseY < paneTop()) {
+            for (var widget : settingsTabWidgets) {
+                if (widget.isMouseOver(mouseX, mouseY) && tooltips.containsKey(widget)) return tooltips.get(widget);
+            }
+        }
+        if (mouseX >= sidebar && mouseY >= paneTop() && mouseY < paneBottom()) {
+            for (var widget : paneWidgets) {
+                if (!widget.isMouseOver(mouseX, mouseY)) continue;
+                if (conflictTargets.containsKey(widget)) return buildConflictTooltip(widget);
+                if (tooltips.containsKey(widget)) return tooltips.get(widget);
+            }
+        }
+        if (mouseX < sidebar && mouseY >= BODY_TOP) {
+            for (var widget : navWidgets) {
+                if (widget.isMouseOver(mouseX, mouseY) && tooltips.containsKey(widget)) return tooltips.get(widget);
+            }
+        }
+        return null;
+    }
+
+    private void showError(Component message) {
+        error = message;
+        errorUntil = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+    }
+
+//? if mc >= 26
+    private void renderError(GuiGraphicsExtractor g) {
+//? else
+//?~     private void renderError(GuiGraphics g) {
+//? end
+        if (error != null && System.nanoTime() - errorUntil >= 0) error = null;
+        int left = sidebar + 12;
+        Component hint = error;
+        if (hint == null && serverReview && System.nanoTime() - reviewHintUntil < 0) hint = label("server_review");
+//? if mc >= 26
+        if (hint != null) g.text(font, fitText(hint, width - left - 14, left, 36, width - left - 14, 12, hint),
+//? else
+//?~         if (hint != null) g.drawString(font, fitText(hint, width - left - 14, left, 36, width - left - 14, 12, hint),
+//? end
+            left, 38, error == null ? MUTED : WARNING);
+    }
+
+//? if mc >= 26
+    private void renderNav(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~     private void renderNav(GuiGraphics g, int x, int y, float delta) {
+//? end
+        graphicsLine(g, 7, sidebar - 7, navBottom);
+        clipArea = ClipArea.NAV;
+        g.enableScissor(0, BODY_TOP, sidebar, navBottom);
+        for (var widget : navWidgets) {
+            if (widget.getY() >= navBottom + 5) continue;
+//? if mc >= 26
+            extractWidget26(widget, g, x, y >= BODY_TOP && y < navBottom ? y : -1, delta);
+//? else
+//?~             widget.render(g, x, y >= BODY_TOP && y < navBottom ? y : -1, delta);
+//? end
+        }
+        g.disableScissor();
+        clipArea = ClipArea.FREE;
+        scrollbar(g, sidebar - 4, BODY_TOP, navBottom - BODY_TOP, navScroll, maxNavScroll());
+        for (var widget : navWidgets) {
+            if (widget.getY() < navBottom + 5) continue;
+//? if mc >= 26
+            extractWidget26(widget, g, x, y, delta);
+//? else
+//?~             widget.render(g, x, y, delta);
+//? end
+        }
+    }
+
+    private int rowLabelWidth(ClientErbium.Row row, int left, int right) {
+        int keysWidth = Math.min(146, (right - left) / 2);
+        if (remoteRow(row)) return Math.max(8, right - 48 - keysWidth - left - 8);
+        if (row.malilib() != null) {
+            int advX = right - 19 - 22;
+            int toggleReserve = row.malilib().hasToggle() ? 24 : 0;
+            int keyWidth = Math.min(keysWidth, Math.max(36, advX - 4 - left - toggleReserve));
+            int controlsLeft = advX - 4 - keyWidth - toggleReserve;
+            return Math.max(8, controlsLeft - left - 8);
+        }
+        if (row.ref().startsWith("emi:")) {
+            int keyWidth = Math.min(keysWidth, Math.max(36, right - 19 - 24 - left));
+            int controlsLeft = right - 19 - keyWidth - 24;
+            return Math.max(8, controlsLeft - left - 8);
+        }
+        if (row.rei() != null || row.kuma() != null) {
+            int keyWidth = Math.min(keysWidth, Math.max(36, right - 19 - left));
+            int controlsLeft = right - 19 - keyWidth;
+            return Math.max(8, controlsLeft - left - 8);
+        }
+        int typeWidth = Math.min(61, (right - left) / 4);
+        int controlsLeft = right - typeWidth - keysWidth - 23;
+        return Math.max(8, controlsLeft - left - 8);
+    }
+
+//? if mc >= 26
+    private void renderPane(GuiGraphicsExtractor g) {
+//? else
+//?~     private void renderPane(GuiGraphics g) {
+//? end
+        int left = sidebar + 12;
+        int right = width - 14;
+        if (page == Page.DEBUG) {
+            int top = BODY_TOP - (int) scroll;
+//? if mc >= 26
+            g.text(font, Component.literal("Debug"), left, top + 8, INK);
+//? else
+//?~             g.drawString(font, Component.literal("Debug"), left, top + 8, INK);
+//? end
+            return;
+        }
+        if (page == Page.SETTINGS) {
+            int top = paneTop() + 6 - (int) scroll;
+            switch (settingsTab) {
+                case GENERAL, CONFLICTS -> {}
+                case BINDINGS -> {
+                    var rows = erbiumBindings();
+                    for (int i = 0; i < rows.size(); i++) {
+                        int rowY = top + i * ROW;
+                        if (!visible(rowY)) continue;
+                        var row = rows.get(i);
+                        int textWidth = rowLabelWidth(row, left, right);
+                        Component nameComp = Component.literal(row.name());
+//? if mc >= 26
+                        g.text(font, fitText(nameComp, textWidth, left, rowY, textWidth, 20, nameComp), left, rowY + 6, INK);
+//? else
+//?~                         g.drawString(font, fitText(nameComp, textWidth, left, rowY, textWidth, 20, nameComp), left, rowY + 6, INK);
+//? end
+                    }
+                }
+                case PERSONALIZATION -> {
+                    int w = right - left;
+                    int sepW = Math.min(120, Math.max(60, w / 3));
+                    int labelW = Math.max(8, w - sepW - 8);
+                    int headerSepY = top + 52;
+                    if (visible(headerSepY)) {
+                        Component headerSepLabel = label("conflict_header_separator");
+//? if mc >= 26
+                        g.text(font, fitText(headerSepLabel, labelW, left, headerSepY, labelW, 20, headerSepLabel), left, headerSepY + 6, INK);
+//? else
+//?~                         g.drawString(font, fitText(headerSepLabel, labelW, left, headerSepY, labelW, 20, headerSepLabel), left, headerSepY + 6, INK);
+//? end
+                    }
+                    int sepY = top + 78;
+                    if (visible(sepY)) {
+                        Component sepLabel = label("conflict_separator");
+//? if mc >= 26
+                        g.text(font, fitText(sepLabel, labelW, left, sepY, labelW, 20, sepLabel), left, sepY + 6, INK);
+//? else
+//?~                         g.drawString(font, fitText(sepLabel, labelW, left, sepY, labelW, 20, sepLabel), left, sepY + 6, INK);
+//? end
+                    }
+                }
+                case ABOUT -> {
+                    graphicsLine(g, left, right, top + 46);
+//? if mc >= 26
+                    g.text(font, label("about.authors"), left, top + 54, ACCENT);
+                    g.text(font, fitText(Component.literal(AUTHORS), Math.max(8, right - left)), left, top + 68, INK);
+//? else
+//?~                     g.drawString(font, label("about.authors"), left, top + 54, ACCENT);
+//?~                     g.drawString(font, fitText(Component.literal(AUTHORS), Math.max(8, right - left)), left, top + 68, INK);
+//? end
+                    graphicsLine(g, left, right, top + 84);
+                    if (!creditsCollapsed) {
+                        int sodiumY = top + 114;
+                        if (visible(sodiumY)) {
+                            int sodiumW = Math.min(right - left, font.width("Sodium") + 32);
+                            int descX = left + sodiumW + 6;
+                            int descW = Math.max(8, right - descX);
+                            Component desc = Component.literal("- ").append(label("about.credits_sodium"));
+//? if mc >= 26
+                            g.text(font, fitText(desc, descW, descX, sodiumY, descW, 20, desc), descX, sodiumY + 6, MUTED);
+//? else
+//?~                             g.drawString(font, fitText(desc, descW, descX, sodiumY, descW, 20, desc), descX, sodiumY + 6, MUTED);
+//? end
+                        }
+                    }
+                    int linksTop = top + (creditsCollapsed ? 120 : 144);
+//? if mc >= 26
+                    g.text(font, label("about.links"), left, linksTop, ACCENT);
+//? else
+//?~                     g.drawString(font, label("about.links"), left, linksTop, ACCENT);
+//? end
+                }
+            }
+            return;
+        }
+//? if mc >= 26
+        if (sections.isEmpty()) g.text(font, label("no_results"), left, BODY_TOP + (page == Page.SERVER ? 38 : 14), MUTED);
+//? else
+//?~         if (sections.isEmpty()) g.drawString(font, label("no_results"), left, BODY_TOP + (page == Page.SERVER ? 38 : 14), MUTED);
+//? end
+        for (var section : sections) {
+            int y = BODY_TOP + section.top() - (int) scroll;
+            if (page == Page.CUSTOM) {
+                Component titleComp = Component.literal(section.title());
+                int titleW = Math.max(8, right - left);
+//? if mc >= 26
+                g.text(font, fitText(titleComp, titleW, left, y, titleW, 20, titleComp), left, y + 8, ACCENT);
+//? else
+//?~                 g.drawString(font, fitText(titleComp, titleW, left, y, titleW, 20, titleComp), left, y + 8, ACCENT);
+//? end
+                graphicsLine(g, left, right, y + 19);
+            }
+            if (page == Page.CUSTOM || section.collapsed()) continue;
+            boolean flashActive = flashRowRef != null && System.nanoTime() < flashRowUntil;
+            for (int i = 0; i < section.rows().size(); i++) {
+                int rowY = y + 23 + i * ROW;
+                if (!visible(rowY)) continue;
+                var row = section.rows().get(i);
+                if (flashActive && row.ref().equals(flashRowRef)) {
+                    g.fill(left - 4, rowY - 1, right + 4, rowY + 21, 0x38ffadc9);
+                }
+                int textWidth = rowLabelWidth(row, left, right);
+                Component nameComp = Component.literal(row.name());
+                if (ownerBinding(row)) {
+                    var definition = client.remote().definitions().stream()
+                        .filter(binding -> binding.key().equals(remoteKey(row))).findFirst().orElse(null);
+                    if (definition != null) {
+                        nameComp = nameComp.copy().append(" · ").append(definition.action().isBlank()
+                            ? label("server_callback") : Component.literal(definition.action()));
+                    }
+                }
+//? if mc >= 26
+                g.text(font, fitText(nameComp, textWidth, left, rowY, textWidth, 20, nameComp), left, rowY + 6, INK);
+//? else
+//?~                 g.drawString(font, fitText(nameComp, textWidth, left, rowY, textWidth, 20, nameComp), left, rowY + 6, INK);
+//? end
+            }
+        }
+    }
+
+//? if mc >= 26
+    private static void graphicsLine(GuiGraphicsExtractor g, int left, int right, int y) {
+//? else
+//?~     private static void graphicsLine(GuiGraphics g, int left, int right, int y) {
+//? end
+        g.fill(left, y, right, y + 1, BORDER);
+    }
+
+    private static int thumbHeight(int height, int max) {
+        return Math.min(height, Math.max(10, height * height / (height + max)));
+    }
+
+//? if mc >= 26
+    private static void scrollbar(GuiGraphicsExtractor g, int x, int y, int height, double scroll, int max) {
+//? else
+//?~     private static void scrollbar(GuiGraphics g, int x, int y, int height, double scroll, int max) {
+//? end
+        if (max == 0 || height <= 0) return;
+        int thumb = thumbHeight(height, max);
+        int top = y + (int) ((height - thumb) * scroll / max);
+        g.fill(x, y, x + 2, y + height, BORDER);
+        g.fill(x, top, x + 2, top + thumb, MUTED);
+    }
+
+    @Override public void removed() {
+        commitDrafts();
+        Compats.flushAll();
+        super.removed();
+    }
+
+    @Override public boolean shouldCloseOnEsc() { return !serverReview; }
+    @Override public void onClose() { if (!serverReview && commitDrafts()) client.screen(parent); }
+    @Override public boolean isPauseScreen() { return true; }
+}

@@ -1,0 +1,33 @@
+name: "Other issue"
+description: "Raise a topic that does not fit the other forms."
+title: "[Other]: "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search existing issues before submitting. Give your issue a short, specific title.
+
+  - type: textarea
+    id: topic
+    attributes:
+      label: "What is this about?"
+      description: "Describe the issue and include the context someone needs to understand it."
+    validations:
+      required: true
+
+  - type: textarea
+    id: outcome
+    attributes:
+      label: "Desired outcome"
+      description: "Explain what you would like to happen or what feedback you need."
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: "Additional details"
+      description: "Add supporting details or links if useful."
+    validations:
+      required: false

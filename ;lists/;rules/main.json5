@@ -1,0 +1,52 @@
+{
+  "rule": {
+    "mc >= 1.20": {
+      "source": [
+        "client"
+      ],
+      "resource": [
+        "client"
+      ],
+      "mixin": {
+        "mixins": [
+          "KeyboardMixin", "DebugKeyHandler",
+          "MouseMixin",
+          "MinecraftMixin",
+          "KeyMappingMixin", "InputIndexMixin", "MinecraftInputMixin", "KeyBindsParent", "ScreenSwitchMixin",
+          "CreateKeysMixin", "PonderKeybindsMixin",
+          "ClientBindingConnectionMixin"
+        ]
+      }
+    },
+    "mc >= 1.20.2": {
+      "mixin": { "add": ["ClientBindingConfigurationMixin"] }
+    },
+    "mc < 1.21": {
+      "mixin": { "add": ["CreateLegacyPonderMixin"] }
+    },
+    "mc < 26": {
+      "mixin": { "add": ["LegacyButtonRenderMixin"] }
+    },
+    "loader == fabric": {
+      "source": {
+        "add": [
+          "fabric"
+        ]
+      }
+    },
+    "loader == forge": {
+      "source": {
+        "add": [
+          "forge"
+        ]
+      }
+    },
+    "loader == neoforge": {
+      "source": {
+        "add": [
+          "neoforge"
+        ]
+      }
+    }
+  }
+}

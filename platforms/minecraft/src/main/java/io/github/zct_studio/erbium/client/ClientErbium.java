@@ -1,0 +1,1555 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 ZCT Studio
+
+package io.github.zct_studio.erbium.client;
+
+import io.github.zct_studio.erbium.api.KeyContext;
+import io.github.zct_studio.erbium.compats.emi.EmiKeys;
+import io.github.zct_studio.erbium.compats.muonium.MuoniumTitle;
+import io.github.zct_studio.erbium.compats.jei.JeiKeys;
+import io.github.zct_studio.erbium.compats.kuma.KumaKeys;
+import io.github.zct_studio.erbium.compats.malilib.MaLiLibKeys;
+import io.github.zct_studio.erbium.compats.rei.ReiKeys;
+import io.github.zct_studio.erbium.compats.amecs.AmecsKeys;
+import io.github.zct_studio.erbium.compats.ipn.IpnKeys;
+import io.github.zct_studio.erbium.api.Shortcut;
+import io.github.zct_studio.erbium.api.Shortcut.Modifier;
+import io.github.zct_studio.erbium.api.Erbium;
+import io.github.zct_studio.erbium.client.ClientConfig.BindingKind;
+import io.github.zct_studio.erbium.core.Action;
+import io.github.zct_studio.erbium.core.BindingConflict;
+import io.github.zct_studio.erbium.core.ExternalBindings;
+import io.github.zct_studio.erbium.core.InputDispatcher;
+import io.github.zct_studio.erbium.core.InputDispatcher.Gesture;
+import io.github.zct_studio.erbium.mixin.KeyMappingMixin;
+import com.mojang.blaze3d.platform.InputConstants;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+//? if mc >= 1.21
+import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
+//? else
+//?~ import net.minecraft.client.gui.screens.controls.KeyBindsScreen;
+//? end
+//? if mc >= 1.21.9
+import net.minecraft.client.input.InputWithModifiers;
+//? end
+import net.minecraft.network.chat.Component;
+
+public final class ClientErbium {
+    static final String SCREEN_VANILLA_CONTROLS = "erbium:vanilla_controls";
+    static final String SCREEN_FOCUS_SEARCH = "erbium:focus_search";
+    static final String SCREEN_UNFOCUS_SEARCH = "erbium:unfocus_search";
+    static final String SCREEN_PREV_CATEGORY = "erbium:prev_category";
+    static final String SCREEN_NEXT_CATEGORY = "erbium:next_category";
+    static final String SCREEN_SCROLL_TOP = "erbium:scroll_top";
+    static final String SCREEN_JUMP_CONFLICT = "erbium:jump_conflict";
+    private static final KeyContext ERBIUM_SCREEN_CONTEXT = KeyContext.of("gui:erbium/general");
+    private static final Map<String, Shortcut> SCREEN_DEFAULTS = Map.of(
+        SCREEN_VANILLA_CONTROLS, Shortcut.parse("SHIFT+P"),
+        SCREEN_FOCUS_SEARCH, Shortcut.parse("key.keyboard.left.control+F"),
+        SCREEN_UNFOCUS_SEARCH, Shortcut.parse("key.keyboard.left.control+X"),
+        SCREEN_PREV_CATEGORY, Shortcut.parse("key.keyboard.left.control+key.keyboard.page.up"),
+        SCREEN_NEXT_CATEGORY, Shortcut.parse("key.keyboard.left.control+key.keyboard.page.down"),
+        SCREEN_SCROLL_TOP, Shortcut.parse("key.keyboard.left.control+key.keyboard.equal"),
+        SCREEN_JUMP_CONFLICT, Shortcut.parse("key.keyboard.left.alt")
+    );
+    private static final boolean WINDOWS = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win");
+    private static final java.lang.invoke.MethodHandle WIN_ASYNC_KEY_STATE = findWinAsyncKeyState();
+    private static final Object[] VK_LSHIFT = { 0xA0 }, VK_RSHIFT = { 0xA1 },
+        VK_LCONTROL = { 0xA2 }, VK_RCONTROL = { 0xA3 }, VK_LMENU = { 0xA4 }, VK_RMENU = { 0xA5 };
+
+    private static java.lang.invoke.MethodHandle findWinAsyncKeyState() {
+        if (!WINDOWS) return null;
+        try {
+            Class<?> fnClass = Class.forName("com.sun.jna.Function");
+            Object fn = fnClass.getMethod("getFunction", String.class, String.class).invoke(null, "user32", "GetAsyncKeyState");
+            return java.lang.invoke.MethodHandles.publicLookup()
+                .unreflect(fnClass.getMethod("invokeInt", Object[].class)).bindTo(fn);
+        } catch (Throwable unavailable) {
+            return null;
+        }
+    }
+
+    private static boolean isWinModifierDown(String key) {
+        if (WIN_ASYNC_KEY_STATE == null) return false;
+        Object[] vk = switch (key) {
+            case "key.keyboard.left.shift" -> VK_LSHIFT;
+            case "key.keyboard.right.shift" -> VK_RSHIFT;
+            case "key.keyboard.left.control" -> VK_LCONTROL;
+            case "key.keyboard.right.control" -> VK_RCONTROL;
+            case "key.keyboard.left.alt" -> VK_LMENU;
+            case "key.keyboard.right.alt" -> VK_RMENU;
+            default -> null;
+        };
+        if (vk == null) return false;
+        try {
+            return (((int) WIN_ASYNC_KEY_STATE.invokeExact(vk)) & 0x8000) != 0;
+        } catch (Throwable failure) {
+            return false;
+        }
+    }
+
+    public static String normalizeKey(String key) {
+        if (!WINDOWS || !key.startsWith("scancode.")) return key;
+        return switch (key) {
+            case "scancode.42" -> "key.keyboard.left.shift";
+            case "scancode.54", "scancode.310" -> "key.keyboard.right.shift";
+            case "scancode.29" -> "key.keyboard.left.control";
+            case "scancode.285" -> "key.keyboard.right.control";
+            case "scancode.56" -> "key.keyboard.left.alt";
+            case "scancode.312" -> "key.keyboard.right.alt";
+            default -> key;
+        };
+    }
+
+    //? if mc >= 26
+    private static final java.lang.invoke.MethodHandle KEY_DOWN_INT = findKeyDown(int.class);
+    private static final java.lang.invoke.MethodHandle KEY_DOWN_WINDOW = findKeyDown(com.mojang.blaze3d.platform.Window.class, int.class);
+
+    private static java.lang.invoke.MethodHandle findKeyDown(Class<?>... params) {
+        try {
+            return java.lang.invoke.MethodHandles.publicLookup().unreflect(InputConstants.class.getMethod("isKeyDown", params));
+        } catch (ReflectiveOperationException absent) {
+            return null;
+        }
+    }
+    //? end
+
+    boolean isKeyPhysicallyDown(String key) {
+        if (!key.startsWith("key.keyboard.")) return true;
+        int code = InputConstants.getKey(key).getValue();
+        if (code < 0) return false;
+        boolean down;
+        //? if mc >= 26
+        try {
+            if (KEY_DOWN_INT != null) down = (boolean) KEY_DOWN_INT.invoke(code);
+            else if (KEY_DOWN_WINDOW != null) down = (boolean) KEY_DOWN_WINDOW.invoke(minecraft.getWindow(), code);
+            else down = true;
+        } catch (Throwable failure) {
+            down = true;
+        }
+        //? elif mc >= 1.21.9
+//?~         down = InputConstants.isKeyDown(minecraft.getWindow(), code);
+        //? else
+//?~         down = InputConstants.isKeyDown(minecraft.getWindow().getWindow(), code);
+        //? end
+        return down || isWinModifierDown(key);
+    }
+
+    private static volatile ClientErbium instance;
+
+    static record Row(String ref, String name, String category, Shortcut shortcut, Shortcut defaults,
+                      ClientConfig.UserBinding user, KeyMapping vanilla, Gesture gesture, Gesture defaultGesture,
+                      MaLiLibKeys.Entry malilib, ReiKeys.Entry rei, KumaKeys.VirtualEntry kuma, KeyContext remoteContext) {
+        Row(String ref, String name, String category, Shortcut shortcut, Shortcut defaults,
+            ClientConfig.UserBinding user, KeyMapping vanilla, Gesture gesture, Gesture defaultGesture) {
+            this(ref, name, category, shortcut, defaults, user, vanilla, gesture, defaultGesture, null, null, null, null);
+        }
+        Row(String ref, String name, String category, Shortcut shortcut, Shortcut defaults,
+            ClientConfig.UserBinding user, KeyMapping vanilla, Gesture gesture) {
+            this(ref, name, category, shortcut, defaults, user, vanilla, gesture, Gesture.SINGLE, null, null, null, null);
+        }
+        boolean isMalilib() { return malilib != null; }
+        boolean isRei() { return rei != null; }
+        boolean isExternalLibrary() { return malilib != null || rei != null || ref.startsWith("ipn:") || ref.startsWith("emi:"); }
+        boolean isReadOnly() { return ref.equals(SCREEN_VANILLA_CONTROLS); }
+        boolean hasFixedTrigger() { return ref.startsWith("erbium:") || ref.startsWith("ipn:") || ref.startsWith("emi:"); }
+        String externalProvider() {
+            if (malilib != null) return MaLiLibKeys.providerName();
+            if (rei != null) return "REI";
+            if (ref.startsWith("ipn:")) return "IPN";
+            if (ref.startsWith("emi:")) return EmiKeys.providerName();
+            if (ref.equals("manager") || ref.startsWith("erbium:")) return "Erbium";
+            return null;
+        }
+        boolean differsFromDefaults() {
+            if (isReadOnly()) return false;
+            if (malilib != null) return malilib.modified();
+            if (rei != null) return rei.modified();
+            if (kuma != null) return kuma.modified();
+            return !java.util.Objects.equals(shortcut, defaults) || gesture != defaultGesture;
+        }
+    }
+
+    private final Minecraft minecraft;
+    private final ClientConfig config;
+    private final ClientRemoteBindings remote;
+    private final KeyContexts keyContexts;
+    private final ExternalBindings external;
+    private final InputDispatcher dispatcher = new InputDispatcher();
+    private final InputDispatcher managerDispatcher = new InputDispatcher();
+    private Set<String> redirectedDebugKeys;
+    private final Map<KeyMapping, Integer> redirectedMappings = new HashMap<>();
+    private final Set<String> physicalKeys = new HashSet<>();
+    private final Set<String> consumedKeys = new HashSet<>();
+    private Screen vanillaFallback;
+    private boolean pendingEscape;
+    private KeyMapping dispatchingGlobal;
+
+    private ClientErbium(Minecraft minecraft) {
+        this.minecraft = minecraft;
+        remote = new ClientRemoteBindings(minecraft, this);
+        external = new ExternalBindings(() -> minecraft.player == null ? null : minecraft.player.getUUID());
+        keyContexts = new KeyContexts(minecraft);
+        config = new ClientConfig(minecraft.gameDirectory.toPath());
+        managerDispatcher.setHoldMs(config.values().conflicts().holdMs());
+        dispatcher.setHoldMs(config.values().conflicts().holdMs());
+    }
+
+    public static ClientErbium existing() { return instance; }
+
+    public static Screen openBindings(Screen parent) {
+        return new ErbiumScreen(get(), parent, null);
+    }
+
+    public static synchronized ClientErbium get() {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft == null) throw new IllegalStateException("Register Erbium bindings after Minecraft client initialization");
+        if (instance == null) instance = new ClientErbium(minecraft);
+        return instance;
+    }
+
+    public static final class Api implements Erbium {
+        @Override public boolean isAvailable() {
+            try {
+                return Minecraft.class.getClassLoader() != null;
+            } catch (NoClassDefFoundError unavailable) {
+                return false;
+            }
+        }
+
+        @Override public void declareKeyContexts(Map<String, KeyContext> contexts) {
+            KeyContexts.DECLARED.add(contexts);
+        }
+
+        @Override public Registration registerKey(String owner, String id, String name, String category, Shortcut shortcut, Trigger defaultTrigger) {
+            return register(owner, id, name, category, shortcut, new Action.KeyState(),
+                Gesture.valueOf(defaultTrigger.name()));
+        }
+
+        @Override public Registration registerCommand(String owner, String id, String name, String category,
+                                                       Shortcut shortcut, String command) {
+            return register(owner, id, name, category, shortcut,
+                new Action.Command(command.startsWith("/") ? command.substring(1) : command), Gesture.SINGLE);
+        }
+
+        @Override public Registration registerRedirect(String owner, String id, String name, String category,
+                                                        Shortcut shortcut, Trigger defaultTrigger, Shortcut target) {
+            java.util.Objects.requireNonNull(target);
+            macroTargets(target).forEach(ClientErbium::validateKey);
+            return register(owner, id, name, category, shortcut, new Action.Macro(target),
+                Gesture.valueOf(defaultTrigger.name()));
+        }
+
+        private Registration register(String owner, String id, String name, String category, Shortcut shortcut, Action action, Gesture defaultGesture) {
+            ClientErbium client = getClient();
+            if (shortcut != null) shortcut.keys().forEach(ClientErbium::validateBindingKey);
+            return client.external.register(owner, id, name, category, shortcut, action, defaultGesture);
+        }
+
+        private static ClientErbium getClient() { return ClientErbium.get(); }
+    }
+
+    public ClientRemoteBindings remote() { return remote; }
+
+    boolean hasLocalBinding(String key) { return external.contains(key); }
+
+    Screen currentScreen() {
+        return ClientGui.screen(minecraft);
+    }
+
+    public void screen(Screen screen) {
+        ClientGui.setScreen(minecraft, screen);
+    }
+
+    //? if mc >= 1.21.9
+    public static EnumSet<Modifier> modifiers(InputWithModifiers input) {
+        EnumSet<Modifier> set = EnumSet.noneOf(Modifier.class);
+        if (input.hasControlDown()) set.add(Modifier.CTRL);
+        if (input.hasShiftDown()) set.add(Modifier.SHIFT);
+        if (input.hasAltDown()) set.add(Modifier.ALT);
+        var client = get();
+        if (client.physicalKeys.contains("key.keyboard.left.win") || client.physicalKeys.contains("key.keyboard.right.win"))
+            set.add(Modifier.SUPER);
+        return set;
+    }
+
+    public boolean input(String key, int action, InputWithModifiers input) {
+        return input(key, action, modifiers(input));
+    }
+    //? else
+//?~     public static EnumSet<Modifier> modifiers(int modifiers) {
+//?~         EnumSet<Modifier> set = EnumSet.noneOf(Modifier.class);
+//?~         if ((modifiers & org.lwjgl.glfw.GLFW.GLFW_MOD_CONTROL) != 0) set.add(Modifier.CTRL);
+//?~         if ((modifiers & org.lwjgl.glfw.GLFW.GLFW_MOD_SHIFT) != 0) set.add(Modifier.SHIFT);
+//?~         if ((modifiers & org.lwjgl.glfw.GLFW.GLFW_MOD_ALT) != 0) set.add(Modifier.ALT);
+//?~         var client = get();
+//?~         if (client.physicalKeys.contains("key.keyboard.left.win") || client.physicalKeys.contains("key.keyboard.right.win"))
+//?~             set.add(Modifier.SUPER);
+//?~         return set;
+//?~     }
+//?~
+//?~     public boolean input(String key, int action, int input) {
+//?~         return input(key, action, modifiers(input));
+//?~     }
+    //? end
+    public static final List<String> WHEEL_KEYS = List.of("key.mouse.scroll.up", "key.mouse.scroll.down",
+        "key.mouse.scroll.left", "key.mouse.scroll.right");
+
+    public boolean scrollInput(double horizontal, double vertical) {
+        if (horizontal == 0 && vertical == 0) return false;
+        String key = Math.abs(vertical) >= Math.abs(horizontal)
+            ? WHEEL_KEYS.get(vertical > 0 ? 0 : 1) : WHEEL_KEYS.get(horizontal < 0 ? 2 : 3);
+        if (currentScreen() instanceof ErbiumScreen menu && !menu.capturesWheel()) return false;
+        boolean pressed = input(key, InputConstants.PRESS, currentModifiers());
+        boolean released = input(key, InputConstants.RELEASE, currentModifiers());
+        return pressed || released;
+    }
+
+    private boolean input(String key, int action, EnumSet<Modifier> input) {
+        if (!minecraft.isWindowActive()) { reset(); return false; }
+        Screen active = currentScreen();
+        long now = InputDispatcher.now();
+        if (action == InputConstants.RELEASE) {
+            physicalKeys.remove(key);
+            syncDebugModifier(input);
+            boolean consumed = consumedKeys.remove(key);
+            managerDispatcher.release(key, physicalKeys, input, now);
+            dispatcher.release(key, physicalKeys, input, now);
+            if (active instanceof ErbiumScreen menu && menu.captureInput(key, action)) return true;
+            if (key.equals(Shortcut.ESCAPE) && pendingEscape) {
+                pendingEscape = false;
+                if (active == null && minecraft.player != null) minecraft.pauseGame(false);
+                return true;
+            }
+            return consumed;
+        }
+
+        if (action != InputConstants.PRESS) return consumedKeys.contains(key)
+            || active instanceof ErbiumScreen menu && menu.isCapturing();
+        physicalKeys.add(key);
+        if (active instanceof ErbiumScreen menu && menu.captureInput(key, action)) {
+            consumedKeys.add(key);
+            return true;
+        }
+        boolean gameplay = active == null && minecraft.player != null;
+        EnumSet<Modifier> held = input;
+        syncDebugModifier(held);
+        Shortcut manager = config.values().manager();
+        if (!(active instanceof ErbiumScreen) && manager != null && manager.matches(key, physicalKeys, held)) {
+            pendingEscape = false;
+            consumedKeys.add(key);
+            var binding = new InputDispatcher.Binding("manager", manager, gesture("manager"), () -> {
+                Screen parent = currentScreen();
+                resetBindings();
+                screen(new ErbiumScreen(this, parent, null));
+            }, () -> {});
+            managerDispatcher.press(key, physicalKeys, held, null, () -> {}, List.of(binding), now);
+            return true;
+        }
+        if (canOpenMuonium(active) && MuoniumTitle.available()) {
+            List<InputDispatcher.Binding> musicBindings = new ArrayList<>();
+            for (KeyMapping mapping : KeyMappingMixin.erbium$all().values()) {
+                String name = mapping.getName();
+                if (!name.startsWith("key.muonium.")) continue;
+                if (minecraft.player == null && (name.endsWith(".ambient_now") || name.endsWith(".speaker_place"))) continue;
+                String ref = "minecraft:" + name;
+                Shortcut nativeBinding = AmecsKeys.display(mapping, mappingShortcut(mapping, false), false);
+                Shortcut binding = shortcut(ref, nativeBinding);
+                if (binding == null || !binding.matches(key, physicalKeys, held)) continue;
+                if (name.endsWith(".quick_search") && binding.equals(mappingShortcut(mapping, true))
+                    && !held.contains(Modifier.CTRL)) continue;
+                musicBindings.add(new InputDispatcher.Binding(ref, binding, gesture(ref), () -> {
+                    if (currentScreen() != active || !canOpenMuonium(active)) return;
+                    MuoniumTitle.activate(name, minecraft.player != null);
+                    if (MuoniumTitle.owns(currentScreen())) {
+                        muoniumParent = active;
+                        muoniumLevel = minecraft.level;
+                    }
+                }, () -> {}));
+            }
+            if (!musicBindings.isEmpty() && dispatcher.press(key, physicalKeys, held, null, () -> {}, musicBindings, now)) {
+                consumedKeys.add(key);
+                return true;
+            }
+        }
+        if (active instanceof ErbiumScreen) return false;
+        List<InputDispatcher.Binding> bindings = bindings(key, held, gameplay, active);
+        if (!bindings.isEmpty() && dispatcher.press(key, physicalKeys, held, null, () -> {}, bindings, now)) {
+            if (shouldConsumeKeyPress(gameplay, key, bindings)) {
+                consumedKeys.add(key);
+                if (physicalKeys.contains(Shortcut.ESCAPE)) pendingEscape = false;
+                return true;
+            }
+            return false;
+        }
+        if (gameplay && key.equals(Shortcut.ESCAPE) && hasEscapeChord()) {
+            pendingEscape = true;
+            consumedKeys.add(key);
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean canOpenMuonium(Screen screen) {
+        return screen != null && !MuoniumTitle.owns(screen) && !(screen instanceof net.minecraft.client.gui.screens.ChatScreen)
+            && !(screen.getFocused() instanceof net.minecraft.client.gui.components.EditBox box && box.canConsumeInput());
+    }
+
+    private boolean shouldConsumeKeyPress(boolean gameplay, String key, List<InputDispatcher.Binding> bindings) {
+        if (!gameplay || key.equals(Shortcut.ESCAPE) || WHEEL_KEYS.contains(key)) return true;
+        for (var binding : bindings) {
+            if (!binding.id().startsWith("minecraft:")) return true;
+            if (binding.gesture() != Gesture.SINGLE) return true;
+            boolean createKey = binding.id().startsWith("minecraft:create.keyinfo.")
+                || binding.id().startsWith("minecraft:ponder.keyinfo.")
+                || binding.id().startsWith("minecraft:key.create.")
+                || binding.id().startsWith("minecraft:key.ponder.");
+            if (!createKey && (binding.shortcut().size() != 1 || !binding.shortcut().modifiers().isEmpty())) return true;
+        }
+        return false;
+    }
+
+    private boolean hasEscapeChord() {
+        Shortcut manager = config.values().manager();
+        if (manager != null && manager.keys().contains(Shortcut.ESCAPE)) return true;
+        refreshInputIndex();
+        if (inputIndex.containsKey(Shortcut.ESCAPE)) return true;
+        for (KeyMapping mapping : dynamicInputs) {
+            Shortcut current = KumaKeys.shortcut(mapping, false);
+            if (current != null && current.keys().contains(Shortcut.ESCAPE)) return true;
+        }
+        for (var user : config.values().users()) {
+            if (user.shortcut() != null && user.shortcut().keys().contains(Shortcut.ESCAPE)) return true;
+        }
+        for (var binding : external.entries()) {
+            Shortcut current = shortcut("external:" + binding.id(), binding.defaultShortcut());
+            if (current != null && current.keys().contains(Shortcut.ESCAPE)) return true;
+        }
+        if (remote.active()) {
+            for (var definition : remote.definitions()) {
+                if (!remote.selected(definition.key())) continue;
+                Shortcut current = remote.shortcut(definition);
+                if (current != null && current.keys().contains(Shortcut.ESCAPE)) return true;
+            }
+        }
+        return false;
+    }
+
+    private record VanillaInput(KeyMapping mapping, String ref, Shortcut shortcut, Gesture trigger, boolean custom) {}
+
+    private static final List<String> MODIFIER_KEYS = List.of(
+        "key.keyboard.left.control", "key.keyboard.right.control", "key.keyboard.left.alt", "key.keyboard.right.alt",
+        "key.keyboard.left.shift", "key.keyboard.right.shift", "key.keyboard.left.win", "key.keyboard.right.win",
+        "key.keyboard.left.super", "key.keyboard.right.super");
+    private final Map<String, List<VanillaInput>> inputIndex = new HashMap<>();
+    private final List<KeyMapping> dynamicInputs = new ArrayList<>();
+    private volatile boolean inputIndexDirty = true;
+    private int indexedMappings;
+
+    public void invalidateInputIndex() { inputIndexDirty = true; }
+
+    private void refreshInputIndex() {
+        var all = KeyMappingMixin.erbium$all();
+        if (!inputIndexDirty && indexedMappings == all.size()) return;
+        inputIndexDirty = false;
+        indexedMappings = all.size();
+        inputIndex.clear();
+        dynamicInputs.clear();
+        for (KeyMapping mapping : all.values().stream().distinct()
+                .sorted(java.util.Comparator.comparing(KeyMapping::getName)).toList()) {
+            String ref = "minecraft:" + mapping.getName();
+            Gesture trigger = gesture(ref);
+            if (isDirectVanillaKey(mapping, trigger)) continue;
+            if (KumaKeys.isManaged(mapping)) {
+                dynamicInputs.add(mapping);
+                continue;
+            }
+            Shortcut current = shortcut(ref, mappingShortcut(mapping, false));
+            if (current == null) continue;
+            var binding = new VanillaInput(mapping, ref, current, trigger, isCustomVanilla(mapping));
+            Set<String> keys = new HashSet<>(current.keys());
+            if (!current.modifiers().isEmpty()) {
+                var held = Set.copyOf(current.keys());
+                for (String modifier : MODIFIER_KEYS) {
+                    if (current.matches(modifier, held, current.modifiers())) keys.add(modifier);
+                }
+            }
+            for (String key : keys) inputIndex.computeIfAbsent(key, ignored -> new ArrayList<>()).add(binding);
+        }
+    }
+
+    private List<InputDispatcher.Binding> bindings(String key, Set<Modifier> held, boolean gameplay, Screen active) {
+        List<InputDispatcher.Binding> result = new ArrayList<>();
+        if (gameplay) result.addAll(customCandidates(key));
+
+        refreshInputIndex();
+        List<VanillaInput> candidates = inputIndex.getOrDefault(key, List.of());
+        if (!dynamicInputs.isEmpty()) {
+            candidates = new ArrayList<>(candidates);
+            for (KeyMapping mapping : dynamicInputs) {
+                String ref = "minecraft:" + mapping.getName();
+                Shortcut shortcut = KumaKeys.shortcut(mapping, false);
+                if (shortcut != null && shortcut.matches(key, physicalKeys, held)) {
+                    candidates.add(new VanillaInput(mapping, ref, shortcut, gesture(ref), isCustomVanilla(mapping)));
+                }
+            }
+            candidates.sort(java.util.Comparator.comparing(VanillaInput::ref));
+        }
+        var vanilla = new ArrayList<InputDispatcher.Binding>();
+        boolean customMatch = result.stream().anyMatch(binding -> binding.shortcut().matches(key, physicalKeys, held));
+        for (VanillaInput input : candidates) {
+            if (!gameplay && (!input.custom() || !canTriggerGlobal(input.mapping(), active))) continue;
+            if (!input.shortcut().matches(key, physicalKeys, held)) continue;
+            add(vanilla, input.ref(), input.shortcut(), new Action.KeyState(), null, input.mapping(), input.trigger());
+            customMatch |= input.custom();
+        }
+        if (customMatch) result.addAll(vanilla);
+        return result;
+    }
+
+    private ClientConfig.Values indexedConfig;
+    private List<ExternalBindings.Entry> indexedExternal = List.of();
+    private int indexedRemoteRevision = -1;
+    private boolean indexedRemoteActive;
+    private final Map<String, List<InputDispatcher.Binding>> customIndex = new HashMap<>();
+
+    private List<InputDispatcher.Binding> customCandidates(String key) {
+        var values = config.values();
+        var entries = external.entries();
+        boolean remoteActive = remote.active();
+        int revision = remote.revision();
+        if (values != indexedConfig || entries != indexedExternal || revision != indexedRemoteRevision
+                || remoteActive != indexedRemoteActive) {
+            indexedConfig = values;
+            indexedExternal = entries;
+            indexedRemoteRevision = revision;
+            indexedRemoteActive = remoteActive;
+            customIndex.clear();
+            var bindings = new ArrayList<InputDispatcher.Binding>();
+            if (remoteActive) addRemoteBindings(bindings);
+            for (var binding : entries) {
+                String ref = "external:" + binding.id();
+                add(bindings, ref, shortcut(ref, binding.defaultShortcut()), binding.action(), binding.state(), null,
+                    gesture(ref, binding.defaultGesture()));
+            }
+            for (var user : values.users()) {
+                if (user.shortcut() != null && user.action() != null) {
+                    add(bindings, "user:" + user.id(), user.shortcut(), user.action(), null, null);
+                }
+            }
+            for (var binding : bindings) {
+                var shortcut = binding.shortcut();
+                var keys = new HashSet<>(shortcut.keys());
+                if (!shortcut.modifiers().isEmpty()) {
+                    var held = Set.copyOf(shortcut.keys());
+                    for (String modifier : MODIFIER_KEYS) {
+                        if (shortcut.matches(modifier, held, shortcut.modifiers())) keys.add(modifier);
+                    }
+                }
+                for (String input : keys) customIndex.computeIfAbsent(input, ignored -> new ArrayList<>()).add(binding);
+            }
+        }
+        return customIndex.getOrDefault(key, List.of());
+    }
+
+    private void addRemoteBindings(List<InputDispatcher.Binding> result) {
+        for (var definition : remote.definitions()) {
+            if (!remote.selected(definition.key())) continue;
+            var shortcut = remote.shortcut(definition);
+            if (shortcut == null) continue;
+            var gesture = Gesture.valueOf(definition.defaultTrigger().name());
+            String ref = "remote:" + definition.key();
+            switch (definition.kind()) {
+                case CALLBACK -> result.add(new InputDispatcher.Binding(ref, shortcut, gesture,
+                    () -> remote.input(definition.key(), true), () -> remote.input(definition.key(), false)));
+                case COMMAND -> add(result, ref, shortcut, new Action.Command(definition.action().substring(1)), null, null, gesture);
+                case REDIRECT -> add(result, ref, shortcut, new Action.Macro(definition.action()), null, null, gesture);
+            }
+        }
+    }
+
+    public KeyMapping dispatchingGlobal() { return dispatchingGlobal; }
+
+    Shortcut screenShortcut(String ref) {
+        Shortcut defaults = SCREEN_DEFAULTS.get(ref);
+        if (defaults == null) return null;
+        return ref.equals(SCREEN_VANILLA_CONTROLS) ? defaults : shortcut(ref, defaults);
+    }
+
+    boolean isScreenShortcutHeld(String ref) {
+        Shortcut current = screenShortcut(ref);
+        if (current == null) return false;
+        for (String key : current.keys()) {
+            if (!isKeyPhysicallyDown(key)) return false;
+        }
+        for (Modifier mod : current.modifiers()) {
+            boolean modDown = switch (mod) {
+                case CTRL -> isKeyPhysicallyDown("key.keyboard.left.control") || isKeyPhysicallyDown("key.keyboard.right.control");
+                case SHIFT -> isKeyPhysicallyDown("key.keyboard.left.shift") || isKeyPhysicallyDown("key.keyboard.right.shift");
+                case ALT -> isKeyPhysicallyDown("key.keyboard.left.alt") || isKeyPhysicallyDown("key.keyboard.right.alt");
+                case SUPER -> isKeyPhysicallyDown("key.keyboard.left.win") || isKeyPhysicallyDown("key.keyboard.right.win");
+            };
+            if (!modDown) return false;
+        }
+        return !current.keys().isEmpty() || !current.modifiers().isEmpty();
+    }
+
+    //? if mc >= 1.21.9
+    boolean matchesScreenShortcut(String ref, String key, InputWithModifiers input) {
+        Shortcut defaults = SCREEN_DEFAULTS.get(ref);
+        if (defaults == null) return false;
+        Shortcut current = ref.equals(SCREEN_VANILLA_CONTROLS) ? defaults : shortcut(ref, defaults);
+        if (current == null) return false;
+        Set<String> heldKeys = new HashSet<>(physicalKeys);
+        heldKeys.add(key);
+        EnumSet<Modifier> held = input != null ? modifiers(input) : currentModifiers();
+        return current.matches(key, heldKeys, held);
+    }
+    //? else
+//?~     boolean matchesScreenShortcut(String ref, String key, int modifiers) {
+//?~         Shortcut defaults = SCREEN_DEFAULTS.get(ref);
+//?~         if (defaults == null) return false;
+//?~         Shortcut current = ref.equals(SCREEN_VANILLA_CONTROLS) ? defaults : shortcut(ref, defaults);
+//?~         if (current == null) return false;
+//?~         Set<String> heldKeys = new HashSet<>(physicalKeys);
+//?~         heldKeys.add(key);
+//?~         EnumSet<Modifier> held = modifiers >= 0 ? modifiers(modifiers) : currentModifiers();
+//?~         return current.matches(key, heldKeys, held);
+//?~     }
+    //? end
+
+    boolean screenShortcutSafeWhileTyping(String ref) {
+        Shortcut defaults = SCREEN_DEFAULTS.get(ref);
+        if (defaults == null) return false;
+        Shortcut current = ref.equals(SCREEN_VANILLA_CONTROLS) ? defaults : shortcut(ref, defaults);
+        if (current == null) return false;
+        if (current.modifiers().contains(Modifier.CTRL)
+            || current.modifiers().contains(Modifier.ALT)
+            || current.modifiers().contains(Modifier.SUPER)) return true;
+        for (String key : current.keys()) {
+            if (key.equals("key.keyboard.left.control") || key.equals("key.keyboard.right.control")
+                || key.equals("key.keyboard.left.alt") || key.equals("key.keyboard.right.alt")
+                || key.equals("key.keyboard.left.win") || key.equals("key.keyboard.right.win")
+                || key.equals("key.keyboard.left.super") || key.equals("key.keyboard.right.super")
+                || key.equals("key.keyboard.page.up") || key.equals("key.keyboard.page.down")
+                || key.matches("key\\.keyboard\\.f([1-9]|1[0-9]|2[0-5])")) return true;
+        }
+        return false;
+    }
+
+    //? if mc >= 1.21.9
+    public boolean matchesVanilla(KeyMapping mapping, String key, InputWithModifiers input) {
+        String id = "minecraft:" + mapping.getName();
+        if (isGlobalKey(mapping) && gesture(id) != Gesture.SINGLE) return false;
+        Shortcut fallback = KumaKeys.isManaged(mapping) ? KumaKeys.shortcut(mapping, false) : mappingShortcut(mapping, false);
+        Shortcut current = KumaKeys.isManaged(mapping) ? fallback : shortcut(id, fallback);
+        if (current == null) return false;
+        Set<String> heldKeys = new HashSet<>(redirectedDebugKeys == null ? physicalKeys : redirectedDebugKeys);
+        heldKeys.add(key);
+        EnumSet<Modifier> held = input != null ? modifiers(input) : currentModifiers();
+        return current.matches(key, heldKeys, held);
+    }
+    //? else
+//?~     public boolean matchesVanilla(KeyMapping mapping, String key, int modifiers) {
+//?~         String id = "minecraft:" + mapping.getName();
+//?~         if (isGlobalKey(mapping) && gesture(id) != Gesture.SINGLE) return false;
+//?~         Shortcut fallback = KumaKeys.isManaged(mapping) ? KumaKeys.shortcut(mapping, false) : mappingShortcut(mapping, false);
+//?~         Shortcut current = KumaKeys.isManaged(mapping) ? fallback : shortcut(id, fallback);
+//?~         if (current == null) return false;
+//?~         Set<String> heldKeys = new HashSet<>(redirectedDebugKeys == null ? physicalKeys : redirectedDebugKeys);
+//?~         heldKeys.add(key);
+//?~         EnumSet<Modifier> held = modifiers >= 0 ? modifiers(modifiers) : currentModifiers();
+//?~         return current.matches(key, heldKeys, held);
+//?~     }
+    //? end
+
+    public boolean matchesNativeVanilla(KeyMapping mapping, String keyName) {
+        Shortcut nativeShortcut = KumaKeys.isManaged(mapping) ? KumaKeys.shortcut(mapping, false) : mappingShortcut(mapping, false);
+        if (nativeShortcut == null) return false;
+        Set<String> heldKeys = new HashSet<>(redirectedDebugKeys == null ? physicalKeys : redirectedDebugKeys);
+        heldKeys.add(keyName);
+        return nativeShortcut.matches(keyName, heldKeys, currentModifiers());
+    }
+
+    private EnumSet<Modifier> currentModifiers() {
+        EnumSet<Modifier> set = EnumSet.noneOf(Modifier.class);
+        if (physicalKeys.contains("key.keyboard.left.control") || physicalKeys.contains("key.keyboard.right.control")) set.add(Modifier.CTRL);
+        if (physicalKeys.contains("key.keyboard.left.shift") || physicalKeys.contains("key.keyboard.right.shift")) set.add(Modifier.SHIFT);
+        if (physicalKeys.contains("key.keyboard.left.alt") || physicalKeys.contains("key.keyboard.right.alt")) set.add(Modifier.ALT);
+        if (physicalKeys.contains("key.keyboard.left.win") || physicalKeys.contains("key.keyboard.right.win")) set.add(Modifier.SUPER);
+        return set;
+    }
+
+    private boolean isDirectVanillaKey(KeyMapping mapping, Gesture gesture) {
+        if (mapping == null) return false;
+        if (mapping.getName().startsWith("key.debug.")) return true;
+        return isGlobalKey(mapping) && gesture == Gesture.SINGLE;
+    }
+
+    private KeyMapping debugModifier() {
+        //? if mc < 26
+        return debugMapping(DEBUG_MODIFIER);
+        //? else
+//?~         return minecraft.options.keyDebugModifier;
+        //? end
+    }
+
+    private KeyMapping debugOverlay() {
+        //? if mc < 26
+        return debugMapping(DEBUG_OVERLAY);
+        //? else
+//?~         return minecraft.options.keyDebugOverlay;
+        //? end
+    }
+
+    //? if mc < 26
+    private static final java.lang.reflect.Field DEBUG_MODIFIER = optionalDebugMapping("keyDebugModifier", "field_63471");
+    private static final java.lang.reflect.Field DEBUG_OVERLAY = optionalDebugMapping("keyDebugOverlay", "field_63470");
+
+    private static java.lang.reflect.Field optionalDebugMapping(String name, String intermediary) {
+        //? if loader == fabric
+        name = net.fabricmc.loader.api.FabricLoader.getInstance().getMappingResolver().mapFieldName(
+            "intermediary", "net.minecraft.class_315", intermediary, "Lnet/minecraft/class_304;");
+        //? end
+        try {
+            return net.minecraft.client.Options.class.getField(name);
+        } catch (NoSuchFieldException absent) {
+            return null;
+        }
+    }
+
+    private KeyMapping debugMapping(java.lang.reflect.Field field) {
+        if (field == null) return null;
+        try {
+            return (KeyMapping) field.get(minecraft.options);
+        } catch (IllegalAccessException inaccessible) {
+            throw new IllegalStateException("Cannot read the Minecraft debug binding", inaccessible);
+        }
+    }
+    //? end
+
+    private void syncDebugModifier(Set<Modifier> held) {
+        KeyMapping modifier = debugModifier();
+        if (modifier == null || isRedirected(modifier) || !isCustomVanilla(modifier)) return;
+        Shortcut current = shortcut("minecraft:" + modifier.getName(), mappingShortcut(modifier, false));
+        if (current == null) {
+            modifier.setDown(false);
+        } else if (current.size() > 1 || !current.modifiers().isEmpty()) {
+            modifier.setDown(current.isHeld(physicalKeys, held));
+        }
+    }
+
+    private static final java.lang.invoke.MethodHandle GLOBAL_KEY_HANDLER = findGlobalKeyHandler();
+
+    private static java.lang.invoke.MethodHandle findGlobalKeyHandler() {
+        // The named global input entry point first appeared in Minecraft 26.2.
+        //? if mc >= 26
+        try {
+            var method = Minecraft.class.getMethod("handleGlobalKeyPress", InputConstants.Key.class, boolean.class);
+            var handle = java.lang.invoke.MethodHandles.publicLookup().unreflect(method);
+            return handle.asType(handle.type().changeReturnType(void.class));
+        } catch (NoSuchMethodException absent) {
+            return null;
+        } catch (IllegalAccessException inaccessible) {
+            throw new IllegalStateException("Cannot access the Minecraft global key handler", inaccessible);
+        }
+        //? else
+//?~         return null;
+        //? end
+    }
+
+    private boolean isGlobalKey(KeyMapping mapping) {
+        if (GLOBAL_KEY_HANDLER == null || mapping == null) return false;
+        return switch (mapping.getName()) {
+            case "key.friends", "key.fullscreen", "key.screenshot" -> true;
+            default -> false;
+        };
+    }
+
+    private boolean canTriggerGlobal(KeyMapping mapping, Screen active) {
+        if (!isGlobalKey(mapping)) return false;
+        if (!mapping.getName().equals("key.friends") || active == null) return true;
+        if (active.getFocused() instanceof net.minecraft.client.gui.components.EditBox box && box.canConsumeInput()) return false;
+        return active instanceof TitleScreen || active instanceof PauseScreen
+            || active.getClass().getName().equals("net.minecraft.client.gui.screens.friends.FriendsOverlayScreen");
+    }
+
+    private void triggerGlobal(KeyMapping mapping) {
+        boolean controlDown = physicalKeys.contains("key.keyboard.left.control")
+            || physicalKeys.contains("key.keyboard.right.control");
+        dispatchingGlobal = mapping;
+        try {
+            GLOBAL_KEY_HANDLER.invokeExact(minecraft, InputConstants.getKey(mapping.saveString()), controlDown);
+        } catch (RuntimeException | Error failure) {
+            throw failure;
+        } catch (Throwable failure) {
+            throw new IllegalStateException("Cannot dispatch the Minecraft global key", failure);
+        } finally {
+            dispatchingGlobal = null;
+        }
+    }
+
+    private void add(List<InputDispatcher.Binding> result, String id, Shortcut shortcut, Action action,
+                     ExternalBindings.State state, KeyMapping mapping) {
+        add(result, id, shortcut, action, state, mapping, gesture(id));
+    }
+
+    private void add(List<InputDispatcher.Binding> result, String id, Shortcut shortcut, Action action,
+                     ExternalBindings.State state, KeyMapping mapping, Gesture trigger) {
+        if (shortcut == null) return;
+        Runnable press = () -> {};
+        Runnable release = () -> {};
+        if (action instanceof Action.Macro macro) {
+            var targets = new ArrayList<KeyMapping>();
+            press = () -> {
+                targets.addAll(resolveMacroMappings(macro.shortcut()));
+                targets.forEach(this::macroPress);
+                dispatchRedirectedDebug(macroTargets(macro.shortcut()), targets);
+                if (state != null) state.press();
+            };
+            release = () -> {
+                for (int i = targets.size() - 1; i >= 0; i--) macroRelease(targets.get(i));
+                targets.clear();
+                if (state != null) state.release();
+            };
+        } else if (action instanceof Action.Command command) {
+            press = () -> {
+                var connection = minecraft.getConnection();
+                if (minecraft.player != null && connection != null) connection.sendCommand(command.message());
+            };
+        } else if (action instanceof Action.Chat chat) {
+            press = () -> {
+                var connection = minecraft.getConnection();
+                if (minecraft.player != null && connection != null) connection.sendChat(chat.message());
+            };
+        } else if (action instanceof Action.KeyState) {
+            if (state != null) {
+                press = state::press;
+                release = state::release;
+            } else if (isGlobalKey(mapping)) {
+                press = () -> triggerGlobal(mapping);
+                release = () -> {};
+            } else {
+                press = () -> {
+                    mapping.setDown(true);
+                    KeyMappingMixin access = (KeyMappingMixin) mapping;
+                    if (access.erbium$clickCount() < Integer.MAX_VALUE) access.erbium$clickCount(access.erbium$clickCount() + 1);
+                };
+                release = () -> mapping.setDown(false);
+            }
+        }
+        result.add(new InputDispatcher.Binding(id, shortcut, trigger, press, release));
+    }
+
+    private static List<String> macroTargets(Shortcut shortcut) {
+        var targets = new java.util.LinkedHashSet<String>();
+        for (var modifier : Shortcut.Modifier.values()) {
+            if (shortcut.modifiers().contains(modifier)) targets.add(switch (modifier) {
+                case CTRL -> "key.keyboard.left.control";
+                case SHIFT -> "key.keyboard.left.shift";
+                case ALT -> "key.keyboard.left.alt";
+                case SUPER -> "key.keyboard.left.win";
+            });
+        }
+        targets.addAll(shortcut.keys());
+        return List.copyOf(targets);
+    }
+
+    private List<KeyMapping> resolveMacroMappings(Shortcut shortcut) {
+        var keys = Set.copyOf(macroTargets(shortcut));
+        var modifiers = EnumSet.noneOf(Modifier.class);
+        for (String key : keys) {
+            switch (key) {
+                case "key.keyboard.left.control", "key.keyboard.right.control" -> modifiers.add(Modifier.CTRL);
+                case "key.keyboard.left.shift", "key.keyboard.right.shift" -> modifiers.add(Modifier.SHIFT);
+                case "key.keyboard.left.alt", "key.keyboard.right.alt" -> modifiers.add(Modifier.ALT);
+                case "key.keyboard.left.win", "key.keyboard.right.win" -> modifiers.add(Modifier.SUPER);
+            }
+        }
+        var result = new ArrayList<KeyMapping>();
+        for (var row : vanillaRows(true, true)) {
+            if (row.shortcut() != null && row.shortcut().isHeld(keys, modifiers)) result.add(row.vanilla());
+        }
+        return result;
+    }
+
+    //? if mc >= 26
+    private static final int DEBUG_CONTROL_MASK = debugModifierMask("MOD_CONTROL");
+    private static final int DEBUG_SHIFT_MASK = debugModifierMask("MOD_SHIFT");
+    private static final int DEBUG_ALT_MASK = debugModifierMask("MOD_ALT");
+
+    // GLFW and SDL use different masks. Read the value from the running game.
+    private static int debugModifierMask(String field) {
+        try {
+            return InputConstants.class.getField(field).getInt(null);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Missing input modifier " + field, e);
+        }
+    }
+    //? elif mc >= 1.21.9
+
+    private static final int DEBUG_CONTROL_MASK = InputConstants.MOD_CONTROL;
+    private static final int DEBUG_SHIFT_MASK = InputConstants.MOD_SHIFT;
+    private static final int DEBUG_ALT_MASK = InputConstants.MOD_ALT;
+    //? else
+//?~     private static final int DEBUG_CONTROL_MASK = org.lwjgl.glfw.GLFW.GLFW_MOD_CONTROL;
+//?~     private static final int DEBUG_SHIFT_MASK = org.lwjgl.glfw.GLFW.GLFW_MOD_SHIFT;
+//?~     private static final int DEBUG_ALT_MASK = org.lwjgl.glfw.GLFW.GLFW_MOD_ALT;
+    //? end
+
+    private void dispatchRedirectedDebug(List<String> keys, List<KeyMapping> targets) {
+        //? if mc >= 1.21.9
+        KeyMapping modifier = debugModifier();
+        if (modifier == null) return;
+        if (keys.size() == 1 && targets.contains(debugOverlay())) {
+            //? if mc < 26
+            try {
+                String method = "toggleDebugOverlay";
+                //? if loader == fabric
+                method = net.fabricmc.loader.api.FabricLoader.getInstance().getMappingResolver().mapMethodName(
+                    "intermediary", "net.minecraft.class_11633", "method_72774", "()V");
+                //? end
+                minecraft.debugEntries.getClass().getMethod(method).invoke(minecraft.debugEntries);
+            } catch (ReflectiveOperationException failure) {
+                throw new IllegalStateException("Cannot toggle the Minecraft debug overlay", failure);
+            }
+            //? else
+//?~             minecraft.debugEntries.toggleDebugOverlay();
+            //? end
+            return;
+        }
+        if (!targets.contains(modifier)) return;
+        redirectedDebugKeys = Set.copyOf(keys);
+        try {
+            var keyboard = (io.github.zct_studio.erbium.mixin.DebugKeyHandler) minecraft.keyboardHandler;
+            int flags = 0;
+            if (keys.contains("key.keyboard.left.control") || keys.contains("key.keyboard.right.control")) flags |= DEBUG_CONTROL_MASK;
+            if (keys.contains("key.keyboard.left.shift") || keys.contains("key.keyboard.right.shift")) flags |= DEBUG_SHIFT_MASK;
+            if (keys.contains("key.keyboard.left.alt") || keys.contains("key.keyboard.right.alt")) flags |= DEBUG_ALT_MASK;
+            for (String key : keys) {
+                if (!key.startsWith("key.keyboard.")) continue;
+                var input = InputConstants.getKey(key);
+                keyboard.erbium$handleDebugKeys(new net.minecraft.client.input.KeyEvent(input.getValue(), input.getNumericKeyValue().orElse(input.getValue()), flags));
+            }
+        } finally {
+            redirectedDebugKeys = null;
+        }
+        //? end
+    }
+
+    private void macroPress(KeyMapping mapping) {
+        if (isGlobalKey(mapping)) {
+            triggerGlobal(mapping);
+            return;
+        }
+        redirectedMappings.merge(mapping, 1, Integer::sum);
+        mapping.setDown(true);
+        var access = (KeyMappingMixin) mapping;
+        if (access.erbium$clickCount() < Integer.MAX_VALUE) access.erbium$clickCount(access.erbium$clickCount() + 1);
+    }
+
+    private void macroRelease(KeyMapping mapping) {
+        Integer count = redirectedMappings.get(mapping);
+        if (count == null) return;
+        if (count > 1) {
+            redirectedMappings.put(mapping, count - 1);
+        } else {
+            redirectedMappings.remove(mapping);
+            String key = mapping.saveString();
+            if (isCustomVanilla(mapping) || !physicalKeys.contains(key) || consumedKeys.contains(key)) mapping.setDown(false);
+        }
+    }
+
+    public boolean isRedirected(KeyMapping mapping) { return redirectedMappings.containsKey(mapping); }
+
+    private static final org.slf4j.Logger NETWORK_LOGGER = com.mojang.logging.LogUtils.getLogger();
+    private net.minecraft.network.Connection advertisementConnection;
+    private boolean advertised;
+    private int advertisementAttempts;
+    private long nextAdvertisementAttempt;
+
+    private void advertiseChannel(net.minecraft.network.Connection connection) {
+        if (connection != advertisementConnection) {
+            advertisementConnection = connection;
+            advertised = false;
+            advertisementAttempts = 0;
+            nextAdvertisementAttempt = System.nanoTime();
+        }
+        if (connection == null || advertised || advertisementAttempts >= 3
+                || !connection.isConnected() || connection.isMemoryConnection() || remote.available()
+                || System.nanoTime() - nextAdvertisementAttempt < 0) return;
+
+        advertisementAttempts++;
+        try {
+            //? if mc >= 1.20.5
+            io.github.zct_studio.erbium.network.BindingPayload.sendChannelRegistration(connection);
+            //? elif mc >= 1.20.2
+//?~             connection.send(new net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket(
+//?~                 io.github.zct_studio.erbium.network.BindingPayload.channelRegistration()));
+            //? else
+//?~             connection.send(io.github.zct_studio.erbium.network.BindingPayload.channelRegistrationPacket());
+            //? end
+            advertised = true;
+        } catch (RuntimeException failure) {
+            nextAdvertisementAttempt = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(1);
+            if (advertisementAttempts == 3) NETWORK_LOGGER.warn("Cannot advertise the Erbium binding channel", failure);
+        }
+    }
+
+    private Screen muoniumParent;
+    private Object muoniumLevel;
+
+    public void tick() {
+        if (muoniumParent != null && !MuoniumTitle.owns(currentScreen())) {
+            Screen parent = muoniumParent;
+            muoniumParent = null;
+            boolean sameLevel = muoniumLevel == minecraft.level;
+            muoniumLevel = null;
+            if (sameLevel && (currentScreen() == null || currentScreen() instanceof TitleScreen)
+                && currentScreen() != parent) screen(parent);
+        }
+        var listener = minecraft.getConnection();
+        if (listener == null) {
+            advertiseChannel(null);
+        } else if (minecraft.player != null) {
+            advertiseChannel(listener.getConnection());
+        }
+        if (!minecraft.isWindowActive()) {
+            if (currentScreen() instanceof ErbiumScreen screen) screen.cancelCapture();
+            reset();
+        } else if (!(currentScreen() instanceof ErbiumScreen screen) || !screen.isCapturing()) {
+            if (!physicalKeys.isEmpty()) {
+                List<String> stale = null;
+                for (String k : physicalKeys) {
+                    if (!isKeyPhysicallyDown(k)) {
+                        if (stale == null) stale = new ArrayList<>(2);
+                        stale.add(k);
+                    }
+                }
+                if (stale != null) {
+                    long now = InputDispatcher.now();
+                    for (String k : stale) {
+                        physicalKeys.remove(k);
+                        consumedKeys.remove(k);
+                        EnumSet<Modifier> mods = currentModifiers();
+                        managerDispatcher.release(k, physicalKeys, mods, now);
+                        dispatcher.release(k, physicalKeys, mods, now);
+                    }
+                    syncDebugModifier(currentModifiers());
+                }
+            }
+            long now = InputDispatcher.now();
+            managerDispatcher.tick(now);
+            dispatcher.tick(now);
+        }
+    }
+
+    public void resetBindings() {
+        invalidateInputIndex();
+        pendingEscape = false;
+        managerDispatcher.reset();
+        dispatcher.reset();
+    }
+
+    public void reset() {
+        physicalKeys.clear();
+        consumedKeys.clear();
+        resetBindings();
+    }
+
+    public boolean isCustomVanilla(KeyMapping mapping) {
+        String id = "minecraft:" + mapping.getName();
+        if (KumaKeys.isManaged(mapping)) return gesture(id) != Gesture.SINGLE;
+        return config.values().overrides().containsKey(id) || gesture(id) != Gesture.SINGLE;
+    }
+
+    public boolean overrideVanillaDisplay() {
+        return config.values().conflicts().overrideVanillaDisplay();
+    }
+
+    public boolean hasVanillaOverride(KeyMapping mapping) {
+        return mapping != null && !KumaKeys.isManaged(mapping)
+            && config.values().overrides().containsKey("minecraft:" + mapping.getName());
+    }
+
+    public Shortcut vanillaOverrideShortcut(KeyMapping mapping) {
+        return shortcut("minecraft:" + mapping.getName(), null);
+    }
+
+    private int lastKeyCode = -1;
+    private String lastKeyName;
+    private int lastKeyAction = -1;
+
+    public void recordKeyEvent(int keyCode, String keyName, int action) {
+        this.lastKeyCode = keyCode;
+        this.lastKeyName = keyName;
+        this.lastKeyAction = action;
+    }
+
+    public int legacyCreateBoundCode(KeyMapping mapping) {
+        Shortcut current = shortcut("minecraft:" + mapping.getName(), mappingShortcut(mapping, false));
+        if (current == null) return -1;
+        if (current.size() == 1 && current.modifiers().isEmpty()) {
+            return InputConstants.getKey(current.key()).getValue();
+        }
+        if (lastKeyName != null && lastKeyCode >= 0) {
+            if (lastKeyAction == InputConstants.RELEASE) {
+                if (current.keys().contains(lastKeyName) || isModifierInShortcut(current, lastKeyName)) {
+                    return lastKeyCode;
+                }
+            } else if (lastKeyAction == InputConstants.PRESS) {
+                //? if mc >= 1.21.9
+                if (matchesVanilla(mapping, lastKeyName, null)) return lastKeyCode;
+                //? else
+//?~                 if (matchesVanilla(mapping, lastKeyName, -1)) return lastKeyCode;
+                //? end
+            }
+        }
+        return -1;
+    }
+
+    private static boolean isModifierInShortcut(Shortcut shortcut, String keyName) {
+        return switch (keyName) {
+            case "key.keyboard.left.control", "key.keyboard.right.control" -> shortcut.modifiers().contains(Modifier.CTRL);
+            case "key.keyboard.left.shift", "key.keyboard.right.shift" -> shortcut.modifiers().contains(Modifier.SHIFT);
+            case "key.keyboard.left.alt", "key.keyboard.right.alt" -> shortcut.modifiers().contains(Modifier.ALT);
+            case "key.keyboard.left.win", "key.keyboard.right.win" -> shortcut.modifiers().contains(Modifier.SUPER);
+            default -> false;
+        };
+    }
+
+    public boolean isVanillaShortcutHeld(KeyMapping mapping) {
+        String id = "minecraft:" + mapping.getName();
+        Shortcut current = shortcut(id, mappingShortcut(mapping, false));
+        if (current == null) return false;
+        if (gesture(id) != Gesture.SINGLE) return mapping.isDown();
+        return current.isHeld(physicalKeys, currentModifiers());
+    }
+
+    public InputConstants.Key vanillaOverrideKey(KeyMapping mapping) {
+        Shortcut current = vanillaOverrideShortcut(mapping);
+        if (current != null && current.size() == 1 && current.modifiers().isEmpty()) {
+            return InputConstants.getKey(current.key());
+        }
+        return InputConstants.UNKNOWN;
+    }
+
+    public Component vanillaTranslatedKeyMessage(KeyMapping mapping) {
+        Shortcut current = vanillaOverrideShortcut(mapping);
+        if (current == null) return InputConstants.UNKNOWN.getDisplayName();
+        if (current.size() == 1 && current.modifiers().isEmpty()) {
+            return bindingKeyName(current.key());
+        }
+        var text = Component.empty();
+        boolean first = true;
+        for (Modifier mod : current.modifiers()) {
+            if (!first) text.append(" + ");
+            first = false;
+            text.append(switch (mod) {
+                case CTRL -> "Ctrl";
+                case SHIFT -> "Shift";
+                case ALT -> "Alt";
+                case SUPER -> "Super";
+            });
+        }
+        for (String key : current.keys()) {
+            if (!first) text.append(" + ");
+            first = false;
+            text.append(bindingKeyName(key));
+        }
+        return text;
+    }
+
+    public Screen replaceVanilla(Screen screen) {
+        resetBindings();
+        if (screen instanceof KeyBindsScreen vanilla && screen != vanillaFallback)
+            return new ErbiumScreen(this, ((io.github.zct_studio.erbium.mixin.KeyBindsParent) vanilla).erbium$parent(), vanilla);
+        return screen;
+    }
+
+    void openVanilla(Screen vanilla) {
+        vanillaFallback = vanilla;
+        try { screen(vanilla); }
+        finally { vanillaFallback = null; }
+    }
+
+    static Component bindingKeyName(String key) {
+        return WHEEL_KEYS.contains(key) ? Component.translatable(key) : InputConstants.getKey(key).getDisplayName();
+    }
+
+    private static void validateBindingKey(String key) {
+        if (!WHEEL_KEYS.contains(key)) validateKey(key);
+    }
+
+    static void validateKey(String key) {
+        if (InputConstants.getKey(key).equals(InputConstants.UNKNOWN)) throw new IllegalArgumentException("Unknown key: " + key);
+    }
+
+    List<Row> remoteRows() {
+        return remote.definitions().stream().map(definition -> {
+            var trigger = Gesture.valueOf(definition.defaultTrigger().name());
+            return new Row("remote:" + definition.key(), definition.name(), definition.category(),
+                remote.shortcut(definition), definition.defaultShortcut(), null, null, trigger, trigger,
+                null, null, null, definition.context());
+        }).toList();
+    }
+
+    List<Row> rows() { return rows(conflictOptions().displayAll()); }
+
+    List<Row> rows(boolean displayAll) {
+        List<Row> rows = new ArrayList<>();
+        rows.add(new Row("manager", Translations.label("open").getString(), "Erbium", config.values().manager(),
+            ClientConfig.DEFAULT_MANAGER, null, null, gesture("manager")));
+        rows.add(new Row(SCREEN_VANILLA_CONTROLS, Translations.label("minecraft").getString(), "Erbium",
+            SCREEN_DEFAULTS.get(SCREEN_VANILLA_CONTROLS), SCREEN_DEFAULTS.get(SCREEN_VANILLA_CONTROLS), null, null, Gesture.SINGLE));
+        addScreenShortcutRow(rows, SCREEN_FOCUS_SEARCH, "shortcut.focus_search");
+        addScreenShortcutRow(rows, SCREEN_UNFOCUS_SEARCH, "shortcut.unfocus_search");
+        addScreenShortcutRow(rows, SCREEN_PREV_CATEGORY, "shortcut.prev_category");
+        addScreenShortcutRow(rows, SCREEN_NEXT_CATEGORY, "shortcut.next_category");
+        addScreenShortcutRow(rows, SCREEN_SCROLL_TOP, "shortcut.scroll_top");
+        addScreenShortcutRow(rows, SCREEN_JUMP_CONFLICT, "shortcut.jump_conflict");
+        for (var user : config.values().users()) {
+            String ref = "user:" + user.id();
+            rows.add(new Row(ref, user.name(), user.category(), user.shortcut(), null, user, null, gesture(ref)));
+        }
+        for (var binding : external.entries()) {
+            String ref = "external:" + binding.id();
+            rows.add(new Row(ref, Component.translatable(binding.name()).getString(),
+                Component.translatable(binding.category()).getString(), shortcut(ref, binding.defaultShortcut()),
+                binding.defaultShortcut(), null, null, gesture(ref, binding.defaultGesture()), binding.defaultGesture()));
+        }
+        rows.addAll(vanillaRows(displayAll, true));
+        rows.addAll(kumaVirtualRows(displayAll));
+        rows.addAll(malilibRows());
+        rows.addAll(reiRows());
+        for (var entry : EmiKeys.entries()) {
+            rows.add(new Row(entry.ref(), entry.name(), "EMI", entry.current(), entry.defaults(),
+                null, null, Gesture.SINGLE, Gesture.SINGLE, null, null, null, entry.context()));
+        }
+        for (var entry : IpnKeys.entries()) {
+            rows.add(new Row(entry.ref(), entry.name(), "Inventory Profiles Next", entry.current(), entry.defaults(),
+                null, null, Gesture.SINGLE, Gesture.SINGLE, null, null, null, entry.context()));
+        }
+        return rows;
+    }
+
+    private void addScreenShortcutRow(List<Row> rows, String ref, String labelKey) {
+        Shortcut defaults = SCREEN_DEFAULTS.get(ref);
+        rows.add(new Row(ref, Translations.label(labelKey).getString(), "Erbium",
+            shortcut(ref, defaults), defaults, null, null, Gesture.SINGLE));
+    }
+
+    private List<Row> kumaVirtualRows(boolean displayAll) {
+        var mappings = displayAll ? KeyMappingMixin.erbium$all().values() : java.util.Arrays.asList(minecraft.options.keyMappings);
+        List<Row> rows = new ArrayList<>();
+        for (var entry : KumaKeys.virtualEntries(mappings)) {
+            rows.add(new Row(entry.ref(), entry.name(), entry.category(), entry.shortcut(), entry.defaults(),
+                null, null, Gesture.SINGLE, Gesture.SINGLE, null, null, entry, null));
+        }
+        return rows;
+    }
+
+    private List<Row> malilibRows() {
+        List<Row> rows = new ArrayList<>();
+        for (var entry : MaLiLibKeys.entries()) {
+            Gesture conflictGesture = entry.trigger() == MaLiLibKeys.Trigger.RELEASE ? Gesture.HOLD : Gesture.SINGLE;
+            rows.add(new Row(entry.ref(), entry.name(), entry.category(), entry.shortcut(), entry.defaults(),
+                null, null, conflictGesture, Gesture.SINGLE, entry, null, null, null));
+        }
+        return rows;
+    }
+
+    private List<Row> reiRows() {
+        List<Row> rows = new ArrayList<>();
+        for (var entry : ReiKeys.entries()) {
+            rows.add(new Row(entry.ref(), entry.name(), entry.category(), entry.shortcut(), entry.defaults(),
+                null, null, Gesture.SINGLE, Gesture.SINGLE, null, entry, null, null));
+        }
+        return rows;
+    }
+
+    List<Row> extraHiddenVanillaRows() {
+        var visible = Set.copyOf(java.util.Arrays.asList(minecraft.options.keyMappings));
+        List<Row> rows = new ArrayList<>();
+        for (KeyMapping mapping : KeyMappingMixin.erbium$all().values().stream().distinct()
+                .filter(m -> !visible.contains(m))
+                .sorted(java.util.Comparator.comparing(KeyMapping::getName)).toList()) {
+            rows.add(toVanillaRow(mapping, true));
+        }
+        return rows;
+    }
+
+    private List<Row> vanillaRows(boolean displayAll, boolean includeJeiModifiers) {
+        List<Row> rows = new ArrayList<>();
+        var mappings = displayAll ? KeyMappingMixin.erbium$all().values() : java.util.Arrays.asList(minecraft.options.keyMappings);
+        for (KeyMapping mapping : mappings.stream().distinct()
+                .sorted(java.util.Comparator.comparing(KeyMapping::getName)).toList()) {
+            rows.add(toVanillaRow(mapping, includeJeiModifiers));
+        }
+        return rows;
+    }
+
+    private Set<KeyMapping> vanillaMinecraftMappings;
+
+    boolean isVanillaMinecraftMapping(KeyMapping mapping) {
+        if (mapping == null) return false;
+        if (vanillaMinecraftMappings == null) vanillaMinecraftMappings = collectVanillaMappings(minecraft.options);
+        return vanillaMinecraftMappings.contains(mapping);
+    }
+
+    private static Set<KeyMapping> collectVanillaMappings(net.minecraft.client.Options options) {
+        Set<KeyMapping> result = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        if (options == null) return result;
+        for (java.lang.reflect.Field field : net.minecraft.client.Options.class.getDeclaredFields()) {
+            int modifiers = field.getModifiers();
+            if (java.lang.reflect.Modifier.isStatic(modifiers)) continue;
+            Class<?> type = field.getType();
+            if (type != KeyMapping.class && type != KeyMapping[].class) continue;
+            try {
+                if (!java.lang.reflect.Modifier.isPublic(modifiers)) field.setAccessible(true);
+                Object value = field.get(options);
+                if (value == options.keyMappings) continue;
+                if (value instanceof KeyMapping key) {
+                    result.add(key);
+                } else if (value instanceof KeyMapping[] array) {
+                    for (KeyMapping key : array) {
+                        if (key != null) result.add(key);
+                    }
+                }
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+            }
+        }
+        return result;
+    }
+
+    private Row toVanillaRow(KeyMapping mapping, boolean includeJeiModifiers) {
+        String id = "minecraft:" + mapping.getName();
+        Shortcut current;
+        Shortcut defaults;
+        boolean kumaManaged = KumaKeys.isManaged(mapping);
+        if (kumaManaged) {
+            current = KumaKeys.shortcut(mapping, false);
+            defaults = KumaKeys.shortcut(mapping, true);
+        } else {
+            current = AmecsKeys.display(mapping, mappingShortcut(mapping, false), false);
+            defaults = AmecsKeys.display(mapping, mappingShortcut(mapping, true), true);
+        }
+        //? if mc >= 1.21.9
+        String categoryLabel = mapping.getCategory().label().getString();
+        //? else
+//?~         String categoryLabel = Component.translatable(mapping.getCategory()).getString();
+        //? end
+        if (!isVanillaMinecraftMapping(mapping) && KeyContexts.categoryId(mapping).startsWith("minecraft:")) {
+            categoryLabel = Translations.label("mod_category", categoryLabel).getString();
+        }
+        return new Row(id, Component.translatable(mapping.getName()).getString(), categoryLabel,
+            kumaManaged ? current : shortcut(id, current), defaults, null, mapping, gesture(id));
+    }
+
+    String contextKey(Row row) {
+        if (row.vanilla() != null) return row.vanilla().getName();
+        if (row.ref().equals("manager")) return "erbium.open";
+        if (row.ref().startsWith("external:")) return row.ref().substring("external:".length());
+        if (row.ref().startsWith("remote:")) return row.ref().substring("remote:".length());
+        return row.ref();
+    }
+
+    BindingConflict.Policy conflictPolicy(Row row) { return keyContexts.policy(contextKey(row)); }
+
+    void refreshContexts() { keyContexts.refresh(); }
+
+    KeyContexts.Resolved context(Row row) {
+        if (row.ref().startsWith("erbium:")) return new KeyContexts.Resolved(ERBIUM_SCREEN_CONTEXT, null);
+        if (row.ref().startsWith("remote:")) return keyContexts.resolveRemote(contextKey(row), row.remoteContext());
+        if (row.malilib() != null) return new KeyContexts.Resolved(row.malilib().context(), null);
+        if (row.ref().startsWith("ipn:") || row.ref().startsWith("emi:")) return new KeyContexts.Resolved(row.remoteContext(), null);
+        if (row.rei() != null) return new KeyContexts.Resolved(row.rei().context(), null);
+        if (row.kuma() != null) return new KeyContexts.Resolved(row.kuma().context(), null);
+        return keyContexts.resolve(contextKey(row), row.vanilla());
+    }
+
+    boolean contextsConflict(KeyContexts.Resolved first, KeyContexts.Resolved second) {
+        return keyContexts.conflicts(first, second, true);
+    }
+
+    private static Shortcut mappingShortcut(KeyMapping mapping, boolean defaults) {
+        String key = defaults ? mapping.getDefaultKey().getName() : mapping.saveString();
+        if (key.equals(InputConstants.UNKNOWN.getName())) return null;
+        key = switch (key) {
+            case "key.amecs_mouse_inputs.scroll.up" -> "key.mouse.scroll.up";
+            case "key.amecs_mouse_inputs.scroll.down" -> "key.mouse.scroll.down";
+            case "key.amecs_mouse_inputs.scroll.left" -> "key.mouse.scroll.left";
+            case "key.amecs_mouse_inputs.scroll.right" -> "key.mouse.scroll.right";
+            default -> key;
+        };
+        Set<Modifier> modifiers = JeiKeys.modifiers(mapping, defaults);
+        try {
+            return key.equals(Shortcut.ESCAPE) && modifiers.isEmpty() ? null : new Shortcut(key, modifiers);
+        } catch (IllegalArgumentException unsupportedNativeInput) {
+            // Other mods can register inputs that Erbium cannot represent.
+            return null;
+        }
+    }
+
+    private Shortcut shortcut(String id, Shortcut defaults) {
+        String override = config.values().overrides().get(id);
+        return override == null ? defaults : override.isEmpty() ? null : Shortcut.parse(override);
+    }
+
+    private Gesture gesture(String ref) {
+        return gesture(ref, Gesture.SINGLE);
+    }
+
+    private Gesture gesture(String ref, Gesture fallback) {
+        return config.values().gestures().getOrDefault(ref, fallback);
+    }
+
+    void saveGesture(Row row) throws IOException {
+        if (row.hasFixedTrigger()) return;
+        if (row.malilib() != null) {
+            MaLiLibKeys.cycleTrigger(row.malilib());
+            return;
+        }
+        if (row.rei() != null || row.kuma() != null || row.ref().startsWith("ipn:")) return;
+        var current = config.values();
+        var gestures = new LinkedHashMap<>(current.gestures());
+        Gesture next = Gesture.values()[(row.gesture().ordinal() + 1) % Gesture.values().length];
+        if (next == row.defaultGesture()) gestures.remove(row.ref());
+        else gestures.put(row.ref(), next);
+        config.save(new ClientConfig.Values(current.manager(), current.users(), current.overrides(), gestures, current.conflicts()));
+        resetBindings();
+    }
+
+    ClientConfig.ConflictOptions conflictOptions() { return config.values().conflicts(); }
+
+    void saveConflictOptions(ClientConfig.ConflictOptions options) throws IOException {
+        var current = config.values();
+        config.save(new ClientConfig.Values(current.manager(), current.users(), current.overrides(), current.gestures(), options));
+        managerDispatcher.setHoldMs(config.values().conflicts().holdMs());
+        dispatcher.setHoldMs(options.holdMs());
+    }
+
+    void saveHoldThreshold(int value, java.util.function.Consumer<IOException> onFailure) {
+        var current = config.values();
+        config.saveSettingsAsync(new ClientConfig.Values(current.manager(), current.users(), current.overrides(),
+            current.gestures(), current.conflicts().withHoldMs(value)), error -> minecraft.execute(() -> onFailure.accept(error)));
+        managerDispatcher.setHoldMs(value);
+        dispatcher.setHoldMs(value);
+    }
+
+    void resetKeybindingsOnly() throws IOException {
+        var current = config.values();
+        var allMappings = KeyMappingMixin.erbium$all().values();
+        boolean kumaUpdated = false;
+        for (KeyMapping mapping : allMappings) {
+            if (KumaKeys.reset(mapping)) kumaUpdated = true;
+        }
+        KumaKeys.resetAllVirtual(allMappings);
+        if (kumaUpdated) {
+            KeyMapping.resetMapping();
+            minecraft.options.save();
+        }
+        config.save(new ClientConfig.Values(ClientConfig.DEFAULT_MANAGER, current.users(),
+            Map.of(), Map.of(), current.conflicts()));
+        resetBindings();
+    }
+
+    void resetSettingsOnly() throws IOException {
+        var current = config.values();
+        config.save(new ClientConfig.Values(current.manager(), current.users(),
+            current.overrides(), current.gestures(), config.defaultConflicts()));
+        managerDispatcher.setHoldMs(config.values().conflicts().holdMs());
+        dispatcher.setHoldMs(config.values().conflicts().holdMs());
+        resetBindings();
+    }
+
+    String addCustom(BindingKind kind, String category) throws IOException {
+        var current = config.values();
+        var users = new ArrayList<>(current.users());
+        UUID id = UUID.randomUUID();
+        users.add(new ClientConfig.UserBinding(id, "", category, null, kind, ""));
+        config.save(new ClientConfig.Values(current.manager(), users, current.overrides(), current.gestures(), current.conflicts()));
+        return "user:" + id;
+    }
+
+    void save(Row row, String name, String category, Shortcut shortcut, String expression,
+              boolean delete, boolean restoreDefault) throws IOException {
+        var current = config.values();
+        List<ClientConfig.UserBinding> users = new ArrayList<>(current.users());
+        Map<String, String> overrides = new LinkedHashMap<>(current.overrides());
+        var gestures = new LinkedHashMap<>(current.gestures());
+        Shortcut manager = current.manager();
+        if (row.isReadOnly()) return;
+        if (row.ref().startsWith("emi:")) {
+            EmiKeys.update(row.ref(), shortcut, restoreDefault);
+            return;
+        }
+        if (row.ref().startsWith("ipn:")) {
+            IpnKeys.update(row.ref(), shortcut, restoreDefault);
+            return;
+        }
+        if (shortcut != null) shortcut.keys().forEach(ClientErbium::validateBindingKey);
+        if (row.malilib() != null) {
+            if (restoreDefault) MaLiLibKeys.reset(row.malilib());
+            else MaLiLibKeys.setShortcut(row.malilib(), shortcut);
+            return;
+        }
+        if (row.rei() != null) {
+            if (restoreDefault) ReiKeys.reset(row.rei());
+            else ReiKeys.setShortcut(row.rei(), shortcut);
+            return;
+        }
+        if (row.kuma() != null) {
+            if (restoreDefault) KumaKeys.resetVirtual(row.kuma());
+            else KumaKeys.setVirtualShortcut(row.kuma(), shortcut);
+            return;
+        }
+        if (row.ref().equals("manager")) {
+            manager = shortcut;
+            if (restoreDefault) gestures.remove(row.ref());
+        } else if (row.user() != null) {
+            UUID id = row.user().id();
+            int index = 0;
+            while (index < users.size() && !users.get(index).id().equals(id)) index++;
+            if (delete) {
+                users.remove(index);
+                gestures.remove(row.ref());
+            } else {
+                var user = new ClientConfig.UserBinding(id, name.strip(), category.strip(), shortcut, row.user().kind(), expression);
+                if (user.action() instanceof Action.Macro macro) macroTargets(macro.shortcut()).forEach(ClientErbium::validateKey);
+                users.set(index, user);
+            }
+        } else if (restoreDefault) {
+            overrides.remove(row.ref());
+            gestures.remove(row.ref());
+            if (row.vanilla() != null && KumaKeys.reset(row.vanilla())) {
+                KeyMapping.resetMapping();
+                minecraft.options.save();
+            }
+        } else {
+            if (row.vanilla() != null && KumaKeys.setShortcut(row.vanilla(), shortcut)) {
+                overrides.remove(row.ref());
+                KeyMapping.resetMapping();
+                minecraft.options.save();
+            } else {
+                overrides.put(row.ref(), shortcut == null ? "" : shortcut.toString());
+            }
+        }
+        config.save(new ClientConfig.Values(manager, users, overrides, gestures, current.conflicts()));
+        resetBindings();
+    }
+}
