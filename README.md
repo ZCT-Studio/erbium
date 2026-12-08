@@ -53,7 +53,6 @@ The command runs as the player with that player's server permissions. The redire
 Client mods can register shortcuts, choose default gestures, and query key state through the public API. Server mods and Bukkit plugins can register shortcuts and receive press and release events with the player's UUID.
 
 - [Gradle targets, builds, and CI](gradle/README.md)
-- [Server binding acceptance setup](tests/server-bindings/README.md)
 - [Mod changelog](CHANGELOG.md) · [API changelog](CHANGELOG.API.md)
 - [License](LICENSE)
 

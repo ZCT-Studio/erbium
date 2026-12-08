@@ -306,7 +306,7 @@ def plan(current, catalog, previous, message, changed, markdown="", *, build_onl
                 resolve_version(component, old_rule, platform, game) != version
                 for game in games for platform in platforms
             )
-            if not version_changed:
+            if not version_changed and not force_release:
                 continue
             if build_targets:
                 requested = "no-build" not in flags and target.lower() in build_targets
@@ -315,7 +315,7 @@ def plan(current, catalog, previous, message, changed, markdown="", *, build_onl
                 requested = "no-build" not in flags and build_all
                 automatic = not build_all and not release_targets
 
-            if requested or (automatic and version_changed):
+            if requested or (automatic and (version_changed or force_release)):
                 build_jobs[target] = make_job(games, platforms, loaders, loader, target, version, True)
 
             loader_excluded = loader in excluded_loaders or any(p in excluded_loaders for p in platforms)
@@ -325,7 +325,7 @@ def plan(current, catalog, previous, message, changed, markdown="", *, build_onl
                 continue
             if not allow_release:
                 continue
-            if version_changed:
+            if version_changed or force_release:
                 release_job = make_job(games, platforms, loaders, loader, target, version, False, require_notes=True)
                 release_jobs.append(release_job)
                 build_jobs[target] = make_job(games, platforms, loaders, loader, target, version, False)

@@ -77,8 +77,8 @@ final class ErbiumScreen extends Screen {
     private static final String AUTHORS = "WJiangzhi";
     private static final String GITHUB_URL = "https://github.com/ZCT-Studio/erbium";
     private static final String SODIUM_GITHUB_URL = "https://github.com/CaffeineMC/sodium";
-    private static final String MODRINTH_URL = "https://modrinth.com/mod/erbium_ukm";
-    private static final String CURSEFORGE_URL = "https://www.curseforge.com/minecraft/mc-mods/erbium_ukm";
+    private static final String MODRINTH_URL = "https://modrinth.com/mod/erbium-ukm";
+    private static final String CURSEFORGE_URL = "https://www.curseforge.com/minecraft/mc-mods/erbium-ukm";
     private static final String MCMOD_URL = "https://www.mcmod.cn/";
 
     private enum SourceBadge {

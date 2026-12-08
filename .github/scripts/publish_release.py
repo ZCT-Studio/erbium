@@ -22,7 +22,7 @@ CURSEFORGE_CORE = "https://api.curseforge.com/v1"
 GITHUB_API = "https://api.github.com"
 TYPES = {"release": "release", "rc": "beta", "beta": "beta", "alpha": "alpha", "snapshot": "alpha"}
 FIELDS = {"mod": "MOD"}
-MAIN_SLUG = "erbium_ukm"
+MAIN_SLUG = "erbium-ukm"
 REQUIRED_PROJECTS = {"mod": ()}
 LOADERS = {
     "fabric": "Fabric",
@@ -262,7 +262,7 @@ def publish_tags_and_github_releases(plan, all_entries, *, now=None):
 
     if plan.get("github_release", False) and component_entries:
         ordered = ordered_storefront(all_entries)
-        release_order = ("api", "mod")
+        release_order = ("api", "plugin", "mod")
         release_entries = sorted(
             component_entries,
             key=lambda item: release_order.index(item["component"])

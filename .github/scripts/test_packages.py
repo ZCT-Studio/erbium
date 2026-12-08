@@ -166,6 +166,10 @@ class PackageTests(unittest.TestCase):
             self.assertEqual({job["assets"][0]["version"] for job in result["build_jobs"]}, {version})
         unchanged = plan(previous, catalog, previous, "[build-all]", ["build.gradle.kts"])
         self.assertFalse(unchanged["should_build"])
+        forced = plan(previous, catalog, previous, "[force-release]", [], "## [1.0.0]\n\n- Release\n<br> 发布\n")
+        self.assertTrue(forced["should_build"])
+        self.assertTrue(forced["should_release"])
+        self.assertEqual(len(forced["jobs"]), 5)
 
     def test_no_merge_jars_splits_release_into_individual_targets(self):
         catalog = read_catalog(";lists/release.json5")

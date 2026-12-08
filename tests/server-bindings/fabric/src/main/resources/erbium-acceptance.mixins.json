@@ -1,8 +1,0 @@
-{
-  "required": true,
-  "minVersion": "0.8.5",
-  "package": "io.github.zct_studio.erbium.acceptance.mixin",
-  "server": ["AcceptanceDedicatedMixin"],
-  "client": ["AcceptanceMinecraftMixin"],
-  "injectors": {"defaultRequire": 1}
-}
