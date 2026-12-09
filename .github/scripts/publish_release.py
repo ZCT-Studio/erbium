@@ -158,7 +158,7 @@ def resolve_tag_commit(api_base, repo, ref_obj, auth):
     return obj["sha"]
 
 
-def ensure_git_tag(repo, tag, commit_sha, auth, *, api_base=None):
+def ensure_git_tag(repo, tag, commit_sha, auth, *, api_base=None, reuse_existing=False):
     """创建或幂等校验 Git Tag；指向不同提交时直接报错，禁止强制覆盖。"""
     api_base = (api_base or github_api_url()).rstrip("/")
     full_ref = f"refs/tags/{tag}"
@@ -174,6 +174,9 @@ def ensure_git_tag(repo, tag, commit_sha, auth, *, api_base=None):
         if target_sha.lower() == commit_sha.lower():
             print(f"Tag {tag} already points to {commit_sha}")
             return False
+        if reuse_existing:
+            print(f"Keeping existing tag {tag} at {target_sha}")
+            return None
         raise ValueError(f"Tag {tag} already exists and points to {target_sha}, refusing to overwrite with {commit_sha}")
     github_request(f"{api_base}/repos/{repo}/git/refs", "POST", auth=auth,
                    payload={"ref": full_ref, "sha": commit_sha})
@@ -250,21 +253,24 @@ def publish_tags_and_github_releases(plan, all_entries, *, now=None):
     api_base = github_api_url()
 
     created_tags = []
-    # 先校验并创建全部组件版本 Tag，避免冲突时留下半成品状态
+    release_entries = []
     for entry in component_entries:
-        ensure_git_tag(repo, entry["tag"], commit_sha, auth, api_base=api_base)
-        created_tags.append(entry["tag"])
+        result = ensure_git_tag(repo, entry["tag"], commit_sha, auth, api_base=api_base,
+                                reuse_existing=plan.get("force_release", False))
+        if result is not None:
+            created_tags.append(entry["tag"])
+            release_entries.append(entry)
 
     if create_time_tag:
         time_tag = format_time_tag(commit_sha, now=now)
         ensure_git_tag(repo, time_tag, commit_sha, auth, api_base=api_base)
         created_tags.append(time_tag)
 
-    if plan.get("github_release", False) and component_entries:
+    if plan.get("github_release", False) and release_entries:
         ordered = ordered_storefront(all_entries)
         release_order = ("api", "plugin", "mod")
         release_entries = sorted(
-            component_entries,
+            release_entries,
             key=lambda item: release_order.index(item["component"])
             if item["component"] in release_order else len(release_order),
         )
@@ -289,6 +295,12 @@ def assets(plan, directory, skip_missing=False):
             files = []
             for name in entry["paths"]:
                 file = directory / f'target-{job["target"]}' / name
+                flat = directory / name
+                # download-artifact extracts a single match directly into its destination.
+                if file.is_file() and flat.is_file():
+                    raise ValueError(f"Duplicate release asset in both artifact layouts: {name}")
+                if not file.is_file() and flat.is_file():
+                    file = flat
                 if skip_missing and not file.exists():
                     continue
                 if (file.name in seen or not file.is_file() or not file.name.endswith(f'+{job["target"]}.jar') or
