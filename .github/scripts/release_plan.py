@@ -338,6 +338,9 @@ def plan(current, catalog, previous, message, changed, markdown="", *, build_onl
         current_ver = current.get(component, current["mod"])["version"]
         if not isinstance(current_ver, str) or not SEMVER.fullmatch(current_ver):
             raise ValueError(f"Invalid {component} version: {current_ver!r}")
+        old_rule = previous.get(component, previous.get("mod")) if previous else None
+        if old_rule and old_rule["version"] == current_ver:
+            continue
         component_tags.append({
             "component": component,
             "version": current_ver,
