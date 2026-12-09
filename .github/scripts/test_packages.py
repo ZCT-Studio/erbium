@@ -117,7 +117,8 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(bukkit_job["assets"][0]["paths"], ["erbium-v0.1.0-alpha.1+bukkitMerged1.20.jar"])
         self.assertEqual(storefront_loaders(bukkit_job), ["bukkit", "spigot", "paper", "purpur", "folia"])
         self.assertIn("1.20", bukkit_job["games"])
-        self.assertIn("26.3", bukkit_job["games"])
+        self.assertIn("26.4", bukkit_job["games"])
+        self.assertNotIn("26.4", job["games"])
         ordered = ordered_storefront([(entry, entry["assets"][0], []) for entry in plan["jobs"]])
         self.assertEqual(len(ordered), len(plan["jobs"]))
 
@@ -151,7 +152,7 @@ class PackageTests(unittest.TestCase):
             ["26.1", "26.1.1", "26.1.2", "26.2", "26.3", "Fabric", "Quilt", "Forge", "NeoForge", "Client", "Server"],
         )
         bukkit = next(j for j in rel["jobs"] if j["target"] == "bukkitMerged1.20")
-        self.assertEqual(len(bukkit["games"]), 12)
+        self.assertEqual(len(bukkit["games"]), 13)
         self.assertEqual(storefront_loaders(bukkit), ["bukkit", "spigot", "paper", "purpur", "folia"])
         self.assertEqual(curseforge_versions(bukkit), bukkit["games"])
 
@@ -180,13 +181,13 @@ class PackageTests(unittest.TestCase):
         split = plan(current, catalog, prev, "[no-merge-jars]", [";lists/version.json5"], changelog)
         self.assertTrue(split["should_release"])
         targets = [j["target"] for j in split["jobs"]]
-        # 1.20 & 1.20.1: fabric, forge, bukkit (3*2=6); 1.21..26.3 (10 games): fabric, forge, neoforge, bukkit (4*10=40)
-        self.assertEqual(len(targets), 46)
+        # 1.20 & 1.20.1: fabric, forge, bukkit (3*2=6); 1.21..26.3 (10 games): fabric, forge, neoforge, bukkit (4*10=40), plus 26.4 Bukkit
+        self.assertEqual(len(targets), 47)
         self.assertIn("fabric1.20", targets)
         self.assertIn("forge1.20", targets)
         self.assertIn("bukkit1.20", targets)
         self.assertIn("neoforge26.3", targets)
-        self.assertIn("bukkit26.3", targets)
+        self.assertIn("bukkit26.4", targets)
         for job in split["jobs"]:
             self.assertEqual(len(job["games"]), 1)
             storefront_loaders(job)

@@ -60,7 +60,7 @@ for (target in project(":targets").childProjects.values) {
 
 val gameOrder = compareBy<String>({ it.substringBefore('.').toInt() }, { it.split('.')[1].toInt() },
     { it.split('.').getOrNull(2)?.toInt() ?: 0 })
-val latestGame = targets.targets().values.map { it.game() }.maxWithOrNull(gameOrder)
+val latestGame = targets.targets().values.filter { it.loader() != "bukkit" }.map { it.game() }.maxWithOrNull(gameOrder)
     ?: error("No Minecraft build targets")
 extra.set("latestMinecraftGame", latestGame)
 

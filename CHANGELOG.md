@@ -5,6 +5,11 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ## [Unreleased / 未发布]
 
+### Added / 新增
+
+- Added Minecraft 26.4 to the Bukkit plugin distribution.
+<br> Bukkit 插件包新增 Minecraft 26.4 支持。
+
 ## [1.0.0] - 2026-12-08
 
 ### Added / 新增
