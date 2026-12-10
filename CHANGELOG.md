@@ -7,8 +7,18 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ### Added / 新增
 
-- Added Minecraft 26.4 to the Bukkit plugin distribution.
-<br> Bukkit 插件包新增 Minecraft 26.4 支持。
+- Added Minecraft 26.4 support for Fabric, Quilt, Forge, and NeoForge.
+<br> 新增 Minecraft 26.4 的 Fabric、Quilt、Forge 和 NeoForge 支持。
+
+### Changed / 变更
+
+- Updated the Minecraft and mod badges, the third-party settings shortcut, the reset button, and the conflict filter in the keybinding menu.
+<br> 更新按键绑定菜单中的 Minecraft 与模组图标、第三方设置跳转图标、重置按钮和冲突筛选图标。
+  - [GitHub#1]
+- The third-party provider label now displays libIPN.
+<br> 第三方提供方名称现显示为 libIPN。
+
+[GitHub#1]: https://github.com/ZCT-Studio/erbium/issues/1
 
 ## [1.0.0] - 2026-12-08
 

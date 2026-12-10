@@ -115,7 +115,11 @@ public final class IpnKeys {
 
     private static InputConstants.Key keyboard(int code) {
         //? if mc >= 26
+//? if mc >= 26.4
+//?~         return InputConstants.getKey(new net.minecraft.client.input.KeyEvent(code, 0, 0, false));
+//? else
         return InputConstants.getKey(new net.minecraft.client.input.KeyEvent(code, 0, 0));
+//? end
         //? elif mc >= 1.21.9
 //?~         return InputConstants.getKey(new net.minecraft.client.input.KeyEvent(code, 0, 0));
         //? else

@@ -45,7 +45,11 @@ abstract class CreateKeysMixin {
         ClientErbium client = ClientErbium.existing();
         if (client != null && client.isCustomVanilla(keybind)) {
             //? if mc >= 1.21.9
+//? if mc >= 26.4
+//?~             String keyName = InputConstants.getKey(new KeyEvent(code, 0, 0, false)).getName();
+//? else
             String keyName = InputConstants.getKey(new KeyEvent(code, 0, 0)).getName();
+//? end
             callback.setReturnValue(client.matchesVanilla(keybind, keyName, null));
             //? else
 //?~             String keyName = InputConstants.getKey(code, 0).getName();

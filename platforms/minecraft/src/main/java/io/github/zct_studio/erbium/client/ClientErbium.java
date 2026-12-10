@@ -170,7 +170,7 @@ public final class ClientErbium {
         String externalProvider() {
             if (malilib != null) return MaLiLibKeys.providerName();
             if (rei != null) return "REI";
-            if (ref.startsWith("ipn:")) return "IPN";
+            if (ref.startsWith("ipn:")) return "libIPN";
             if (ref.startsWith("emi:")) return EmiKeys.providerName();
             if (ref.equals("manager") || ref.startsWith("erbium:")) return "Erbium";
             return null;
@@ -943,7 +943,11 @@ public final class ClientErbium {
             for (String key : keys) {
                 if (!key.startsWith("key.keyboard.")) continue;
                 var input = InputConstants.getKey(key);
+//? if mc >= 26.4
+//?~                 keyboard.erbium$handleDebugKeys(new net.minecraft.client.input.KeyEvent(input.getValue(), input.getNumericKeyValue().orElse(input.getValue()), flags, false));
+//? else
                 keyboard.erbium$handleDebugKeys(new net.minecraft.client.input.KeyEvent(input.getValue(), input.getNumericKeyValue().orElse(input.getValue()), flags));
+//? end
             }
         } finally {
             redirectedDebugKeys = null;

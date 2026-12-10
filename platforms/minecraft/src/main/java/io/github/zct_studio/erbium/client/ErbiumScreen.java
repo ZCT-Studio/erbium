@@ -171,13 +171,15 @@ final class ErbiumScreen extends Screen {
 //?~             super(x, y, width, height, text, press, narration);
 //?~         }
 //?~
-//?~         // Declare explicitly so 26.4+ (which removed the 4-arg method from AbstractButton) resolves invokevirtual on ThemedButton.
-//?~         protected abstract void extractContents(GuiGraphicsExtractor g, int x, int y, float delta);
-//?~
-//?~         // Minecraft 26.4+ removed (mouseX, mouseY, delta) from AbstractButton.extractContents.
-//?~         protected void extractContents(GuiGraphicsExtractor g) {
-//?~             extractContents(g, renderMouseX, renderMouseY, renderDelta);
+        //? if mc >= 26.4
+//?~         @Override protected void extractContents(GuiGraphicsExtractor g) {
+//?~             extractContents(g, g.mouseX(), g.mouseY(), g.partialTicks());
 //?~         }
+//?~
+        //? else
+//?~         @Override
+        //? end
+//?~         protected abstract void extractContents(GuiGraphicsExtractor g, int x, int y, float delta);
 //?~     }
 //? end
 
@@ -254,16 +256,16 @@ final class ErbiumScreen extends Screen {
 //?~         private static void drawShareIcon(GuiGraphics g, int x, int y, int color) {
 //? end
             // 16x16 external-link icon (2px padding, 2px crisp stroke)
-            // Open box: left, bottom, top-left stub, bottom-right stub
-            g.fill(x + 2, y + 4, x + 4, y + 14, color);
-            g.fill(x + 2, y + 12, x + 12, y + 14, color);
-            g.fill(x + 2, y + 4, x + 7, y + 6, color);
-            g.fill(x + 10, y + 9, x + 12, y + 14, color);
+            // Open box with one pixel cut from each closed corner.
+            g.fill(x + 2, y + 5, x + 4, y + 13, color);
+            g.fill(x + 3, y + 12, x + 11, y + 14, color);
+            g.fill(x + 3, y + 4, x + 7, y + 6, color);
+            g.fill(x + 10, y + 10, x + 12, y + 13, color);
             // Arrow head (top-right)
             g.fill(x + 8, y + 2, x + 14, y + 4, color);
             g.fill(x + 12, y + 2, x + 14, y + 8, color);
             // Diagonal arrow shaft (2px thick)
-            for (int i = 0; i < 6; i++) {
+            for (int i = 1; i < 6; i++) {
                 g.fill(x + 6 + i, y + 8 - i, x + 8 + i, y + 10 - i, color);
             }
         }
@@ -301,7 +303,7 @@ final class ErbiumScreen extends Screen {
 //? end
 
         private boolean openIpnConfigIcon(double mouseX, int button) {
-            if (!"IPN".equals(section.externalProvider()) || mouseX < getX() + getWidth() - 20
+            if (!"libIPN".equals(section.externalProvider()) || mouseX < getX() + getWidth() - 20
                 || !InputConstants.Type.MOUSE.getOrCreate(button).getName().equals("key.mouse.left")) return false;
             return openExternalConfig(section.title(), section.externalProvider());
         }
@@ -334,7 +336,7 @@ final class ErbiumScreen extends Screen {
                     SPRITE_REI.draw(g, right - 18, top + 2);
                 } else if ("MaFgLib".equals(section.externalProvider())) {
                     SPRITE_MAFGLIB.draw(g, right - 18, top + 2);
-                } else if ("IPN".equals(section.externalProvider())) {
+                } else if ("libIPN".equals(section.externalProvider())) {
                     SPRITE_LIBIPN.draw(g, right - 18, top + 2);
                 } else if (EmiKeys.providerName().equals(section.externalProvider())) {
                     (EmiKeys.isUnofficial() ? SPRITE_EMI_UNOFFICIAL : SPRITE_EMI).draw(g, right - 18, top + 2);
@@ -343,7 +345,7 @@ final class ErbiumScreen extends Screen {
                 } else {
                     SidebarButton.drawShareIcon(g, right - 18, top + 2, iconHovered ? INK : selected ? ACCENT : MUTED);
                 }
-                clippedTexts.add(new ClippedText(clipArea, iconHitLeft, top, 20, 20, label("IPN".equals(section.externalProvider())
+                clippedTexts.add(new ClippedText(clipArea, iconHitLeft, top, 20, 20, label("libIPN".equals(section.externalProvider())
                     && ModMenuConfig.hasScreen("inventoryprofilesnext") ? "ipn.open_config" : "external_open_hint")));
                 rightCursor = right - 22;
             } else if (section.badge() != null) {
@@ -643,11 +645,12 @@ final class ErbiumScreen extends Screen {
 //? end
 
 //? if mc >= 26
-        protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
-            extractWidgetRenderState(g, renderMouseX, renderMouseY, renderDelta);
-        }
-
+//? if mc >= 26.4
+//?~         @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
+//?~             int mouseX = g.mouseX(), mouseY = g.mouseY();
+//? else
         @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+//? end
 //? else
 //?~         @Override public void renderWidget(GuiGraphics g, int mouseX, int mouseY, float delta) {
 //? end
@@ -791,11 +794,12 @@ final class ErbiumScreen extends Screen {
         }
 
 //? if mc >= 26
-        protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
-            extractWidgetRenderState(g, renderMouseX, renderMouseY, renderDelta);
-        }
-
+//? if mc >= 26.4
+//?~         @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
+//?~             int x = g.mouseX(), y = g.mouseY();
+//? else
         @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? end
 //? else
 //?~         @Override public void renderWidget(GuiGraphics g, int x, int y, float delta) {
 //? end
@@ -959,8 +963,12 @@ final class ErbiumScreen extends Screen {
                     }
                 }
                 case CONFLICTS -> {
-                    g.fill(left + 5, top, left + 7, top + 6, ACCENT);
-                    g.fill(left + 5, top + 8, left + 7, top + 10, ACCENT);
+                    g.fill(left, top + 1, left + 2, top + 3, ACCENT);
+                    g.fill(left + 3, top + 1, left + 8, top + 3, ACCENT);
+                    g.fill(left, top + 7, left + 2, top + 9, ACCENT);
+                    g.fill(left + 3, top + 7, left + 8, top + 9, ACCENT);
+                    g.fill(left + 10, top, left + 12, top + 6, ACCENT);
+                    g.fill(left + 10, top + 8, left + 12, top + 10, ACCENT);
                 }
                 case UNBOUND -> {
                     g.fill(left, top + 3, left + 4, top + 7, ACCENT);
@@ -987,17 +995,23 @@ final class ErbiumScreen extends Screen {
 //? else
 //?~             super.drawThemedContents(g, x, y, delta);
 //? end
-            int left = getX() + (getWidth() < 24 ? 3 : getWidth() - 16);
-            int top = getY() + 5;
+            int left = getX() + (getWidth() < 24 ? (getWidth() - 11) / 2 : getWidth() - 16);
+            int top = getY() + (getHeight() - 11) / 2;
             int color = (isHovered() || isFocused()) ? ACCENT : INK;
-            g.fill(left + 3, top, left + 8, top + 1, color);
-            g.fill(left + 8, top + 1, left + 9, top + 3, color);
-            g.fill(left + 9, top + 3, left + 10, top + 7, color);
-            g.fill(left + 8, top + 7, left + 9, top + 9, color);
-            g.fill(left + 3, top + 9, left + 8, top + 10, color);
-            g.fill(left + 2, top + 7, left + 3, top + 9, color);
-            g.fill(left + 1, top, left + 2, top + 5, color);
-            g.fill(left + 1, top + 4, left + 6, top + 5, color);
+            g.fill(left, top, left + 1, top + 5, color);
+            g.fill(left, top + 4, left + 5, top + 5, color);
+            g.fill(left + 1, top + 3, left + 2, top + 4, color);
+            g.fill(left + 2, top + 2, left + 3, top + 3, color);
+            g.fill(left + 3, top + 1, left + 5, top + 2, color);
+            g.fill(left + 5, top, left + 8, top + 1, color);
+            g.fill(left + 8, top + 1, left + 9, top + 2, color);
+            g.fill(left + 9, top + 2, left + 10, top + 4, color);
+            g.fill(left + 10, top + 4, left + 11, top + 7, color);
+            g.fill(left + 9, top + 7, left + 10, top + 9, color);
+            g.fill(left + 7, top + 9, left + 9, top + 10, color);
+            g.fill(left + 4, top + 10, left + 7, top + 11, color);
+            g.fill(left + 2, top + 9, left + 4, top + 10, color);
+            g.fill(left + 1, top + 8, left + 2, top + 9, color);
 //? if mc >= 26
             if (getWidth() >= 24) g.text(font, fitText(this, getMessage(), getWidth() - 27), getX() + 8, getY() + 6, color);
 //? else
@@ -1150,25 +1164,12 @@ final class ErbiumScreen extends Screen {
         }
 
 //? if mc >= 26
-        private static final java.lang.invoke.MethodHandle SUPER_EDITBOX_EXTRACT = resolveEditBoxExtract();
-
-        private static java.lang.invoke.MethodHandle resolveEditBoxExtract() {
-            if (!IS_26_4) return null;
-            try {
-                return java.lang.invoke.MethodHandles.lookup().findSpecial(
-                    EditBox.class, "extractWidgetRenderState",
-                    java.lang.invoke.MethodType.methodType(void.class, GuiGraphicsExtractor.class),
-                    SearchField.class);
-            } catch (ReflectiveOperationException e) {
-                throw new IllegalStateException("Cannot resolve 26.4+ EditBox.extractWidgetRenderState", e);
-            }
-        }
-
-        public void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
-            extractWidgetRenderState(graphics, guiMouseX(graphics), guiMouseY(graphics), guiPartialTicks(graphics));
-        }
-
+//? if mc >= 26.4
+//?~         @Override public void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
+//?~             int x = graphics.mouseX(), y = graphics.mouseY();
+//? else
         @Override public void extractWidgetRenderState(GuiGraphicsExtractor graphics, int x, int y, float delta) {
+//? end
 //? else
 //?~         @Override public void renderWidget(GuiGraphics graphics, int x, int y, float delta) {
 //? end
@@ -1185,13 +1186,11 @@ final class ErbiumScreen extends Screen {
             graphics.fill(right - 1, top + 1, right, bottom - 1, stroke);
             graphics.enableScissor(getX(), top + 1, getX() + getWidth(), bottom - 1);
 //? if mc >= 26
-            if (IS_26_4) {
-                try { SUPER_EDITBOX_EXTRACT.invoke(this, graphics); }
-                catch (RuntimeException | Error e) { throw e; }
-                catch (Throwable e) { throw new IllegalStateException(e); }
-            } else {
-                super.extractWidgetRenderState(graphics, x, y, delta);
-            }
+//? if mc >= 26.4
+//?~             super.extractWidgetRenderState(graphics);
+//? else
+            super.extractWidgetRenderState(graphics, x, y, delta);
+//? end
 //? else
 //?~             super.renderWidget(graphics, x, y, delta);
 //? end
@@ -1246,11 +1245,11 @@ final class ErbiumScreen extends Screen {
         }
 
 //? if mc >= 26
-        @Override public void extractWidgetRenderState(GuiGraphicsExtractor g) {
-            extractWidgetRenderState(g, renderMouseX, renderMouseY, renderDelta);
-        }
-
+//? if mc >= 26.4
+//?~         @Override public void extractWidgetRenderState(GuiGraphicsExtractor g) {
+//? else
         @Override public void extractWidgetRenderState(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? end
 //? else
 //?~         @Override public void renderWidget(GuiGraphics g, int x, int y, float delta) {
 //? end
@@ -1258,7 +1257,11 @@ final class ErbiumScreen extends Screen {
             setTextColor(color);
             if (editing) {
 //? if mc >= 26
+//? if mc >= 26.4
+//?~                 super.extractWidgetRenderState(g);
+//? else
                 super.extractWidgetRenderState(g, x, y, delta);
+//? end
 //? else
 //?~                 super.renderWidget(g, x, y, delta);
 //? end
@@ -1342,11 +1345,6 @@ final class ErbiumScreen extends Screen {
     private int navBottom;
     private int debugClicks;
     private long debugClickStart;
-//? if mc >= 26
-//?~     private int renderMouseX = -1;
-//?~     private int renderMouseY = -1;
-//?~     private float renderDelta;
-//? end
 //? if mc < 1.21.9
 //?~     private long lastClickAt;
 //?~     private double lastClickX;
@@ -1553,7 +1551,7 @@ final class ErbiumScreen extends Screen {
         }
         Screen target = switch (provider) {
             case "REI" -> ReiKeys.createConfigScreen(this);
-            case "IPN" -> ModMenuConfig.open("inventoryprofilesnext", this);
+            case "libIPN" -> ModMenuConfig.open("inventoryprofilesnext", this);
             default -> MaLiLibKeys.createConfigScreen(modName, this);
         };
         if (target == null) return false;
@@ -2368,23 +2366,24 @@ final class ErbiumScreen extends Screen {
     }
 
     private static final PixelSprite SPRITE_FABRIC = PixelSprite.of(new String[] {
-        "........o.......",
-        ".......olo......",
-        ".......olmo.....",
-        "......oolmmo....",
-        ".....odmlmmoo...",
-        "....olmmloomlo..",
-        "...olmmmmmoomlo.",
-        "..olmmmmmmmooeo.",
-        ".oolmmmmmmmooeo.",
-        ".oelmmmmmmmoooo.",
-        ".odmmmmmmmo.....",
-        "..odmmmmmo......",
-        "...oddmmo.......",
-        "....ooeo........",
-        ".....oo.........",
+        "................",
+        ".........o......",
+        "........olo.....",
+        "........owlo....",
+        ".......olohlo...",
+        "......owllohlo..",
+        ".....ollwllohoo.",
+        "....ollllwwhodo.",
+        "...ollwlllhhoo..",
+        "..omlllwwlho....",
+        "..osmlllhho.....",
+        "...osmllho......",
+        "....osmho.......",
+        ".....osoo.......",
+        "......oo........",
         "................"
-    }, 'o', 0xff3b352c, 'e', 0xff625849, 'd', 0xffb8ac90, 'm', 0xffdbd0b4, 'l', 0xffede5cf);
+    }, 'o', 0xff38342a, 'd', 0xff807a6d, 's', 0xff9a927e, 'm', 0xffaea694,
+       'h', 0xffbcb29c, 'w', 0xffc6bca5, 'l', 0xffdbd0b4);
 
     private static final PixelSprite SPRITE_NEOFORGE = PixelSprite.of(new String[] {
         "................",
@@ -2403,66 +2402,70 @@ final class ErbiumScreen extends Screen {
         "....ddwsswdd....",
         "......dddd......",
         "................"
-    }, 'e', 0xff63544d, 'k', 0xff877167, 'i', 0xffe6dad4, 'p', 0xffc7a9ae, 'd', 0xff99533c,
-       'c', 0xffb3663f, 'm', 0xffcc7840, 'l', 0xffd9904c, 'w', 0xfffaf5f4, 's', 0xffe8dcd4, 'n', 0xff18191e);
+    }, 'e', 0xff66534d, 'k', 0xff8d7168, 'i', 0xffe7d9d3, 'p', 0xffc7a3b9, 'd', 0xffa44e37,
+       'c', 0xffbf6134, 'm', 0xffd7742f, 'l', 0xffe68c37, 'w', 0xffe6f2f1, 's', 0xffe7d9d3, 'n', 0xff18191e);
 
     private static final PixelSprite SPRITE_QUILT = PixelSprite.of(new String[] {
-        "PPPP.MMMM.CCCC..",
-        "PPPs.sMMs.sCCC..",
-        "PPPP.MMMM.CCCC..",
-        "PsPs.MsMs.CsCs..",
         "................",
-        "MsMs.CsCs.BsBs..",
-        "MMMM.CCCC.BBBB..",
-        "MMMs.sCCs.sBBB..",
-        "MMMM.CCCC.BBBB..",
-        "MsMs.CsCs.......",
+        ".PPPP.MMMM.CCCC.",
+        ".PPPP.MMMM.CCCC.",
+        ".PPPP.MMMM.CCCC.",
+        ".PPPP.MMMM.CCCC.",
         "................",
-        "PsPs.BsBs..PP...",
-        "PPPP.BBBB.PPPP..",
-        "PPPs.sBBBPPPPPP.",
-        "PPPP.BBBB.PPPP..",
-        "...........PP..."
-    }, 'P', 0xff9722ff, 'M', 0xffec2ef2, 'C', 0xff2bb4ff, 'B', 0xff2f4bff, 's', 0xff231b2c);
+        ".MMMM.CCCC.BBBB.",
+        ".MMMM.CCCC.BBBB.",
+        ".MMMM.CCCC.BBBB.",
+        ".MMMM.CCCC.BBBB.",
+        "................",
+        ".PPPP.BBBB...P..",
+        ".PPPP.BBBB..PPP.",
+        ".PPPP.BBBB.PPPPP",
+        ".PPPP.BBBB..PPP.",
+        ".............P.."
+    }, 'P', 0xff9722ff, 'M', 0xffdc29dd, 'C', 0xff27a2fd, 'B', 0xff3344ff);
 
     private static final PixelSprite SPRITE_FORGE = PixelSprite.of(new String[] {
         "................",
         "................",
-        "......hhhhhhhhhh",
-        "hhhh.hlmmmmmmmmh",
-        ".hmmlhl.llllllll",
-        "..hmmlhmmmmmmm..",
-        "...hmmlmmmmmm...",
-        ".....mmmmmmm....",
-        "......mmmmm.....",
-        "......mmmmm.....",
-        ".....lmmmmml....",
-        "....lmmd.dmml...",
-        "...lmm.ddd.mml..",
-        "...ddd.ddd.ddd..",
-        "...ddd.....ddd..",
+        "................",
+        "wwwwww.wwwwwwwww",
+        ".wwwwwwwwwwwww..",
+        "..wwwwwwwwww....",
+        "...wwwwwwww.....",
+        ".......wwww.....",
+        ".......wwww.....",
+        "......wwwwww....",
+        ".....wwwwwwww...",
+        ".....ww....ww...",
+        "................",
+        "................",
+        "................",
         "................"
-    }, 'h', 0xffdce3ee, 'l', 0xffa8b3c4, 'm', 0xff7c8799, 'd', 0xff525b6b);
+    }, 'w', 0xffffffff);
 
     private static final PixelSprite SPRITE_MINECRAFT = PixelSprite.of(new String[] {
-        "aabbbbaabbbbaabb",
-        "aabbbbaabbbbaabb",
-        "bb33bbccbbcc33bb",
-        "bb33bbccbbcc33bb",
-        "33gg3333bb3322bb",
-        "33gg3333bb3322bb",
-        "1122111133222233",
-        "1122111133222233",
-        "2233332222113333",
-        "2233332222113333",
-        "11223322gg223322",
-        "11223322gg223322",
-        "2222331122112211",
-        "2222331122112211",
-        "3322gg2233223322",
-        "3322gg2233223322"
-    }, 'a', 0xff86d654, 'b', 0xff67b83c, 'c', 0xff4d942b, '1', 0xffab7d58,
-       '2', 0xff8a6142, '3', 0xff6e4c32, 'g', 0xffaca9a6);
+        "aabbccaaccbbccbb",
+        "aabbccaaccbbccbb",
+        "bbdebbffbbcceecc",
+        "bbdebbffbbcceecc",
+        "eegheeeecceeiibb",
+        "djkhejeelcmmnobb",
+        "ppoippqqeeiipree",
+        "ppiippqqeeiippee",
+        "iieeeeppiiqqedee",
+        "iieeeeppiiqqeeee",
+        "sstieeeeuhiivpii",
+        "qqiieeeehhiipvii",
+        "iivpeeqqppqqiipp",
+        "iivpeeqqppqqiipp",
+        "eeiihhiiiippejqq",
+        "eeiihhiiiippejqq"
+    }, 'a', 0xff91da6e, 'b', 0xff5bae3c, 'c', 0xff76c953, 'd', 0xff714b34,
+       'e', 0xff714c32, 'f', 0xff44912b, 'g', 0xffa39b98, 'h', 0xffa39c96,
+       'i', 0xff8c6043, 'j', 0xff704c32, 'k', 0xffa59a94, 'l', 0xff76c955,
+       'm', 0xff734b32, 'n', 0xff8c6141, 'o', 0xff8a6145, 'p', 0xffa27150,
+       'q', 0xffb6855d, 'r', 0xffa2724e, 's', 0xffb6845f, 't', 0xff8d5f45,
+       'u', 0xffa49b96, 'v', 0xffa37150);
 
     private static final PixelSprite SPRITE_ERBIUM = PixelSprite.of(new String[] {
         "..tttttttttttt..",
@@ -2506,59 +2509,59 @@ final class ErbiumScreen extends Screen {
        'y', 0xffffe28a, 'u', 0xffd9a54c, 'v', 0xff8c5e22);
 
     private static final PixelSprite SPRITE_REI = PixelSprite.of(new String[] {
-        "bbbbbbbbbbbbbbbb",
-        "bttttttttttttttb",
-        "bttttttttttttttb",
-        "bttttttttttttttb",
-        "bddddddddddddddb",
-        "bdwwwddwwwwdwwdb",
-        "bdwddwdwddddwwdb",
-        "bdmmmddmmmddmmdb",
-        "bdmdmddmddddmmdb",
-        "bdsddsdssssdssdb",
-        "bddddddddddddddb",
-        "bkkkkkkkkkkkkkkb",
-        "bkkkkkkkkkkkkkkb",
-        "bkkkkkkkkkkkkkkb",
-        "bkkkkkkkkkkkkkkb",
-        "bbbbbbbbbbbbbbbb"
-    }, 'b', 0xff545458, 't', 0xff323235, 'd', 0xff2b2b2e, 'k', 0xff242427,
+        "tttttttttttttttt",
+        "tttttttttttttttt",
+        "tttttttttttttttt",
+        "tttttttttttttttt",
+        "dddddddddddddddd",
+        "ddwwwddwwwwdwwdd",
+        "ddwddwdwddddwwdd",
+        "ddmmmddmmmddmmdd",
+        "ddmdmddmddddmmdd",
+        "ddsddsdssssdssdd",
+        "dddddddddddddddd",
+        "kkkkkkkkkkkkkkkk",
+        "kkkkkkkkkkkkkkkk",
+        "kkkkkkkkkkkkkkkk",
+        "kkkkkkkkkkkkkkkk",
+        "kkkkkkkkkkkkkkkk"
+    }, 't', 0xff323235, 'd', 0xff2b2b2e, 'k', 0xff242427,
        'w', 0xfff2f2f4, 'm', 0xffdcdce0, 's', 0xffc2c2c8);
 
     private static final PixelSprite SPRITE_MAFGLIB = PixelSprite.of(new String[] {
         "................",
-        "..PP.GG.........",
-        "..pp.gg.........",
-        "..PP.GG.RRBB....",
-        "..PP.GG.rrbb....",
-        "..PP.GG.RR.BB...",
-        "..PP.GG.RR.BB...",
-        "..pp.gg.rr..bb..",
-        "..PP.GG.RR..BB..",
+        "...PP.GG........",
+        "...pp.gg........",
+        "...PP.GGRRBB....",
+        "...PP.GGrrbb....",
+        "...PP.GGRR.BB...",
+        "...PP.GGRR.BB...",
+        "...pp.ggrr..bb..",
+        "...PP.GGRR..BB..",
         ".YYYYYYYYYYYYY..",
-        ".yyyyyyyyAAAAAA.",
-        "..L.....aAAAAA..",
-        "..L.......aaa...",
-        "..L......AAAAA..",
+        ".YYYYYYYYAAAAAA.",
+        "...L....aAAAAA..",
+        "...L......aaa...",
+        "...L......AAA...",
         ".........AA.AA..",
         "................"
     }, 'P', 0xff7b1fa2, 'p', 0xff9f4cc9, 'G', 0xff0b6e35, 'g', 0xff249454,
        'R', 0xffb71c29, 'r', 0xffd94854, 'B', 0xff0077d4, 'b', 0xff35a8f5,
-       'Y', 0xffffc845, 'y', 0xffeea61e, 'L', 0xffd18a00, 'A', 0xff98a2ad, 'a', 0xff626c77);
+       'Y', 0xffffcf54, 'L', 0xffd18a00, 'A', 0xff98a2ad, 'a', 0xff626c77);
 
     private static final PixelSprite SPRITE_EMI = PixelSprite.of(new String[] {
         "ddppppppppppppdd",
         "dpppppplpppppppd",
         "ppplppplppplpppp",
         "pppppppppppppppp",
+        "pppppppppppppppp",
         "pEEEEpMMpMMpIIIp",
         "pEepppMMMMMpiIip",
         "pEEEppMpMpMppIpp",
         "pEepppMpmpMppIpp",
-        "pEppppMpppMppIpp",
-        "pEppppMpppMppIpp",
         "pEEEEpMpppMpIIIp",
         "peeeepmpppmpiiip",
+        "pppppppppppppppp",
         "ppplppplppplpppp",
         "dppppplllppppppd",
         "dppppppppppppppd",
@@ -2574,9 +2577,9 @@ final class ErbiumScreen extends Screen {
         "pEEEEpMMpMMpIIIp",
         "pEepppMMMMMpiIip",
         "pEEEppMpMpMppIpp",
-        "pEepppMpmpMppIpp",
         "pEEEEpMpppMpIIIp",
         "peeeepmpppmpiiip",
+        "pppppppppppppppp",
         "pppppppppppppppp",
         "pppppppppppppppp",
         "pEpEEpMpMMpIpIIp",
@@ -3750,106 +3753,26 @@ final class ErbiumScreen extends Screen {
 //? end
 
 //? if mc >= 26
-    private static final boolean IS_26_4 = detect264();
-    private static final java.lang.invoke.MethodHandle GUI_MOUSE_X = guiHandle("mouseX", java.lang.invoke.MethodType.methodType(int.class));
-    private static final java.lang.invoke.MethodHandle GUI_MOUSE_Y = guiHandle("mouseY", java.lang.invoke.MethodType.methodType(int.class));
-    private static final java.lang.invoke.MethodHandle GUI_PARTIAL_TICKS = guiHandle("partialTicks", java.lang.invoke.MethodType.methodType(float.class));
-    private static final java.lang.invoke.MethodHandle GUI_WITHOUT_MOUSE = guiHandle("extractWithoutMouse", java.lang.invoke.MethodType.methodType(void.class, Runnable.class));
-    private static final java.lang.invoke.MethodHandle WIDGET_EXTRACT_264 = widgetExtract264();
-    private static final java.lang.invoke.MethodHandle SUPER_SCREEN_EXTRACT = screenSpecial("extractRenderState");
-    private static final java.lang.invoke.MethodHandle SUPER_SCREEN_PANORAMA = screenSpecial("extractPanorama");
-
-    private static boolean detect264() {
-        try {
-            Screen.class.getMethod("extractRenderState", GuiGraphicsExtractor.class);
-            return true;
-        } catch (NoSuchMethodException absent) {
-            return false;
-        }
-    }
-
-    private static java.lang.invoke.MethodHandle guiHandle(String name, java.lang.invoke.MethodType type) {
-        if (!IS_26_4) return null;
-        try {
-            return java.lang.invoke.MethodHandles.publicLookup().findVirtual(GuiGraphicsExtractor.class, name, type);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("Cannot resolve GuiGraphicsExtractor." + name, e);
-        }
-    }
-
-    private static java.lang.invoke.MethodHandle widgetExtract264() {
-        if (!IS_26_4) return null;
-        try {
-            return java.lang.invoke.MethodHandles.publicLookup().findVirtual(
-                AbstractWidget.class, "extractRenderState",
-                java.lang.invoke.MethodType.methodType(void.class, GuiGraphicsExtractor.class));
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("Cannot resolve AbstractWidget.extractRenderState", e);
-        }
-    }
-
-    private static java.lang.invoke.MethodHandle screenSpecial(String name) {
-        if (!IS_26_4) return null;
-        try {
-            return java.lang.invoke.MethodHandles.lookup().findSpecial(
-                Screen.class, name,
-                java.lang.invoke.MethodType.methodType(void.class, GuiGraphicsExtractor.class),
-                ErbiumScreen.class);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("Cannot resolve Screen." + name, e);
-        }
-    }
-
-    private static int guiMouseX(GuiGraphicsExtractor g) {
-        try { return (int) GUI_MOUSE_X.invoke(g); }
-        catch (RuntimeException | Error e) { throw e; }
-        catch (Throwable e) { throw new IllegalStateException(e); }
-    }
-
-    private static int guiMouseY(GuiGraphicsExtractor g) {
-        try { return (int) GUI_MOUSE_Y.invoke(g); }
-        catch (RuntimeException | Error e) { throw e; }
-        catch (Throwable e) { throw new IllegalStateException(e); }
-    }
-
-    private static float guiPartialTicks(GuiGraphicsExtractor g) {
-        try { return (float) GUI_PARTIAL_TICKS.invoke(g); }
-        catch (RuntimeException | Error e) { throw e; }
-        catch (Throwable e) { throw new IllegalStateException(e); }
-    }
-
+//? if mc >= 26.4
+//?~     private static void extractWidget26(AbstractWidget widget, GuiGraphicsExtractor g, int x, int y, float delta) {
+//?~         if (x < 0 || y < 0) g.extractWithoutMouse(() -> widget.extractRenderState(g));
+//?~         else widget.extractRenderState(g);
+//?~     }
+//?~
+//?~     @Override public void extractBackground(GuiGraphicsExtractor graphics) {
+//?~         if (minecraft.level == null) extractPanorama(graphics);
+//?~         extractBlurredBackground(graphics);
+//?~     }
+//? else
     private static void extractWidget26(AbstractWidget widget, GuiGraphicsExtractor g, int x, int y, float delta) {
-        if (!IS_26_4) {
-            widget.extractRenderState(g, x, y, delta);
-            return;
-        }
-        Runnable draw = () -> {
-            try { WIDGET_EXTRACT_264.invoke(widget, g); }
-            catch (RuntimeException | Error e) { throw e; }
-            catch (Throwable e) { throw new IllegalStateException(e); }
-        };
-        if (x < 0 || y < 0) {
-            try { GUI_WITHOUT_MOUSE.invoke(g, draw); }
-            catch (RuntimeException | Error e) { throw e; }
-            catch (Throwable e) { throw new IllegalStateException(e); }
-        } else {
-            draw.run();
-        }
-    }
-
-    public void extractBackground(GuiGraphicsExtractor graphics) {
-        if (minecraft.level == null) {
-            try { SUPER_SCREEN_PANORAMA.invoke(this, graphics); }
-            catch (RuntimeException | Error e) { throw e; }
-            catch (Throwable e) { throw new IllegalStateException(e); }
-        }
-        extractBlurredBackground(graphics);
+        widget.extractRenderState(g, x, y, delta);
     }
 
     @Override public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
         if (minecraft.level == null) extractPanorama(graphics, delta);
         extractBlurredBackground(graphics);
     }
+//? end
 //? elif mc >= 1.20.2
 //?~     @Override public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {}
 //? else
@@ -3857,11 +3780,13 @@ final class ErbiumScreen extends Screen {
 //? end
 
 //? if mc >= 26
-    public void extractRenderState(GuiGraphicsExtractor graphics) {
-        extractRenderState(graphics, guiMouseX(graphics), guiMouseY(graphics), guiPartialTicks(graphics));
-    }
-
+//? if mc >= 26.4
+//?~     @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
+//?~         int mouseX = graphics.mouseX(), mouseY = graphics.mouseY();
+//?~         float delta = graphics.partialTicks();
+//? else
     @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+//? end
 //? else
 //?~     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
 //? if mc >= 1.20.5
@@ -3905,20 +3830,12 @@ final class ErbiumScreen extends Screen {
         graphicsLine(graphics, 0, sidebar, BODY_TOP - 1);
         int bgMouseX = popupRef != null ? -1 : mouseX;
         int bgMouseY = popupRef != null ? -1 : mouseY;
-//? if mc >= 26
-//?~         renderMouseX = bgMouseX;
-//?~         renderMouseY = bgMouseY;
-//?~         renderDelta = delta;
-//? end
         renderNav(graphics, bgMouseX, bgMouseY, delta);
         int curPaneTop = paneTop();
         int curPaneBottom = paneBottom();
         if (page == Page.SETTINGS) {
             clipArea = ClipArea.FREE;
             int tabMouseY = bgMouseY >= BODY_TOP && bgMouseY < curPaneTop ? bgMouseY : -1;
-//? if mc >= 26
-            renderMouseY = tabMouseY;
-//? end
             for (var widget : settingsTabWidgets) {
 //? if mc >= 26
                 extractWidget26(widget, graphics, bgMouseX, tabMouseY, delta);
@@ -3932,9 +3849,6 @@ final class ErbiumScreen extends Screen {
         graphics.enableScissor(sidebar + 1, curPaneTop, width, curPaneBottom);
         renderPane(graphics);
         int paneMouseY = bgMouseY >= curPaneTop && bgMouseY < curPaneBottom ? bgMouseY : -1;
-//? if mc >= 26
-        renderMouseY = paneMouseY;
-//? end
         for (int i = paneWidgets.size() - 1; i >= 0; i--) {
             var widget = paneWidgets.get(i);
 //? if mc >= 26
@@ -3960,25 +3874,12 @@ final class ErbiumScreen extends Screen {
         }
         scrollbar(graphics, width - 5, curPaneTop, curPaneBottom - curPaneTop, scroll, maxScroll());
 //? if mc >= 26
-        renderMouseY = bgMouseY;
-        if (IS_26_4) {
-            Runnable drawSuper = () -> {
-                try { SUPER_SCREEN_EXTRACT.invoke(this, graphics); }
-                catch (RuntimeException | Error e) { throw e; }
-                catch (Throwable e) { throw new IllegalStateException(e); }
-            };
-            if (bgMouseX < 0 || bgMouseY < 0) {
-                try { GUI_WITHOUT_MOUSE.invoke(graphics, drawSuper); }
-                catch (RuntimeException | Error e) { throw e; }
-                catch (Throwable e) { throw new IllegalStateException(e); }
-            } else {
-                drawSuper.run();
-            }
-        } else {
-            super.extractRenderState(graphics, bgMouseX, bgMouseY, delta);
-        }
-        renderMouseX = mouseX;
-        renderMouseY = mouseY;
+//? if mc >= 26.4
+//?~         if (bgMouseX < 0 || bgMouseY < 0) graphics.extractWithoutMouse(() -> super.extractRenderState(graphics));
+//?~         else super.extractRenderState(graphics);
+//? else
+        super.extractRenderState(graphics, bgMouseX, bgMouseY, delta);
+//? end
 //? else
 //?~         super.render(graphics, bgMouseX, bgMouseY, delta);
 //? end
