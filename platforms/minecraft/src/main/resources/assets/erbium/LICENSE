@@ -1,12 +1,10 @@
-Copyright (c) 2026 ZCT Studio. All rights reserved.
 Copyright (c) 2026 WJiangzhi. All rights reserved.
+Copyright (c) 2026 ZCT Studio. All rights reserved.
 
-The following files (including any copies packaged within compiled releases)
-are excluded from the project's Mozilla Public License 2.0 (MPL-2.0):
+This license applies to all files in the "proprietary/" directory relative to this LICENSE file. It also covers its subdirectories and copies included in compiled releases.
 
-- icon.png
-- banner.png
+These files are excluded from the project's Mozilla Public License 2.0 (MPL-2.0).
 
-These files may not be reproduced, modified, redistributed, or otherwise used
-without prior written permission from the copyright holders, except as part of
-unmodified releases of this mod or as permitted by applicable law.
+Reproduction, modification, redistribution, or other use requires prior written permission from the copyright holders.
+
+Exceptions are made for distribution as part of unmodified releases of this mod and uses permitted by applicable law.

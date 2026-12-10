@@ -67,7 +67,13 @@ gradle.projectsEvaluated {
         archiveFileName = "erbium-v${project.version}+universal${game}.jar"
         destinationDirectory = project.file(output)
         inputs.file(merged)
-        from({ zipTree(merged.get().asFile) }) { exclude('META-INF/MANIFEST.MF') }
+        from({ zipTree(merged.get().asFile) }) {
+            exclude('META-INF/MANIFEST.MF', 'assets/erbium/LICENSE', 'assets/erbium/proprietary/**')
+        }
+        from(rootProject.file('platforms/minecraft/src/main/resources/assets/erbium')) {
+            include('LICENSE', 'proprietary/**')
+            into('assets/erbium')
+        }
         copyManifest(task, merged)
         [':api:common', ':engine:core'].each { module ->
             from(project(module).sourceSets.main.output) { include(sharedPaths) }

@@ -7,9 +7,6 @@ import com.mojang.logging.LogUtils;
 import io.github.zct_studio.erbium.network.BindingPayload;
 import java.lang.reflect.Proxy;
 import java.util.function.Consumer;
-import io.github.zct_studio.erbium.client.ClientErbium;
-import java.util.function.Supplier;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.neoforged.fml.ModContainer;
@@ -22,29 +19,6 @@ public final class NeoForgeEntrypoint {
 
     public NeoForgeEntrypoint(ModContainer container) {
         registerOptionalPayloadChannel(container);
-        registerConfigScreen(container);
-    }
-
-    private static void registerConfigScreen(ModContainer container) {
-        try {
-            ClassLoader loader = NeoForgeEntrypoint.class.getClassLoader();
-            Class.forName("net.minecraft.client.gui.screens.Screen", false, loader);
-            Class<?> factory = loadGameClass("net.neoforged.neoforge.client.gui.IConfigScreenFactory", loader);
-            Object extension = Proxy.newProxyInstance(factory.getClassLoader(), new Class<?>[]{factory},
-                (proxy, method, args) -> switch (method.getName()) {
-                    case "createScreen" -> ClientErbium.openBindings((Screen) args[1]);
-                    case "toString" -> "Erbium config screen factory";
-                    case "hashCode" -> System.identityHashCode(proxy);
-                    case "equals" -> proxy == args[0];
-                    default -> throw new UnsupportedOperationException(method.toString());
-                });
-            ModContainer.class.getMethod("registerExtensionPoint", Class.class, Supplier.class)
-                .invoke(container, factory, (Supplier<Object>) () -> extension);
-        } catch (ClassNotFoundException | NoClassDefFoundError dedicatedServer) {
-            // The mod list is available only on clients.
-        } catch (ReflectiveOperationException failure) {
-            LOGGER.warn("Cannot register the Erbium config screen on NeoForge", failure);
-        }
     }
 
     private static Class<?> loadGameClass(String name, ClassLoader fallback) throws ClassNotFoundException {

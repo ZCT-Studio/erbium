@@ -11,6 +11,24 @@ Erbium is a keyboard and mouse binding manager and keybinding API for Minecraft 
 
 Custom bindings can send chat messages, run commands, or redirect to another key combination. For example, bind **R** to send **Space**, or bind a shortcut to a command you use regularly.
 
+## Modpack defaults
+
+Open Erbium and select **Settings → Profiles → Default** to use and edit the Default profile. If you change it, Erbium offers **Sync to your profile** or **Save only** when you switch profiles or close the keybinding screen.
+
+Distribute `config/erbium/profiles/_default/` with the modpack. It contains `_ProfileMain.properties` for Erbium settings and separate files for third-party binding categories. New instances use the bundled defaults. Existing players can restore the defaults from Erbium settings.
+
+The player profile lives in `config/erbium/profiles/_user/`. **Do not save third-party profiles** lets the third-party mods manage their own settings and keeps existing Erbium category files on disk.
+
+## Switching and sharing profiles
+
+Open **Settings → Profiles**. Select a card to apply it immediately. Use the card menu to copy or export the profile, or to change a custom profile's name, description, and icon. Your player profile always stays first and displays your Minecraft account name in brackets. Custom profiles can use the same name. The **Default** card beside it activates the modpack defaults. Its menu can copy the defaults to your player profile or restore Erbium’s built-in values. Use **Reset to Default profile** on any other card to replace its settings and keybindings with the modpack defaults.
+
+The bottom-right buttons create a profile from the modpack defaults, open `erbium/input/`, and refresh the list, in that order. You can also drag a ZIP directly onto the Profiles page. To import from a folder, drop a ZIP into `erbium/input/` or `config/erbium/profiles/`. Erbium scans for imports at startup and when the Profiles page refreshes. It skips duplicate names. After a successful import, Erbium removes the ZIP from either folder.
+
+Exports are saved to `erbium/output/` and contain one folder named after the profile, its description, and its icon. Extract that folder directly under `config/erbium/profiles/` to use it. Player profile exports use your Minecraft account name, the default keyboard icon, and an empty description. Names starting with an underscore are reserved.
+
+Icons can be JSON or JSON5. Set `type` to `default`, `empty`, `text`, or `pixel`. A pixel icon uses `normal.pixels`, with `.` for transparency, `X` for the theme color, and optional `palette` entries for other symbols. A text icon accepts a string or individual characters with optional colors. The hovered-only design is used for both hover and press. For an icon with only an extra pressed design, hover shows that design and pressing returns to normal.
+
 ## Server setup
 
 | Environment | Install |

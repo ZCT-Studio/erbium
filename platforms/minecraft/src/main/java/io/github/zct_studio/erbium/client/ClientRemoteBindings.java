@@ -73,14 +73,23 @@ public final class ClientRemoteBindings {
         return available() ? definitions.stream().filter(d -> !client.hasLocalBinding(d.key())).toList() : List.of();
     }
     private boolean pendingPlayReview;
+    private java.lang.ref.WeakReference<Connection> extendedOfferSource;
+    private BindingProtocol.Offer extendedOffer;
     int revision() { return revision; }
 
     public void receive(Connection source, String address, BindingPayload payload, boolean configuration) {
         if (!source.isConnected()) return;
         try (var input = BindingMessage.read(payload)) {
-            if (payload.kind() == BindingPayload.HELLO && (configuration || connection != source)) {
+            if (payload.kind() == BindingProtocol.EXTENDED_OFFER) {
+                extendedOffer = BindingProtocol.Offer.read(input);
+                extendedOfferSource = new java.lang.ref.WeakReference<>(source);
+            } else if (payload.kind() == BindingPayload.HELLO && (configuration || connection != source)) {
                 var offer = BindingProtocol.Offer.read(input);
-                open(source, address, offer.fingerprint(), offer.refreshCooldown(), configuration);
+                boolean extended = extendedOfferSource != null && extendedOfferSource.get() == source;
+                if (extended) offer = extendedOffer;
+                extendedOffer = null;
+                extendedOfferSource = null;
+                open(source, address, offer.fingerprint(), offer.refreshCooldown(), configuration, extended);
                 pendingPlayReview = !configuration;
             } else if (source == connection && payload.kind() == BindingPayload.DEFINITIONS) {
                 byte[] received = receiveChunk(input);
@@ -132,7 +141,7 @@ public final class ClientRemoteBindings {
         }
     }
 
-    private void open(Connection source, String address, String hash, int cooldown, boolean configuration) throws IOException {
+    private void open(Connection source, String address, String hash, int cooldown, boolean configuration, boolean extended) throws IOException {
         close(connection);
         connection = source;
         store = new ServerBindingStore(minecraft.gameDirectory.toPath(), address);
@@ -166,7 +175,7 @@ public final class ClientRemoteBindings {
                 }
             }
             boolean useCache = bindings != null;
-            send(BindingMessage.write(BindingPayload.REQUEST, new BindingProtocol.Request(language, useCache)::write));
+            send(BindingMessage.write(extended ? BindingProtocol.EXTENDED_REQUEST : BindingPayload.REQUEST, new BindingProtocol.Request(language, useCache)::write));
             if (useCache) {
                 setDefinitions(bindings);
                 pendingPlayReview = false;

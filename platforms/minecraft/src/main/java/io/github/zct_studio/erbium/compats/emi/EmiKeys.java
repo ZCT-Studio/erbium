@@ -126,6 +126,44 @@ public final class EmiKeys {
         return result;
     }
 
+    public static List<Shortcut> profileBindings(String ref, boolean defaults) {
+        if (BRIDGE == null) return List.of();
+        String name = ref.split(":")[1];
+        try {
+            Field field = BRIDGE.fields().stream().filter(value -> value.getName().equals(name)).findFirst().orElseThrow();
+            List<?> keys = (List<?>) (defaults ? BRIDGE.defaults() : BRIDGE.bound()).get(field.get(null));
+            var result = new ArrayList<Shortcut>();
+            for (int i = 0; i < keys.size(); i++) result.add(decode(keys, i));
+            if (result.isEmpty()) result.add(null);
+            return result;
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalArgumentException("Could not read EMI bindings", failure);
+        }
+    }
+
+    public static void applyProfileBindings(String ref, List<Shortcut> shortcuts) {
+        if (BRIDGE == null) return;
+        String name = ref.split(":")[1];
+        try {
+            Field field = BRIDGE.fields().stream().filter(value -> value.getName().equals(name)).findFirst().orElseThrow();
+            Object bind = field.get(null);
+            List<?> original = List.copyOf((List<?>) BRIDGE.bound().get(bind));
+            List<Object> keys = new ArrayList<>();
+            for (Shortcut shortcut : shortcuts) keys.add(encode(shortcut));
+            if (keys.isEmpty()) keys.add(encode(null));
+            set(bind, keys);
+            ensureBoundSize(bind, keys);
+            try {
+                BRIDGE.save().invoke(null);
+            } catch (ReflectiveOperationException | LinkageError failure) {
+                setDirect(bind, original);
+                throw failure;
+            }
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            throw new IllegalArgumentException("Could not apply EMI bindings", failure);
+        }
+    }
+
     private static Shortcut decode(List<?> keys, int index) throws ReflectiveOperationException {
         if (index >= keys.size()) return null;
         Object entry = keys.get(index);
@@ -137,73 +175,6 @@ public final class EmiKeys {
         if ((mask & 2) != 0) modifiers.add(Modifier.ALT);
         if ((mask & 4) != 0) modifiers.add(Modifier.SHIFT);
         return new Shortcut(key.getName(), modifiers);
-    }
-
-    public static void update(String ref, Shortcut shortcut, boolean reset) {
-        if (BRIDGE == null) return;
-        String[] parts = ref.split(":");
-        int index = Integer.parseInt(parts[2]);
-        try {
-            Field field = BRIDGE.fields().stream().filter(f -> f.getName().equals(parts[1])).findFirst().orElseThrow();
-            Object bind = field.get(null);
-            List<?> original = List.copyOf((List<?>) BRIDGE.bound().get(bind));
-            List<Object> keys = new ArrayList<>(original);
-            List<?> defaults = (List<?>) BRIDGE.defaults().get(bind);
-            Object next = reset && index < defaults.size() ? defaults.get(index) : encode(reset ? null : shortcut);
-            if (index < keys.size()) keys.set(index, next);
-            else if (index == keys.size()) keys.add(next);
-            set(bind, keys);
-            ensureBoundSize(bind, keys);
-            try {
-                BRIDGE.save().invoke(null);
-            } catch (ReflectiveOperationException | LinkageError failure) {
-                setDirect(bind, original);
-                throw failure;
-            }
-        } catch (ReflectiveOperationException | LinkageError failure) {
-            throw new IllegalArgumentException("Could not save the EMI binding", failure);
-        }
-    }
-
-    public static void add(String ref) {
-        if (BRIDGE == null) return;
-        String[] parts = ref.split(":");
-        try {
-            Field field = BRIDGE.fields().stream().filter(f -> f.getName().equals(parts[1])).findFirst().orElseThrow();
-            Object bind = field.get(null);
-            List<?> original = List.copyOf((List<?>) BRIDGE.bound().get(bind));
-            List<Object> keys = new ArrayList<>(original);
-            if (keys.isEmpty()) keys.add(encode(null));
-            keys.add(encode(null));
-            setDirect(bind, keys);
-        } catch (ReflectiveOperationException | LinkageError failure) {
-            throw new IllegalArgumentException("Could not add an EMI binding", failure);
-        }
-    }
-
-    public static void remove(String ref) {
-        if (BRIDGE == null) return;
-        String[] parts = ref.split(":");
-        int index = Integer.parseInt(parts[2]);
-        if (index <= 0) return;
-        try {
-            Field field = BRIDGE.fields().stream().filter(f -> f.getName().equals(parts[1])).findFirst().orElseThrow();
-            Object bind = field.get(null);
-            List<?> original = List.copyOf((List<?>) BRIDGE.bound().get(bind));
-            if (index >= original.size()) return;
-            List<Object> keys = new ArrayList<>(original);
-            keys.remove(index);
-            set(bind, keys);
-            ensureBoundSize(bind, keys);
-            try {
-                BRIDGE.save().invoke(null);
-            } catch (ReflectiveOperationException | LinkageError failure) {
-                setDirect(bind, original);
-                throw failure;
-            }
-        } catch (ReflectiveOperationException | LinkageError failure) {
-            throw new IllegalArgumentException("Could not remove the EMI binding", failure);
-        }
     }
 
     private static void ensureBoundSize(Object bind, List<Object> expected) throws ReflectiveOperationException {

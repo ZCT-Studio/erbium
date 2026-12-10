@@ -28,7 +28,7 @@ public interface Erbium {
     Registration registerKey(String owner, String id, String name, String category, Shortcut defaultShortcut,
                              Trigger defaultTrigger);
 
-    enum Trigger { SINGLE, DOUBLE, HOLD }
+    enum Trigger { SINGLE, DOUBLE, HOLD, RELEASE, CHANGE }
 
     /** Registers a command binding whose name and category are Minecraft translation keys. */
     Registration registerCommand(String owner, String id, String name, String category,

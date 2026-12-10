@@ -62,26 +62,35 @@ final class ClientConfig {
         }
     }
 
+    record TriggerOptions(int chordMs, int doubleMs, boolean preferLonger, boolean showHints) {
+        static final TriggerOptions DEFAULT = new TriggerOptions(80, 250, false, true);
+    }
+
     record ConflictOptions(BindingConflict category, BindingConflict binding, boolean unknownWarning, boolean externalConflicts,
                            boolean displayAll, int holdMs, SortMode sortMode, boolean overrideVanillaDisplay,
-                           boolean showTooltips, boolean conflictShowCategory, String conflictHeaderSeparator, String conflictSeparator) {
+                           boolean showTooltips, boolean conflictShowCategory, String conflictHeaderSeparator, String conflictSeparator, TriggerOptions triggers) {
         static final String DEFAULT_SEPARATOR = "\n > ";
         ConflictOptions {
             if (conflictHeaderSeparator == null) conflictHeaderSeparator = DEFAULT_SEPARATOR;
             if (conflictSeparator == null) conflictSeparator = DEFAULT_SEPARATOR;
         }
-        ConflictOptions withCategory(BindingConflict value) { return new ConflictOptions(value, binding, unknownWarning, externalConflicts, displayAll, holdMs, sortMode, overrideVanillaDisplay, showTooltips, conflictShowCategory, conflictHeaderSeparator, conflictSeparator); }
-        ConflictOptions withBinding(BindingConflict value) { return new ConflictOptions(category, value, unknownWarning, externalConflicts, displayAll, holdMs, sortMode, overrideVanillaDisplay, showTooltips, conflictShowCategory, conflictHeaderSeparator, conflictSeparator); }
-        ConflictOptions withUnknownWarning(boolean value) { return new ConflictOptions(category, binding, value, externalConflicts, displayAll, holdMs, sortMode, overrideVanillaDisplay, showTooltips, conflictShowCategory, conflictHeaderSeparator, conflictSeparator); }
-        ConflictOptions withExternalConflicts(boolean value) { return new ConflictOptions(category, binding, unknownWarning, value, displayAll, holdMs, sortMode, overrideVanillaDisplay, showTooltips, conflictShowCategory, conflictHeaderSeparator, conflictSeparator); }
-        ConflictOptions withDisplayAll(boolean value) { return new ConflictOptions(category, binding, unknownWarning, externalConflicts, value, holdMs, sortMode, overrideVanillaDisplay, showTooltips, conflictShowCategory, conflictHeaderSeparator, conflictSeparator); }
-        ConflictOptions withHoldMs(int value) { return new ConflictOptions(category, binding, unknownWarning, externalConflicts, displayAll, value, sortMode, overrideVanillaDisplay, showTooltips, conflictShowCategory, conflictHeaderSeparator, conflictSeparator); }
-        ConflictOptions withSortMode(SortMode value) { return new ConflictOptions(category, binding, unknownWarning, externalConflicts, displayAll, holdMs, value, overrideVanillaDisplay, showTooltips, conflictShowCategory, conflictHeaderSeparator, conflictSeparator); }
-        ConflictOptions withOverrideVanillaDisplay(boolean value) { return new ConflictOptions(category, binding, unknownWarning, externalConflicts, displayAll, holdMs, sortMode, value, showTooltips, conflictShowCategory, conflictHeaderSeparator, conflictSeparator); }
-        ConflictOptions withShowTooltips(boolean value) { return new ConflictOptions(category, binding, unknownWarning, externalConflicts, displayAll, holdMs, sortMode, overrideVanillaDisplay, value, conflictShowCategory, conflictHeaderSeparator, conflictSeparator); }
-        ConflictOptions withConflictShowCategory(boolean value) { return new ConflictOptions(category, binding, unknownWarning, externalConflicts, displayAll, holdMs, sortMode, overrideVanillaDisplay, showTooltips, value, conflictHeaderSeparator, conflictSeparator); }
-        ConflictOptions withConflictHeaderSeparator(String value) { return new ConflictOptions(category, binding, unknownWarning, externalConflicts, displayAll, holdMs, sortMode, overrideVanillaDisplay, showTooltips, conflictShowCategory, value == null ? DEFAULT_SEPARATOR : value, conflictSeparator); }
-        ConflictOptions withConflictSeparator(String value) { return new ConflictOptions(category, binding, unknownWarning, externalConflicts, displayAll, holdMs, sortMode, overrideVanillaDisplay, showTooltips, conflictShowCategory, conflictHeaderSeparator, value == null ? DEFAULT_SEPARATOR : value); }
+        ConflictOptions withCategory(BindingConflict value) { return new ConflictOptions(value, binding, unknownWarning, externalConflicts, displayAll, holdMs, sortMode, overrideVanillaDisplay, showTooltips, conflictShowCategory, conflictHeaderSeparator, conflictSeparator, triggers); }
+        ConflictOptions withBinding(BindingConflict value) { return new ConflictOptions(category, value, unknownWarning, externalConflicts, displayAll, holdMs, sortMode, overrideVanillaDisplay, showTooltips, conflictShowCategory, conflictHeaderSeparator, conflictSeparator, triggers); }
+        ConflictOptions withUnknownWarning(boolean value) { return new ConflictOptions(category, binding, value, externalConflicts, displayAll, holdMs, sortMode, overrideVanillaDisplay, showTooltips, conflictShowCategory, conflictHeaderSeparator, conflictSeparator, triggers); }
+        ConflictOptions withExternalConflicts(boolean value) { return new ConflictOptions(category, binding, unknownWarning, value, displayAll, holdMs, sortMode, overrideVanillaDisplay, showTooltips, conflictShowCategory, conflictHeaderSeparator, conflictSeparator, triggers); }
+        ConflictOptions withDisplayAll(boolean value) { return new ConflictOptions(category, binding, unknownWarning, externalConflicts, value, holdMs, sortMode, overrideVanillaDisplay, showTooltips, conflictShowCategory, conflictHeaderSeparator, conflictSeparator, triggers); }
+        ConflictOptions withHoldMs(int value) { return new ConflictOptions(category, binding, unknownWarning, externalConflicts, displayAll, value, sortMode, overrideVanillaDisplay, showTooltips, conflictShowCategory, conflictHeaderSeparator, conflictSeparator, triggers); }
+        ConflictOptions withSortMode(SortMode value) { return new ConflictOptions(category, binding, unknownWarning, externalConflicts, displayAll, holdMs, value, overrideVanillaDisplay, showTooltips, conflictShowCategory, conflictHeaderSeparator, conflictSeparator, triggers); }
+        ConflictOptions withOverrideVanillaDisplay(boolean value) { return new ConflictOptions(category, binding, unknownWarning, externalConflicts, displayAll, holdMs, sortMode, value, showTooltips, conflictShowCategory, conflictHeaderSeparator, conflictSeparator, triggers); }
+        ConflictOptions withShowTooltips(boolean value) { return new ConflictOptions(category, binding, unknownWarning, externalConflicts, displayAll, holdMs, sortMode, overrideVanillaDisplay, value, conflictShowCategory, conflictHeaderSeparator, conflictSeparator, triggers); }
+        ConflictOptions withConflictShowCategory(boolean value) { return new ConflictOptions(category, binding, unknownWarning, externalConflicts, displayAll, holdMs, sortMode, overrideVanillaDisplay, showTooltips, value, conflictHeaderSeparator, conflictSeparator, triggers); }
+        ConflictOptions withConflictHeaderSeparator(String value) { return new ConflictOptions(category, binding, unknownWarning, externalConflicts, displayAll, holdMs, sortMode, overrideVanillaDisplay, showTooltips, conflictShowCategory, value == null ? DEFAULT_SEPARATOR : value, conflictSeparator, triggers); }
+        ConflictOptions withConflictSeparator(String value) { return new ConflictOptions(category, binding, unknownWarning, externalConflicts, displayAll, holdMs, sortMode, overrideVanillaDisplay, showTooltips, conflictShowCategory, conflictHeaderSeparator, value == null ? DEFAULT_SEPARATOR : value, triggers); }
+
+        ConflictOptions withTriggers(TriggerOptions value) {
+            return new ConflictOptions(category, binding, unknownWarning, externalConflicts, displayAll, holdMs,
+                sortMode, overrideVanillaDisplay, showTooltips, conflictShowCategory, conflictHeaderSeparator, conflictSeparator, value);
+        }
 
         static BindingConflict parse(String value) {
             if (value == null || value.isBlank()) return BindingConflict.TIMING;
@@ -108,33 +117,148 @@ final class ClientConfig {
     private final Object writeLock = new Object();
     private long nextWrite;
     private long persistedWrite;
-    private final Path file;
+    private Path file;
+    private final Path profiles;
+    private String activeProfile = ProfileLibrary.USER;
+    private final Path defaultFile;
+    private Values defaults;
+    private boolean defaultChangesPending;
+    private boolean saveThirdParty;
+    private boolean initializeThirdParty;
     private final ConflictOptions defaultConflicts;
     private Values values;
 
     ClientConfig(Path game) {
-        file = game.resolve("config/erbium/erbium.properties");
-        Path source = prepareConfig(game.resolve("config/erbium.properties"));
-        defaultConflicts = new ConflictOptions(BindingConflict.TIMING, BindingConflict.TIMING, true, false, false, 400, SortMode.MOD_FIRST, true, true, true, ConflictOptions.DEFAULT_SEPARATOR, ConflictOptions.DEFAULT_SEPARATOR);
-        values = load(source);
+        Path folder = game.resolve("config/erbium");
+        profiles = folder.resolve("profiles");
+        file = profiles.resolve("_user/_ProfileMain.properties");
+        defaultFile = folder.resolve("profiles/_default/_ProfileMain.properties");
+        defaultConflicts = new ConflictOptions(BindingConflict.TIMING, BindingConflict.TIMING, true, false, false, 400, SortMode.MOD_FIRST, true, true, true, ConflictOptions.DEFAULT_SEPARATOR, ConflictOptions.DEFAULT_SEPARATOR, TriggerOptions.DEFAULT);
+        defaults = load(defaultFile);
+        Path source = prepareConfig(folder, game.resolve("config/erbium.properties"));
+        initializeThirdParty = Files.notExists(source) && Files.isRegularFile(defaultFile);
+        values = Files.exists(source) ? load(source) : defaults;
+        try {
+            Path selection = profiles.resolve("active.txt");
+            if (Files.isRegularFile(selection)) {
+                String id = Files.readString(selection).strip();
+                if (isSelectableProfile(id) && !id.equals(ProfileLibrary.USER)) {
+                    Path selected = profiles.resolve(id).resolve(ProfileLibrary.MAIN);
+                    if (Files.isRegularFile(selected)) {
+                        values = read(selected);
+                        file = selected;
+                        activeProfile = id;
+                        initializeThirdParty = false;
+                    }
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            LOGGER.log(System.Logger.Level.WARNING, "Could not reopen selected Erbium profile", e);
+        }
+    }
+
+    Path profiles() { return profiles; }
+    String activeProfile() { return activeProfile; }
+    Path profileFile(String id) { return profiles.resolve(id).resolve(ProfileLibrary.MAIN); }
+
+    void flushProfile() throws IOException { persist(values, ++nextWrite); }
+
+    Properties defaultProfileProperties() { return encode(defaults); }
+
+    void createProfile(Path destination) throws IOException { writeProperties(destination, defaultProfileProperties()); }
+
+    void resetProfileToDefaults(String id) throws IOException {
+        if (id.equals(activeProfile)) save(defaults);
+        else createProfile(profileFile(id));
+    }
+
+    void resetDefaultProfile() throws IOException {
+        // Materialize the current User values before changing its fallback defaults.
+        Path user = profileFile(ProfileLibrary.USER);
+        if (Files.notExists(user)) {
+            if (activeProfile.equals(ProfileLibrary.USER)) flushProfile();
+            else createProfile(user);
+        }
+        Values builtIn = Values.defaults(defaultConflicts);
+        if (usingDefaultProfile()) {
+            save(builtIn);
+        } else {
+            writeProperties(defaultFile, encode(builtIn));
+            defaults = builtIn;
+        }
+    }
+
+    void validateProfile(Path source) throws IOException { read(source); }
+
+    private static boolean isSelectableProfile(String id) {
+        return id.equals(ProfileLibrary.USER) || id.equals(ProfileLibrary.DEFAULT) || ProfileLibrary.validId(id);
+    }
+
+    void activateProfile(String id) throws IOException {
+        if (!isSelectableProfile(id)) throw new IllegalArgumentException("Invalid profile id");
+        if (id.equals(activeProfile)) return;
+        Path next = profileFile(id);
+        Values loaded = id.equals(ProfileLibrary.DEFAULT) ? defaults : read(next);
+        if (id.equals(ProfileLibrary.DEFAULT) && Files.notExists(next)) createProfile(next);
+        flushProfile();
+        Path marker = profiles.resolve("active.txt");
+        Path temporary = Files.createTempFile(profiles, ".active-", ".tmp");
+        try {
+            Files.writeString(temporary, id);
+            replaceFile(temporary, marker);
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+        file = next;
+        values = loaded;
+        activeProfile = id;
     }
 
     Values values() { return values; }
+    Values liveValues() { return values; }
+    Values defaults() { return usingDefaultProfile() ? Values.defaults(defaultConflicts) : defaults; }
+    boolean hasDefaultProfile() { return Files.isRegularFile(defaultFile); }
+    boolean usingDefaultProfile() { return activeProfile.equals(ProfileLibrary.DEFAULT); }
+    boolean defaultChangesPending() { return usingDefaultProfile() && defaultChangesPending; }
+    void markDefaultChanged() { if (usingDefaultProfile()) defaultChangesPending = true; }
+    void acknowledgeDefaultChanges() { defaultChangesPending = false; }
 
-    ConflictOptions defaultConflicts() { return defaultConflicts; }
+    private void updateLiveValues(Values updated) {
+        if (usingDefaultProfile()) {
+            if (!updated.equals(values)) markDefaultChanged();
+            defaults = updated;
+        }
+        values = updated;
+    }
+
+    Path profileDirectory(boolean defaults) { return (defaults ? defaultFile : file).getParent(); }
+    boolean initializeThirdParty() { return initializeThirdParty; }
+    void initializedThirdParty() throws IOException {
+        persist(values, ++nextWrite);
+        initializeThirdParty = false;
+    }
+    boolean saveThirdParty() { return saveThirdParty; }
+
+    void setSaveThirdParty(boolean value) throws IOException {
+        var settings = new Properties();
+        settings.setProperty("saveThirdParty", Boolean.toString(value));
+        writeProperties(file.getParent().getParent().resolve("settings.properties"), settings);
+        saveThirdParty = value;
+    }
 
     void save(Values updated) throws IOException {
         persist(updated, ++nextWrite);
-        values = updated;
+        updateLiveValues(updated);
     }
 
     void saveSettingsAsync(Values updated, java.util.function.Consumer<IOException> onFailure) {
         if (values.equals(updated)) return;
         long write = ++nextWrite;
-        values = updated;
+        Path target = file;
+        updateLiveValues(updated);
         SETTINGS_IO.execute(() -> {
             try {
-                persist(updated, write);
+                persist(updated, write, target);
             } catch (IOException e) {
                 synchronized (writeLock) {
                     if (write < persistedWrite) return;
@@ -144,9 +268,14 @@ final class ClientConfig {
         });
     }
 
-    private void persist(Values updated, long write) throws IOException {
+    private Properties encode(Values updated) {
         Properties properties = new Properties();
         properties.setProperty("schema", SCHEMA);
+        var triggers = updated.conflicts().triggers();
+        properties.setProperty("chordIntervalMs", Integer.toString(triggers.chordMs()));
+        properties.setProperty("doubleClickIntervalMs", Integer.toString(triggers.doubleMs()));
+        properties.setProperty("preferLongerChords", Boolean.toString(triggers.preferLonger()));
+        properties.setProperty("showTriggerHints", Boolean.toString(triggers.showHints()));
         properties.setProperty("holdThresholdMs", Integer.toString(updated.conflicts().holdMs()));
         properties.setProperty("conflicts.category", updated.conflicts().category().name());
         properties.setProperty("conflicts.binding", updated.conflicts().binding().name());
@@ -171,22 +300,42 @@ final class ClientConfig {
         }
         updated.overrides().forEach((key, value) -> properties.setProperty("override." + key, value));
         updated.gestures().forEach((key, value) -> properties.setProperty("gesture." + key, value.name()));
+        return properties;
+    }
+
+    private void persist(Values updated, long write) throws IOException { persist(updated, write, file); }
+
+    private void persist(Values updated, long write, Path target) throws IOException {
+        Properties properties = encode(updated);
+        synchronized (writeLock) {
+            if (write < persistedWrite) return;
+            writeProperties(target, properties);
+            persistedWrite = write;
+        }
+    }
+
+    static void writeProperties(Path file, Properties properties) throws IOException {
         Files.createDirectories(file.getParent());
         Path candidate = Files.createTempFile(file.getParent(), ".erbium-", ".tmp");
         try {
             try (var writer = Files.newBufferedWriter(candidate)) { properties.store(writer, "Erbium"); }
-            synchronized (writeLock) {
-                if (write < persistedWrite) return;
-                try {
-                    Files.move(candidate, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-                } catch (AtomicMoveNotSupportedException e) {
-                    Files.move(candidate, file, StandardCopyOption.REPLACE_EXISTING);
-                }
-                persistedWrite = write;
-            }
+            replaceFile(candidate, file);
         } finally {
             Files.deleteIfExists(candidate);
         }
+    }
+
+    static void replaceFile(Path source, Path target) throws IOException {
+        try {
+            Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private static int readInterval(String value, int fallback) {
+        try { return Math.max(50, Math.min(2000, Integer.parseInt(value))); }
+        catch (NumberFormatException e) { return fallback; }
     }
 
     private static int readHoldMs(String value) {
@@ -194,18 +343,38 @@ final class ClientConfig {
         catch (NumberFormatException e) { return 400; }
     }
 
-    private Path prepareConfig(Path legacy) {
+    private Path prepareConfig(Path folder, Path older) {
+        Path legacy = folder.resolve("erbium.properties");
+        if (!Files.isRegularFile(legacy)) legacy = older;
+        saveThirdParty = true;
         try {
-            Files.createDirectories(file.getParent().resolve("servers"));
+            Files.createDirectories(folder.resolve("servers"));
+            Files.createDirectories(file.getParent());
             if (Files.notExists(file) && Files.isRegularFile(legacy)) Files.move(legacy, file);
-        } catch (IOException e) {
-            LOGGER.log(System.Logger.Level.WARNING, "Could not prepare the Erbium configuration directory", e);
+            Path settings = folder.resolve("profiles/settings.properties");
+            if (Files.isRegularFile(settings)) {
+                try (Reader reader = Files.newBufferedReader(settings)) {
+                    var properties = new Properties();
+                    properties.load(reader);
+                    saveThirdParty = Boolean.parseBoolean(properties.getProperty("saveThirdParty", "true"));
+                }
+            }
+        } catch (IOException | IllegalArgumentException e) {
+            LOGGER.log(System.Logger.Level.WARNING, "Could not prepare the Erbium profile directory", e);
         }
         return Files.notExists(file) && Files.isRegularFile(legacy) ? legacy : file;
     }
 
     private Values load(Path source) {
         if (!Files.exists(source)) return Values.defaults(defaultConflicts);
+        try {
+            return read(source);
+        } catch (IOException | RuntimeException e) {
+            LOGGER.log(System.Logger.Level.WARNING, "Could not load " + source + "; using defaults", e);
+            return Values.defaults(defaultConflicts);
+        }
+    }
+    private Values read(Path source) throws IOException {
         try (Reader reader = Files.newBufferedReader(source)) {
             Properties properties = new Properties();
             properties.load(reader);
@@ -247,11 +416,13 @@ final class ClientConfig {
                 Boolean.parseBoolean(properties.getProperty("showTooltips", "true")),
                 Boolean.parseBoolean(properties.getProperty("conflicts.showCategory", "true")),
                 properties.getProperty("conflicts.headerSeparator", ConflictOptions.DEFAULT_SEPARATOR),
-                properties.getProperty("conflicts.separator", ConflictOptions.DEFAULT_SEPARATOR));
+                properties.getProperty("conflicts.separator", ConflictOptions.DEFAULT_SEPARATOR),
+                new TriggerOptions(readInterval(properties.getProperty("chordIntervalMs"), 80),
+                    readInterval(properties.getProperty("doubleClickIntervalMs"), 250),
+                    Boolean.parseBoolean(properties.getProperty("preferLongerChords", "false")),
+                    Boolean.parseBoolean(properties.getProperty("showTriggerHints", "true"))));
             return new Values(manager.isEmpty() ? null : Shortcut.parse(manager), users, overrides, gestures, conflicts);
-        } catch (IOException | RuntimeException e) {
-            LOGGER.log(System.Logger.Level.WARNING, "Could not load " + file + "; using defaults", e);
-            return Values.defaults(defaultConflicts);
         }
     }
+
 }

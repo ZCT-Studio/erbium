@@ -48,7 +48,10 @@ tasks.processResources {
             "apiVersion" to bukkitPluginApiVersion,
         )
     }
-    from(rootProject.file("platforms/minecraft/src/main/resources/assets/erbium/icon.png"))
+    from(rootProject.file("platforms/minecraft/src/main/resources/assets/erbium")) {
+        include("LICENSE", "proprietary/icon.png")
+        into("assets/erbium")
+    }
 }
 
 tasks.jar {

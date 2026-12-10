@@ -57,7 +57,9 @@ public final class ServerBindingSync implements ConfigurationTask {
     private final List<Definition> definitions;
     private final BindingProtocol.Callbacks callbacks;
     private final int cooldown;
-    private final String fingerprint;
+    private final BindingProtocol.DefinitionSet fullDefinitions;
+    private final BindingProtocol.DefinitionSet legacyDefinitions;
+    private BindingProtocol.DefinitionSet selectedDefinitions;
     private long deadline;
     private long lastRefresh = System.nanoTime();
     private boolean helloAcknowledged;
@@ -75,7 +77,9 @@ public final class ServerBindingSync implements ConfigurationTask {
         this.connection = new java.lang.ref.WeakReference<>(connection);
         this.definitions = List.copyOf(definitions);
         this.cooldown = cooldown;
-        fingerprint = RemoteBindings.fingerprint(definitions);
+        fullDefinitions = new BindingProtocol.DefinitionSet(this.definitions);
+        legacyDefinitions = fullDefinitions.forLegacyClient();
+        selectedDefinitions = legacyDefinitions;
         callbacks = new BindingProtocol.Callbacks(definitions);
         //? if mc < 1.20.2
 //?~         playHandshake = true;
@@ -155,17 +159,22 @@ public final class ServerBindingSync implements ConfigurationTask {
 
     private void offer(Consumer<Packet<?>> send) {
         try {
-            var offer = new BindingProtocol.Offer(fingerprint, cooldown);
-            var payload = BindingMessage.write(BindingPayload.HELLO, offer::write);
-            //? if mc >= 1.20.2
-            sendPacket(send, new ClientboundCustomPayloadPacket(payload));
-            //? else
-//?~             sendPacket(send, BindingPayload.toClientbound(payload));
-            //? end
+            if (fullDefinitions != legacyDefinitions) sendOffer(send, BindingProtocol.EXTENDED_OFFER, fullDefinitions);
+            sendOffer(send, BindingPayload.HELLO, legacyDefinitions);
         } catch (IOException | RuntimeException e) {
             retryInPlay = !playHandshake && !definitions.isEmpty();
             fail(send, e);
         }
+    }
+
+    private void sendOffer(Consumer<Packet<?>> send, int kind, BindingProtocol.DefinitionSet variant) throws IOException {
+        var offer = new BindingProtocol.Offer(variant.fingerprint(), cooldown);
+        var payload = BindingMessage.write(kind, offer::write);
+        //? if mc >= 1.20.2
+        sendPacket(send, new ClientboundCustomPayloadPacket(payload));
+        //? else
+//?~         sendPacket(send, BindingPayload.toClientbound(payload));
+        //? end
     }
 
 //? if mc >= 1.21.9
@@ -189,16 +198,17 @@ public final class ServerBindingSync implements ConfigurationTask {
                         deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
                     }
                 }
-                case BindingPayload.REQUEST -> {
+                case BindingPayload.REQUEST, BindingProtocol.EXTENDED_REQUEST -> {
                     if (!acceptsHandshake(player) || answered) return;
                     var request = BindingProtocol.Request.read(input);
+                    selectedDefinitions = payload.kind() == BindingProtocol.EXTENDED_REQUEST ? fullDefinitions : legacyDefinitions;
                     answered = true;
                     deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(5);
                     if (!request.cached()) prepareDefinitions(send, request.locale(), true);
                 }
                 case BindingPayload.READY -> {
                     if (!acceptsHandshake(player) || !answered) return;
-                    enabledBindings = BindingProtocol.readSelection(input, fingerprint, callbacks);
+                    enabledBindings = BindingProtocol.readSelection(input, selectedDefinitions.fingerprint(), callbacks);
                     done = true;
                     ready = true;
                     if (playerId != null) RemoteBindings.INSTANCE.connect(playerId, enabledBindings);
@@ -222,7 +232,7 @@ public final class ServerBindingSync implements ConfigurationTask {
                 }
                 case BindingPayload.STATE -> {
                     if (player == null || !ready) return;
-                    enabledBindings = BindingProtocol.readSelection(input, fingerprint, callbacks);
+                    enabledBindings = BindingProtocol.readSelection(input, selectedDefinitions.fingerprint(), callbacks);
                     RemoteBindings.INSTANCE.setEnabled(player, enabledBindings);
                 }
                 default -> { }
@@ -241,9 +251,10 @@ public final class ServerBindingSync implements ConfigurationTask {
         if (owner == null) return;
         long request = ++delivery;
         String language = locale.matches("[a-z0-9_]{1,32}") ? locale : "en_us";
+        var bindings = selectedDefinitions.definitions();
         TRANSLATION_WORK.execute(() -> {
             try {
-                byte[] bytes = translatedDefinitions(language);
+                byte[] bytes = translatedDefinitions(bindings, language);
                 owner.execute(() -> {
                     if (request != delivery || (configuration && done)) return;
                     try {
@@ -270,7 +281,7 @@ public final class ServerBindingSync implements ConfigurationTask {
         });
     }
 
-    private byte[] translatedDefinitions(String language) throws IOException {
+    private byte[] translatedDefinitions(List<Definition> definitions, String language) throws IOException {
         var key = new TranslationKey(definitions, language);
         synchronized (TRANSLATED) {
             byte[] cached = TRANSLATED.get(key);

@@ -222,10 +222,78 @@ class ChordGestureTest {
         assertEquals(List.of("down", "up"), events);
     }
 
-    private boolean press(String key, long timestamp, Binding binding) {
+    @Test void releaseAndChangeFireOnTheirConfiguredEdges() {
+        var onRelease = binding("A", Gesture.RELEASE);
+        press("A", 10, onRelease);
+        assertTrue(events.isEmpty());
+        release("A", 20);
+        assertEquals(List.of("down", "up"), events);
+
+        events.clear();
+        var onChange = binding("A", Gesture.CHANGE);
+        press("A", 30, onChange);
+        assertEquals(List.of("down"), events);
+        release("A", 40);
+        assertEquals(List.of("down", "up", "down", "up"), events);
+    }
+
+    @Test void waitsOnlyForAConfiguredLongerChord() {
+        dispatcher.setTiming(80, 250, true);
+        var shorter = binding("A", Gesture.SINGLE);
+        var longer = new Binding("longer", Shortcut.parse("A+B"), Gesture.SINGLE,
+            () -> events.add("long down"), () -> events.add("long up"));
+        press("A", 10, shorter, longer);
+        dispatcher.tick(89);
+        assertTrue(events.isEmpty());
+        press("B", 89, shorter, longer);
+        release("A", 90);
+        release("B", 91);
+        dispatcher.tick(100);
+        assertEquals(List.of("long down", "long up"), events);
+
+        events.clear();
+        press("A", 150, shorter, longer);
+        release("A", 170);
+        dispatcher.tick(229);
+        assertTrue(events.isEmpty());
+        dispatcher.tick(230);
+        assertEquals(List.of("down", "up"), events);
+
+        events.clear();
+        press("A", 300, shorter);
+        assertEquals(List.of("down"), events);
+    }
+
+    @Test void repeatedShortChordDoesNotFlushThePreviousWait() {
+        dispatcher.setTiming(80, 250, true);
+        var shorter = binding("A", Gesture.SINGLE);
+        var longer = new Binding("longer", Shortcut.parse("A+B"), Gesture.SINGLE,
+            () -> events.add("long down"), () -> events.add("long up"));
+        press("A", 10, shorter, longer);
+        release("A", 20);
+        press("A", 30, shorter, longer);
+        press("B", 40, shorter, longer);
+        assertEquals(List.of("long down"), events);
+        dispatcher.tick(90);
+        assertEquals(List.of("long down", "down", "up"), events);
+        release("B", 100);
+        assertEquals(List.of("long down", "down", "up", "long up"), events);
+    }
+
+    @Test void doublePressUsesTheConfiguredInterval() {
+        dispatcher.setTiming(80, 400, false);
+        var chord = binding("A", Gesture.DOUBLE);
+        press("A", 10, chord);
+        release("A", 20);
+        dispatcher.tick(300);
+        press("A", 360, chord);
+        assertEquals(List.of("down"), events);
+    }
+
+    private boolean press(String key, long timestamp, Binding... bindings) {
         String input = Shortcut.parseKey(key);
         held.add(input);
-        return dispatcher.press(input, held, Set.of(), null, () -> fail(), List.of(binding), timestamp);
+        return dispatcher.press(input, held, Set.of(), null, () -> fail(), List.of(bindings), timestamp);
     }
 
     private void release(String key, long timestamp) {

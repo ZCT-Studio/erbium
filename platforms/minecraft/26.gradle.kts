@@ -47,7 +47,7 @@ val metadataName = when (loader) {
 val metadata = if (loader == "fabric") {
     JsonOutput.prettyPrint(JsonOutput.toJson(mapOf(
         "schemaVersion" to 1, "id" to "erbium", "version" to version.toString(),
-        "name" to "Erbium", "icon" to "assets/erbium/icon.png", "environment" to "*", "license" to "MPL-2.0",
+        "name" to "Erbium", "icon" to "assets/erbium/proprietary/icon.png", "environment" to "*", "license" to "MPL-2.0",
         "description" to "Make Minecraft adapt to your keyboard, not the other way around.",
         "authors" to listOf(mapOf("name" to "WJiangzhi", "contact" to mapOf("email" to "wanjiangzhi@outlook.com"))), "contributors" to listOf("Sodium"),
         "contact" to mapOf("homepage" to "https://github.com/ZCT-Studio/erbium", "sources" to "https://github.com/ZCT-Studio/erbium", "issues" to "https://github.com/ZCT-Studio/erbium/issues"),
@@ -69,13 +69,13 @@ val metadata = if (loader == "fabric") {
     appendLine("version=\"${project.version}\"")
     appendLine("displayName=\"Erbium\"")
     appendLine("displayURL=\"https://modrinth.com/project/erbium-ukm\"")
-    appendLine("logoFile=\"assets/erbium/banner.png\"")
+    appendLine("logoFile=\"assets/erbium/proprietary/banner.png\"")
     appendLine("description=\"Make Minecraft adapt to your keyboard, not the other way around.\"")
     appendLine("authors=\"WJiangzhi\"")
     appendLine("credits=\"Sodium\"")
     if (neo) {
-        appendLine("bannerFile=\"assets/erbium/banner.png\"")
-        appendLine("iconFile=\"assets/erbium/icon.png\"")
+        appendLine("bannerFile=\"assets/erbium/proprietary/banner.png\"")
+        appendLine("iconFile=\"assets/erbium/proprietary/icon.png\"")
     }
     if (!neo) appendLine("displayTest=\"IGNORE_ALL_VERSION\"")
     for ((dependency, range) in listOf("minecraft" to (if (newestGame) "[$game,)" else "[$game]"), loader to "[1.0,)")) {

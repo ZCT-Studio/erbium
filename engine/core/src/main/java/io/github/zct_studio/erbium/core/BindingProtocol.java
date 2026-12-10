@@ -18,7 +18,7 @@ public final class BindingProtocol {
     public static final String PATH = "bindings_v1";
     public static final String CHANNEL = NAMESPACE + ":" + PATH;
     public static final int HELLO = 0, REQUEST = 1, DEFINITIONS = 2, READY = 3, FAILURE = 4,
-        INPUT = 5, REFRESH = 6, STATE = 7, HELLO_ACK = 8;
+        INPUT = 5, REFRESH = 6, STATE = 7, HELLO_ACK = 8, EXTENDED_OFFER = 9, EXTENDED_REQUEST = 10;
     public static final int MAX_BODY_BYTES = 32_700;
     public static final int MAX_DEFINITION_BYTES = 1_048_576;
     public static final int DEFINITION_CHUNK_BYTES = 24_000;
@@ -26,6 +26,23 @@ public final class BindingProtocol {
     private static final int WIRE_REVISION = 1;
 
     private BindingProtocol() {}
+
+    public record DefinitionSet(List<RemoteBindings.Definition> definitions, String fingerprint) {
+        public DefinitionSet(List<RemoteBindings.Definition> definitions) {
+            this(List.copyOf(definitions), RemoteBindings.fingerprint(definitions));
+        }
+
+        public DefinitionSet forLegacyClient() {
+            var compatible = definitions.stream().map(definition -> switch (definition.defaultTrigger()) {
+                case RELEASE, CHANGE -> new RemoteBindings.Definition(definition.owner(), definition.id(),
+                    definition.name(), definition.category(), definition.defaultShortcut(),
+                    io.github.zct_studio.erbium.api.Erbium.Trigger.SINGLE, definition.kind(),
+                    definition.action(), definition.context());
+                default -> definition;
+            }).toList();
+            return definitions.equals(compatible) ? this : new DefinitionSet(compatible);
+        }
+    }
 
     public record Offer(String fingerprint, int refreshCooldown) {
         public void write(DataOutputStream out) throws IOException {

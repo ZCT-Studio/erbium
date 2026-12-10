@@ -14,10 +14,20 @@ import java.util.Objects;
 import java.util.Set;
 
 public final class InputDispatcher {
-    public enum Gesture { SINGLE, DOUBLE, HOLD }
+    public enum Gesture { SINGLE, DOUBLE, HOLD, RELEASE, CHANGE }
     public static final long DOUBLE_MS = 250;
     public static final long HOLD_MS = 400;
+    public static final int CHORD_MS = 80;
     private long holdMs = HOLD_MS;
+    private long doubleMs = DOUBLE_MS;
+    private long chordMs = CHORD_MS;
+    private boolean preferLonger;
+
+    public void setTiming(long chordMs, long doubleMs, boolean preferLonger) {
+        this.chordMs = chordMs;
+        this.doubleMs = doubleMs;
+        this.preferLonger = preferLonger;
+    }
 
     public void setHoldMs(long milliseconds) {
         if (milliseconds < 1) throw new IllegalArgumentException("Hold threshold must be positive");
@@ -43,6 +53,8 @@ public final class InputDispatcher {
         final long start;
         boolean fired;
         boolean firstTap;
+        long waitUntil;
+        Long releasedAt;
 
         Activation(Binding binding, long start) {
             this.binding = binding;
@@ -56,6 +68,7 @@ public final class InputDispatcher {
     }
 
     private final Map<String, Activation> active = new LinkedHashMap<>();
+    private final List<Activation> releasedWaiting = new ArrayList<>();
     private final Map<String, Long> taps = new HashMap<>();
     private final Set<String> reserved = new java.util.HashSet<>();
     private final Set<String> compatibilityKeys = new java.util.HashSet<>();
@@ -67,6 +80,7 @@ public final class InputDispatcher {
 
     public boolean press(String key, Set<String> held, Set<Modifier> modifiers, Shortcut manager,
                          Runnable open, List<Binding> bindings, long timestamp) {
+        resolveWaiting(timestamp);
         if (reserved.contains(key)) return true;
         if (manager != null && manager.matches(key, held, modifiers)) {
             reserved.add(key);
@@ -78,20 +92,63 @@ public final class InputDispatcher {
         if (specificity == 0) return false;
         reserved.add(key);
         for (Binding binding : matches) {
-            if (binding.shortcut().size() != specificity || active.containsKey(binding.id())) continue;
+            if (binding.shortcut().size() != specificity) continue;
+            if (active.containsKey(binding.id())) continue;
             Activation action = new Activation(binding, timestamp);
             active.put(binding.id(), action);
-            switch (binding.gesture()) {
-                case SINGLE -> action.fire();
-                case DOUBLE -> {
-                    Long first = taps.remove(binding.id());
-                    if (first != null && timestamp - first <= DOUBLE_MS) action.fire();
-                    else action.firstTap = true;
-                }
-                case HOLD -> { }
-            }
+            active.values().removeIf(shorter -> shorter.waitUntil != 0 && shorter.releasedAt == null
+                && extendsShortcut(shorter.binding.shortcut(), binding.shortcut()));
+            if (preferLonger && bindings.stream().anyMatch(longer -> extendsShortcut(binding.shortcut(), longer.shortcut()))) {
+                action.waitUntil = timestamp + chordMs;
+            } else begin(action);
         }
         return true;
+    }
+
+    public static boolean extendsShortcut(Shortcut shorter, Shortcut longer) {
+        return longer.size() > shorter.size() && longer.keys().containsAll(shorter.keys())
+            && longer.modifiers().containsAll(shorter.modifiers());
+    }
+
+    private void begin(Activation action) {
+        switch (action.binding.gesture()) {
+            case SINGLE, CHANGE -> action.fire();
+            case DOUBLE -> {
+                Long first = taps.remove(action.binding.id());
+                if (first != null && action.start - first <= doubleMs) action.fire();
+                else action.firstTap = true;
+            }
+            case HOLD, RELEASE -> { }
+        }
+    }
+
+    private void finish(Activation action, long timestamp) {
+        active.remove(action.binding.id(), action);
+        if (!action.fired && action.binding.gesture() == Gesture.HOLD && timestamp - action.start >= holdMs) action.fire();
+        if (action.fired) action.binding.release().run();
+        if (action.binding.gesture() == Gesture.RELEASE || action.binding.gesture() == Gesture.CHANGE) {
+            action.binding.press().run();
+            action.binding.release().run();
+        }
+        if (action.firstTap && timestamp - action.start <= doubleMs) taps.put(action.binding.id(), timestamp);
+    }
+
+    private void resolveWaiting(long timestamp) {
+        for (Activation action : List.copyOf(releasedWaiting)) {
+            if (action.waitUntil > timestamp || !releasedWaiting.remove(action)) continue;
+            begin(action);
+            finish(action, action.releasedAt);
+        }
+        for (Activation action : List.copyOf(active.values())) {
+            if (action.waitUntil == 0 || action.waitUntil > timestamp || active.get(action.binding.id()) != action) continue;
+            action.waitUntil = 0;
+            begin(action);
+        }
+    }
+
+    public boolean hasWaitingBinding(String key, Set<String> held, Set<Modifier> modifiers) {
+        return active.values().stream().anyMatch(action -> action.waitUntil != 0
+            && action.binding.shortcut().matches(key, held, modifiers));
     }
 
     public boolean release(String key, Set<Modifier> modifiers) {
@@ -100,21 +157,28 @@ public final class InputDispatcher {
     }
 
     public boolean release(String key, Set<String> held, Set<Modifier> modifiers, long timestamp) {
+        resolveWaiting(timestamp);
         boolean wasReserved = reserved.remove(key);
         List<Activation> released = active.values().stream()
             .filter(action -> !action.binding.shortcut().isHeld(held, modifiers)).toList();
         for (Activation action : released) {
-            active.remove(action.binding.id());
-            if (action.fired) action.binding.release().run();
-            if (action.firstTap && timestamp - action.start <= DOUBLE_MS) taps.put(action.binding.id(), timestamp);
+            if (active.get(action.binding.id()) != action) continue;
+            if (action.waitUntil == 0) {
+                finish(action, timestamp);
+            } else {
+                active.remove(action.binding.id(), action);
+                action.releasedAt = timestamp;
+                releasedWaiting.add(action);
+            }
         }
         return wasReserved;
     }
 
     public void tick(long timestamp) {
-        taps.values().removeIf(first -> timestamp - first > DOUBLE_MS);
+        resolveWaiting(timestamp);
+        taps.values().removeIf(first -> timestamp - first > doubleMs);
         for (Activation action : List.copyOf(active.values())) {
-            if (!action.fired && action.binding.gesture() == Gesture.HOLD && timestamp - action.start >= holdMs)
+            if (action.waitUntil == 0 && !action.fired && action.binding.gesture() == Gesture.HOLD && timestamp - action.start >= holdMs)
                 action.fire();
         }
     }
@@ -122,6 +186,7 @@ public final class InputDispatcher {
     public void reset() {
         List<Activation> actions = new ArrayList<>(active.values());
         active.clear();
+        releasedWaiting.clear();
         reserved.clear();
         compatibilityKeys.clear();
         taps.clear();

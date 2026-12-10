@@ -6,7 +6,7 @@
   "contributors": ["Sodium"],
   "authors": [{"name": "WJiangzhi", "contact": {"email": "wanjiangzhi@outlook.com"}}],
   "description": "Make Minecraft adapt to your keyboard, not the other way around.",
-  "icon": "assets/erbium/icon.png",
+  "icon": "assets/erbium/proprietary/icon.png",
   "license": "MPL-2.0",
   "contact": {"homepage": "https://github.com/ZCT-Studio/erbium", "sources": "https://github.com/ZCT-Studio/erbium", "issues": "https://github.com/ZCT-Studio/erbium/issues"},
   "custom": {"modmenu": {"links": {"erbium.modmenu.releases": "https://github.com/ZCT-Studio/erbium/releases", "erbium.modmenu.modrinth": "https://modrinth.com/project/erbium-ukm"}}},

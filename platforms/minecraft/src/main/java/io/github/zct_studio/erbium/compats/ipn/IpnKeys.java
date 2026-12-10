@@ -157,24 +157,24 @@ public final class IpnKeys {
         return values;
     }
 
-    public static void changeSetting(String ref, int index, boolean reset) {
+    public static List<Object> changedValues(Advanced advanced, int index, boolean reset) {
+        var values = new ArrayList<>(advanced.values());
+        Object old = values.get(index);
+        if (reset) values.set(index, advanced.defaults().get(index));
+        else if (old instanceof Boolean flag) values.set(index, !flag);
+        else {
+            Enum<?> value = (Enum<?>) old;
+            Object[] constants = value.getDeclaringClass().getEnumConstants();
+            values.set(index, constants[(value.ordinal() + 1) % constants.length]);
+        }
+        return values;
+    }
+
+    public static void setSettings(String ref, List<Object> values) {
         try {
             Object main = BRIDGE.main().invoke(option(ref));
             Object current = BRIDGE.settings().invoke(main);
             Class<?> type = current.getClass();
-            List<Object> values = values(current);
-            Object old = values.get(index);
-            Object replacement;
-            if (reset) {
-                replacement = values(main.getClass().getMethod("getDefaultSettings").invoke(main)).get(index);
-            } else if (old instanceof Boolean flag) {
-                replacement = !flag;
-            } else {
-                Enum<?> value = (Enum<?>) old;
-                Object[] constants = value.getDeclaringClass().getEnumConstants();
-                replacement = constants[(value.ordinal() + 1) % constants.length];
-            }
-            values.set(index, replacement);
             Object next = type.getConstructor(values.get(1).getClass(), values.get(0).getClass(),
                 boolean.class, boolean.class, values.get(4).getClass())
                 .newInstance(values.get(1), values.get(0), values.get(2), values.get(3), values.get(4));

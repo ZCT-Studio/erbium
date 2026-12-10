@@ -359,6 +359,18 @@ public final class MaLiLibKeys {
         }
     }
 
+    public static Settings defaultSettings(Entry entry) {
+        Bridge api = bridge();
+        if (api == null || entry == null || entry.keybind() == null) return null;
+        try {
+            var field = entry.keybind().getClass().getDeclaredField("defaultSettings");
+            if (!field.trySetAccessible()) return null;
+            return readSettings(api, field.get(entry.keybind()));
+        } catch (ReflectiveOperationException | RuntimeException unavailable) {
+            return null;
+        }
+    }
+
     public static void resetSettings(Entry entry) {
         Bridge api = bridge();
         if (api == null || entry == null || entry.keybind() == null || api.kbResetSettings() == null) return;
@@ -383,11 +395,6 @@ public final class MaLiLibKeys {
         } catch (ReflectiveOperationException e) {
             throw new IllegalArgumentException("Could not toggle MaLiLib option: " + e.getMessage(), e);
         }
-    }
-
-    public static void cycleTrigger(Entry entry) {
-        if (entry == null) return;
-        updateSettings(entry, entry.settings().withActivateOn(entry.trigger().next()));
     }
 
     public static void reset(Entry entry) {

@@ -52,8 +52,23 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
 final class ErbiumScreen extends Screen {
-    private enum Page { BINDINGS, SERVER, CUSTOM, SETTINGS, DEBUG }
-    private enum SettingsTab { GENERAL, CONFLICTS, BINDINGS, PERSONALIZATION, ABOUT }
+    private enum Page { BINDINGS, SERVER, CUSTOM, SETTINGS, ABOUT, DEBUG }
+    private enum SettingsTab {
+        GENERAL("....XXX....", ".X..XXX..X.", ".XX.XXX.XX.", "..XXXXXXX..", "XXXX...XXXX",
+            "XXXX...XXXX", "XXXX...XXXX", "..XXXXXXX..", ".XX.XXX.XX.", ".X..XXX..X.", "....XXX...."),
+        PROFILES(".XXXX........", "X....X.......", "X.....XXXXXX.", "X...........X", "XXXXXXXXXXXXX",
+            "X...........X", "X..XXX.XXX..X", "X..X.X.X.X..X", "X..XXX.XXX..X", "X...........X", ".XXXXXXXXXXX."),
+        BINDINGS("...........", "...........", "XXXXXXXXXXX", "X.........X", "X.X.X.X.X.X",
+            "X.........X", "X.X.XXX.X.X", "X.........X", "XXXXXXXXXXX", "...........", "..........."),
+        PERSONALIZATION("........XX.", ".......XXXX", "......XX.XX", ".....XX.XX.", "....XX.XX..",
+            "...XX.XX...", "..XX.XX....", ".XX.XX.....", ".XXXX......", ".XXX.......", "XXX........"),
+        CONFLICTS(".....X.....", "....X.X....", "....X.X....", "...X.X.X...", "...X.X.X...",
+            "..X..X..X..", "..X.....X..", ".X...X...X.", ".X.......X.", "XXXXXXXXXXX", "...........");
+
+        private final String[] icon;
+
+        SettingsTab(String... icon) { this.icon = icon; }
+    }
     private static final int WARNING = 0xffffdf57;
     private static final int INK = 0xffffedf5;
     private static final int MUTED = 0xffd3a4ba;
@@ -69,8 +84,18 @@ final class ErbiumScreen extends Screen {
     private static final int EDGE_MARGIN = 8;
     private static final long AUTOSAVE_DELAY_NANOS = 350_000_000L;
     private static final int BODY_TOP = 48;
-    private static final int SETTINGS_TAB_BAR = 28;
+    private static final int SETTINGS_TAB_WIDTH = 32;
+    private static final int SETTINGS_TAB_HEIGHT = 20;
+    private static final int SETTINGS_TAB_BAR = SETTINGS_TAB_HEIGHT + 8;
     private static final int ABOUT_FOOTER = 18;
+    private static final int PROFILE_CARD_HEIGHT = 54;
+    private static final int PROFILE_CARD_GAP = 6;
+    private static final int TITLE_X = 36;
+    private static final int VERSION_Y = 27;
+    private static final String[] ABOUT_ICON = {
+        "...XXXXX...", "..X.....X..", ".X...X...X.", "X...X.X...X", "X.....X...X",
+        "X....X....X", "X....X....X", "X.........X", ".X...X...X.", "..X.....X..", "...XXXXX..."
+    };
     private static final int ROW = 25;
     private static final int NAV_ROW = 21;
     private static final String VERSION = readVersion();
@@ -79,7 +104,7 @@ final class ErbiumScreen extends Screen {
     private static final String SODIUM_GITHUB_URL = "https://github.com/CaffeineMC/sodium";
     private static final String MODRINTH_URL = "https://modrinth.com/mod/erbium-ukm";
     private static final String CURSEFORGE_URL = "https://www.curseforge.com/minecraft/mc-mods/erbium-ukm";
-    private static final String MCMOD_URL = "https://www.mcmod.cn/";
+    private static final String MCMOD_URL = "https://www.mcmod.cn/class/33800.html";
 
     private enum SourceBadge {
         MINECRAFT("Minecraft"),
@@ -137,6 +162,8 @@ final class ErbiumScreen extends Screen {
         boolean defaultCollapsed() { return externalProvider != null; }
     }
     private record Draft(String name, String expression) {}
+    private record Confirmation(Component title, Component message, Component yes, Component no,
+                                java.util.function.Consumer<Boolean> action) {}
     private static final BindingConflict[] ALERT_LEVELS = {
         BindingConflict.NONE, BindingConflict.PARTIAL, BindingConflict.TIMING, BindingConflict.EXACT
     };
@@ -695,12 +722,15 @@ final class ErbiumScreen extends Screen {
         }
     }
 
-    private final class HoldSlider extends SettingsSlider {
-        private int milliseconds = client.conflictOptions().holdMs();
+    private final class TimingSlider extends SettingsSlider {
+        private int milliseconds;
+        private final java.util.function.IntConsumer saveValue;
         private boolean sliding;
 
-        HoldSlider(int x, int y, int width) {
-            super(x, y, width, label("hold_threshold"));
+        TimingSlider(int x, int y, int width, String title, int milliseconds, java.util.function.IntConsumer saveValue) {
+            super(x, y, width, label(title));
+            this.milliseconds = milliseconds;
+            this.saveValue = saveValue;
         }
 
         private void slide(double x) {
@@ -710,7 +740,7 @@ final class ErbiumScreen extends Screen {
 
         private void save(int value) {
             error = null;
-            client.saveHoldThreshold(value, failure -> showError(label("save_failed", failure.getMessage())));
+            saveValue.accept(value);
             milliseconds = value;
         }
 
@@ -845,7 +875,11 @@ final class ErbiumScreen extends Screen {
         private boolean cycleHotbar;
 
         OutlineButton(Component name, int x, int y, int width, ButtonStyle style, Runnable click) {
-            super(x, y, width, 20, name, ignored -> click.run(), DEFAULT_NARRATION);
+            this(name, x, y, width, 20, style, click);
+        }
+
+        OutlineButton(Component name, int x, int y, int width, int height, ButtonStyle style, Runnable click) {
+            super(x, y, width, height, name, ignored -> click.run(), DEFAULT_NARRATION);
             this.style = style;
         }
 
@@ -971,10 +1005,11 @@ final class ErbiumScreen extends Screen {
                     g.fill(left + 10, top + 8, left + 12, top + 10, ACCENT);
                 }
                 case UNBOUND -> {
-                    g.fill(left, top + 3, left + 4, top + 7, ACCENT);
-                    g.fill(left + 8, top + 3, left + 12, top + 7, ACCENT);
-                    g.fill(left + 5, top + 1, left + 7, top + 3, ACCENT);
-                    g.fill(left + 5, top + 7, left + 7, top + 9, ACCENT);
+                    g.fill(left + 1, top + 1, left + 11, top + 2, ACCENT);
+                    g.fill(left, top + 2, left + 1, top + 8, ACCENT);
+                    g.fill(left + 11, top + 2, left + 12, top + 8, ACCENT);
+                    g.fill(left + 1, top + 8, left + 11, top + 9, ACCENT);
+                    g.fill(left + 4, top + 5, left + 8, top + 6, ACCENT);
                 }
             }
         }
@@ -982,7 +1017,7 @@ final class ErbiumScreen extends Screen {
 
     private final class ResetButton extends OutlineButton {
         ResetButton(Component name, int x, int y, int width, Runnable action) {
-            super(name, x, y, width, ButtonStyle.STANDARD, action);
+            super(name, x, y + Math.max(0, (20 - width) / 2), width, Math.min(width, 20), ButtonStyle.STANDARD, action);
         }
 
 //? if mc >= 26
@@ -998,20 +1033,17 @@ final class ErbiumScreen extends Screen {
             int left = getX() + (getWidth() < 24 ? (getWidth() - 11) / 2 : getWidth() - 16);
             int top = getY() + (getHeight() - 11) / 2;
             int color = (isHovered() || isFocused()) ? ACCENT : INK;
+            g.fill(left + 3, top, left + 8, top + 1, color);
+            g.fill(left + 4, top + 10, left + 8, top + 11, color);
+            g.fill(left + 10, top + 3, left + 11, top + 8, color);
+            g.fill(left + 9, top + 2, left + 10, top + 3, color);
+            g.fill(left + 8, top + 1, left + 9, top + 2, color);
+            g.fill(left + 9, top + 8, left + 10, top + 9, color);
+            g.fill(left + 8, top + 9, left + 9, top + 10, color);
+            g.fill(left + 2, top + 1, left + 3, top + 2, color);
+            g.fill(left + 1, top + 2, left + 2, top + 3, color);
             g.fill(left, top, left + 1, top + 5, color);
             g.fill(left, top + 4, left + 5, top + 5, color);
-            g.fill(left + 1, top + 3, left + 2, top + 4, color);
-            g.fill(left + 2, top + 2, left + 3, top + 3, color);
-            g.fill(left + 3, top + 1, left + 5, top + 2, color);
-            g.fill(left + 5, top, left + 8, top + 1, color);
-            g.fill(left + 8, top + 1, left + 9, top + 2, color);
-            g.fill(left + 9, top + 2, left + 10, top + 4, color);
-            g.fill(left + 10, top + 4, left + 11, top + 7, color);
-            g.fill(left + 9, top + 7, left + 10, top + 9, color);
-            g.fill(left + 7, top + 9, left + 9, top + 10, color);
-            g.fill(left + 4, top + 10, left + 7, top + 11, color);
-            g.fill(left + 2, top + 9, left + 4, top + 10, color);
-            g.fill(left + 1, top + 8, left + 2, top + 9, color);
 //? if mc >= 26
             if (getWidth() >= 24) g.text(font, fitText(this, getMessage(), getWidth() - 27), getX() + 8, getY() + 6, color);
 //? else
@@ -1102,7 +1134,7 @@ final class ErbiumScreen extends Screen {
     private Component hoveredClip(int mouseX, int mouseY) {
         for (int i = clippedTexts.size() - 1; i >= 0; i--) {
             var clip = clippedTexts.get(i);
-            if (popupRef != null ? clip.area() != ClipArea.POPUP : clip.area() == ClipArea.POPUP) continue;
+            if (popupOpen() ? clip.area() != ClipArea.POPUP : clip.area() == ClipArea.POPUP) continue;
             if (mouseX < clip.x() || mouseX >= clip.x() + clip.w() || mouseY < clip.y() || mouseY >= clip.y() + clip.h()) continue;
             switch (clip.area()) {
                 case PANE -> { if (mouseX < sidebar + 1 || mouseY < BODY_TOP || mouseY >= bodyBottom) continue; }
@@ -1230,9 +1262,11 @@ final class ErbiumScreen extends Screen {
             if (editing) super.onClick(event, doubleClick);
         }
 //? else
-//?~         @Override public void onClick(double mouseX, double mouseY) {
-//?~             if (lastClickDouble) beginEditing();
-//?~             if (editing) super.onClick(mouseX, mouseY);
+//?~         @Override public boolean mouseClicked(double mouseX, double mouseY, int button) {
+//?~             if (button != 0 || !isMouseOver(mouseX, mouseY)) return false;
+//?~             if (lastClickDouble && !editing) beginEditing();
+//?~             if (editing) super.mouseClicked(mouseX, mouseY, button);
+//?~             return true;
 //?~         }
 //? end
 
@@ -1280,6 +1314,8 @@ final class ErbiumScreen extends Screen {
 
     @FunctionalInterface
     private interface Edit { void apply() throws IOException; }
+    private interface ProfileEdit { void apply(String value) throws IOException; }
+    private record ProfilePrompt(Component title, String initial, int maxLength, ProfileEdit edit) {}
 
     private final ClientErbium client;
     private final Screen parent;
@@ -1295,6 +1331,18 @@ final class ErbiumScreen extends Screen {
     private String flashRowRef;
     private long flashRowUntil;
     private String popupRef;
+    private Confirmation confirmation;
+    private ProfilePrompt profilePrompt;
+    private ProfileLibrary.Card profileMenu;
+    private SearchField profilePromptField;
+    private List<ProfileLibrary.Card> profileCards = List.of();
+    private String namingProfile;
+    private String pressedProfile;
+    private boolean profileCardsDirty;
+    private boolean profileWindowActive;
+    private List<ProfileFooterButton> profileFooterButtons = List.of();
+    private boolean profileRefreshPending;
+    private List<FormattedCharSequence> confirmationLines = List.of();
     private ClientErbium.Row popupRow;
     private int popupX, popupY, popupW, popupH;
     private boolean rowsDirty;
@@ -1337,6 +1385,9 @@ final class ErbiumScreen extends Screen {
     private long reviewHintUntil;
     private Button conflictFilter;
     private Button settingsButton;
+    private Button logoButton;
+    private Button aboutButton;
+    private String versionText = "";
     private SortButton sortButton;
     private SortMode sortMode = SortMode.MOD_FIRST;
     private FilterMode filterMode = FilterMode.ALL;
@@ -1344,7 +1395,9 @@ final class ErbiumScreen extends Screen {
     private int bodyBottom;
     private int navBottom;
     private int debugClicks;
-    private long debugClickStart;
+    private long lastDebugClick;
+    private int titleDebugClicks;
+    private long titleDebugClickStart;
 //? if mc < 1.21.9
 //?~     private long lastClickAt;
 //?~     private double lastClickX;
@@ -1421,8 +1474,13 @@ final class ErbiumScreen extends Screen {
         updateFilterButton();
         sortButton = addRenderableWidget(new SortButton(width - 86 - offset));
         updateSortButton();
-        settingsButton = addRenderableWidget(new ThemedButton(7, 5, 30 + (int) Math.ceil(font.width("Erbium") * 1.5), 33,
-            Component.literal("Erbium"), ignored -> {
+        String version = VERSION.startsWith("v") || VERSION.startsWith("V") ? VERSION.substring(1) : VERSION;
+        versionText = fitText(Component.literal(version), Math.max(1, sidebar - TITLE_X - 4));
+        int aboutX = sidebar - 17;
+        int titleWidth = Math.max(1, aboutX - TITLE_X - 2);
+        Component title = Component.literal("Erbium");
+        float titleScale = Math.min(1.5f, (float) titleWidth / font.width(title));
+        settingsButton = addRenderableWidget(new ThemedButton(TITLE_X, 5, titleWidth, 20, title, ignored -> {
                 openPage(Page.SETTINGS);
             }, narration -> narration.get()) {
 //? if mc >= 26
@@ -1430,13 +1488,12 @@ final class ErbiumScreen extends Screen {
 //? else
 //?~             @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
 //? end
-                drawCrystal(g, 8, 9);
 //? if mc >= 1.21.6
-                g.pose().pushMatrix().translate(36, 10.5f).scale(1.5f, 1.5f);
+                g.pose().pushMatrix().translate(TITLE_X, 10.5f).scale(titleScale, titleScale);
 //? else
 //?~                 g.pose().pushPose();
-//?~                 g.pose().translate(36, 10.5f, 0);
-//?~                 g.pose().scale(1.5f, 1.5f, 1f);
+//?~                 g.pose().translate(TITLE_X, 10.5f, 0);
+//?~                 g.pose().scale(titleScale, titleScale, 1f);
 //? end
 //? if mc >= 26
                 g.text(font, getMessage(), 0, 0, ACCENT);
@@ -1448,17 +1505,52 @@ final class ErbiumScreen extends Screen {
 //? else
 //?~                 g.pose().popPose();
 //? end
-                if (!VERSION.isBlank()) {
-                    String ver = VERSION.startsWith("v") || VERSION.startsWith("V") ? VERSION.substring(1) : VERSION;
+                if (!versionText.isBlank()) {
 //? if mc >= 26
-                    g.text(font, fitText(Component.literal(ver), sidebar - 40), 36, 27, MUTED);
+                    g.text(font, versionText, TITLE_X, VERSION_Y, MUTED);
 //? else
-//?~                     g.drawString(font, fitText(Component.literal(ver), sidebar - 40), 36, 27, MUTED);
+//?~                     g.drawString(font, versionText, TITLE_X, VERSION_Y, MUTED);
 //? end
                 }
             }
         });
         setThemedTooltip(settingsButton, label("open_settings"));
+        logoButton = addRenderableWidget(new ThemedButton(7, 9, 25, 26, label("open_settings"),
+            ignored -> openPage(Page.SETTINGS), narration -> narration.get()) {
+//? if mc >= 26
+            @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~             @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
+//? end
+                drawCrystal(g, getX(), getY());
+            }
+        });
+        setThemedTooltip(logoButton, label("open_settings"));
+        aboutButton = addRenderableWidget(new ThemedButton(aboutX, 8, 15, 16, label("tab.about"),
+            ignored -> openPage(Page.ABOUT), narration -> narration.get()) {
+//? if mc >= 26
+            @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~             @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
+//? end
+                int color = page == Page.ABOUT || isHovered() || isFocused() ? ACCENT : INK;
+                for (int row = 0; row < ABOUT_ICON.length; row++) {
+                    for (int col = 0; col < ABOUT_ICON[row].length(); col++) {
+                        if (ABOUT_ICON[row].charAt(col) == 'X') {
+                            g.fill(getX() + 2 + col, getY() + 2 + row,
+                                getX() + 3 + col, getY() + 3 + row, color);
+                        }
+                    }
+                }
+            }
+        });
+        setThemedTooltip(aboutButton, label("tab.about"));
+        profileWindowActive = minecraft.isWindowActive();
+        profileFooterButtons = List.of(
+            addRenderableWidget(new ProfileFooterButton(width - 82, "profiles.new", ProfileFooterIcon.ADD, () -> newProfile(null))),
+            addRenderableWidget(new ProfileFooterButton(width - 58, "profiles.import", ProfileFooterIcon.IMPORT, () -> openProfileFolder(true))),
+            addRenderableWidget(new ProfileFooterButton(width - 34, "profiles.refresh", ProfileFooterIcon.REFRESH, this::reloadProfiles)));
+        profileFooterButtons.forEach(button -> setThemedTooltip(button, button.getMessage()));
         navWidgets.clear();
         settingsTabWidgets.clear();
         paneWidgets.clear();
@@ -1473,7 +1565,9 @@ final class ErbiumScreen extends Screen {
         commitDrafts();
         cancelCapture();
         collapseAutoExpanded(null);
+        boolean returningToProfiles = page != Page.SETTINGS && target == Page.SETTINGS && settingsTab == SettingsTab.PROFILES;
         page = target;
+        if (returningToProfiles) scanProfileImports();
         scroll = 0;
         rebuild(false);
     }
@@ -1644,12 +1738,14 @@ final class ErbiumScreen extends Screen {
             top = 23 + (custom.size() + 1) * ROW;
         } else if (page == Page.SETTINGS) {
             top = switch (settingsTab) {
-                case GENERAL -> 166;
-                case CONFLICTS -> 114;
+                case GENERAL -> 218;
+                case CONFLICTS -> 192;
+                case PROFILES -> profileGridHeight();
                 case BINDINGS -> 14 + erbiumBindings().size() * ROW;
                 case PERSONALIZATION -> 114;
-                case ABOUT -> (creditsCollapsed ? 120 : 144) + 64;
             };
+        } else if (page == Page.ABOUT) {
+            top = (creditsCollapsed ? 120 : 144) + 64;
         } else if (page == Page.DEBUG) {
             top = 76;
         } else if (page != Page.BINDINGS && page != Page.SERVER) {
@@ -1872,7 +1968,8 @@ final class ErbiumScreen extends Screen {
     }
 
     private int paneBottom() {
-        return page == Page.SETTINGS && settingsTab == SettingsTab.ABOUT ? Math.max(paneTop(), bodyBottom - ABOUT_FOOTER) : bodyBottom;
+        if (page == Page.ABOUT) return Math.max(paneTop(), bodyBottom - ABOUT_FOOTER);
+        return onProfilesPage() ? Math.max(paneTop(), height - 32) : bodyBottom;
     }
 
     private List<ClientErbium.Row> erbiumBindings() {
@@ -1920,19 +2017,21 @@ final class ErbiumScreen extends Screen {
         }
     }
 
+    private void selectSettingsTab(SettingsTab tab) {
+        if (settingsTab == tab || !commitDrafts()) return;
+        cancelCapture();
+        settingsTab = tab;
+        scroll = 0;
+        if (tab == SettingsTab.PROFILES) scanProfileImports();
+        rebuild(false);
+    }
+
     private final class SettingsTabButton extends ThemedButton {
         private final SettingsTab tab;
 
-        SettingsTabButton(SettingsTab tab, int x, int y, int width) {
-            super(x, y, width, 20, label("tab." + tab.name().toLowerCase(Locale.ROOT)), ignored -> {
-                if (settingsTab != tab) {
-                    commitDrafts();
-                    cancelCapture();
-                    settingsTab = tab;
-                    scroll = 0;
-                    rebuild(false);
-                }
-            }, DEFAULT_NARRATION);
+        SettingsTabButton(SettingsTab tab, int x, int y) {
+            super(x, y, SETTINGS_TAB_WIDTH, SETTINGS_TAB_HEIGHT, label("tab." + tab.name().toLowerCase(Locale.ROOT)),
+                ignored -> selectSettingsTab(tab), DEFAULT_NARRATION);
             this.tab = tab;
         }
 
@@ -1950,14 +2049,15 @@ final class ErbiumScreen extends Screen {
             g.fill(getX(), getY() + 1, getX() + 1, getY() + height - 1, border);
             g.fill(getX() + width - 1, getY() + 1, getX() + width, getY() + height - 1, border);
             if (selected) g.fill(getX() + 1, getY() + height - 2, getX() + width - 1, getY() + height - 1, ACCENT);
-            String text = fitText(this, getMessage(), width - 6);
-            int tx = getX() + (width - font.width(text)) / 2;
-            int color = selected || isHovered() || isFocused() ? ACCENT : INK;
-//? if mc >= 26
-            g.text(font, text, tx, getY() + 6, color);
-//? else
-//?~             g.drawString(font, text, tx, getY() + 6, color);
-//? end
+            int color = !active ? MUTED : selected || isHovered() || isFocused() ? ACCENT : INK;
+            int iconX = getX() + (width - tab.icon[0].length()) / 2;
+            int iconY = getY() + (height - tab.icon.length) / 2;
+            for (int row = 0; row < tab.icon.length; row++) {
+                String pixels = tab.icon[row];
+                for (int col = 0; col < pixels.length(); col++) {
+                    if (pixels.charAt(col) == 'X') g.fill(iconX + col, iconY + row, iconX + col + 1, iconY + row + 1, color);
+                }
+            }
         }
     }
 
@@ -2051,6 +2151,395 @@ final class ErbiumScreen extends Screen {
         }
     }
 
+    private boolean onProfilesPage() { return page == Page.SETTINGS && settingsTab == SettingsTab.PROFILES; }
+
+    @Override public void onFilesDrop(List<java.nio.file.Path> paths) {
+        if (onProfilesPage() && !popupOpen() && !serverReview) client.importDroppedProfiles(paths);
+    }
+
+    private void scanProfileImports() {
+        refreshProfileCards();
+        client.scanProfileImports();
+    }
+
+    void profileImportFinished(Component error) {
+        if (!onProfilesPage()) return;
+        if (error != null) showError(error);
+        profileCardsDirty = true;
+    }
+
+    private void reloadProfiles() {
+        scanProfileImports();
+        rebuild(false);
+    }
+
+    private void openProfileFolder(boolean importing) {
+        try {
+            KeyContextDump.openFolder(importing ? client.profiles.inputFolder() : client.profiles.outputFolder());
+        } catch (IOException | RuntimeException failure) {
+            showError(label(importing ? "profiles.open_input_failed" : "profiles.open_output_failed"));
+        }
+    }
+
+    private enum ProfileFooterIcon { ADD, IMPORT, REFRESH }
+
+    private final class ProfileFooterButton extends ThemedButton {
+        private final ProfileFooterIcon icon;
+
+        ProfileFooterButton(int x, String title, ProfileFooterIcon icon, Runnable action) {
+            super(x, ErbiumScreen.this.height - 28, 20, 20, label(title), ignored -> action.run(), narration -> narration.get());
+            this.icon = icon;
+        }
+
+        void show(boolean shown) { visible = shown; }
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int mouseX, int mouseY, float delta) {
+//? end
+            drawSettingsFrame(g, this);
+            int x = getX() + 4, y = getY() + 4;
+            int color = isHovered() || isFocused() ? ACCENT : INK;
+            if (icon == ProfileFooterIcon.ADD) {
+                g.fill(x + 1, y + 5, x + 11, y + 7, color);
+                g.fill(x + 5, y + 1, x + 7, y + 11, color);
+                return;
+            }
+            if (icon == ProfileFooterIcon.IMPORT) {
+                g.fill(x + 5, y, x + 7, y + 6, color);
+                for (int row = 0; row < 3; row++) {
+                    g.fill(x + 3 + row, y + 4 + row, x + 9 - row, y + 5 + row, color);
+                }
+                g.fill(x + 1, y + 10, x + 11, y + 11, color);
+                g.fill(x + 1, y + 8, x + 2, y + 10, color);
+                g.fill(x + 10, y + 8, x + 11, y + 10, color);
+                return;
+            }
+            g.fill(x + 3, y + 1, x + 9, y + 2, color);
+            g.fill(x + 9, y + 2, x + 10, y + 6, color);
+            g.fill(x + 3, y + 10, x + 9, y + 11, color);
+            g.fill(x + 2, y + 6, x + 3, y + 10, color);
+            for (int row = 0; row < 3; row++) {
+                g.fill(x + 7 + row, y + 5 + row, x + 12 - row, y + 6 + row, color);
+                g.fill(x + row, y + 6 - row, x + 5 - row, y + 7 - row, color);
+            }
+        }
+    }
+
+    private int profileColumns(int available) {
+        return Math.max(1, (available + PROFILE_CARD_GAP) / (118 + PROFILE_CARD_GAP));
+    }
+
+    private int profileGridHeight() {
+        int columns = profileColumns(width - sidebar - 26);
+        return 12 + ((profileCards.size() + columns - 1) / columns) * (PROFILE_CARD_HEIGHT + PROFILE_CARD_GAP);
+    }
+
+    private void refreshProfileCards() {
+        try {
+            profileCards = client.profiles.cards();
+        } catch (IOException | IllegalArgumentException failure) {
+            showError(label("save_failed", failure.getMessage()));
+        }
+    }
+
+    private void editProfiles(Edit edit) {
+        update(() -> {
+            edit.apply();
+            refreshProfileCards();
+        });
+    }
+
+    private Component profileNote(ProfileLibrary.Card card) {
+        if (card.isUser()) return label("profiles.user_note");
+        if (card.isDefault()) return label("profiles.default_note");
+        return Component.literal(card.note());
+    }
+
+    private void buildProfileCards(int left, int top, int available) {
+        int columns = profileColumns(available);
+        int cardWidth = Math.max(48, (available - (columns - 1) * PROFILE_CARD_GAP) / columns);
+        int step = PROFILE_CARD_HEIGHT + PROFILE_CARD_GAP;
+        for (int i = 0; i < profileCards.size(); i++) {
+            int x = left + i % columns * (cardWidth + PROFILE_CARD_GAP);
+            int y = top + i / columns * step;
+            if (!visible(y, PROFILE_CARD_HEIGHT)) continue;
+            var card = profileCards.get(i);
+            var tile = new ProfileTile(card, x, y, cardWidth);
+            addWidget(tile);
+            paneWidgets.add(tile);
+            var menu = new OutlineButton(Component.literal("…"), x + cardWidth - 22, y + 3, 18, ButtonStyle.STANDARD, () -> {
+                profileMenu = card;
+                buildPopup();
+            });
+            setThemedTooltip(menu, label("profiles.actions"));
+            addWidget(menu);
+            paneWidgets.add(0, menu);
+            if (card.id().equals(namingProfile)) {
+                var input = new SearchField(x + 26, y + 10, Math.max(16, cardWidth - 50), 18, label("profiles.name")) {
+                    @Override public void setFocused(boolean focused) {
+                        boolean wasFocused = isFocused();
+                        super.setFocused(focused);
+                        if (wasFocused && !focused) finishProfileName(card, getValue());
+                    }
+                };
+                input.setMaxLength(64);
+                addWidget(input);
+                paneWidgets.add(0, input);
+                setFocused(input);
+            }
+        }
+    }
+
+    private final class ProfileTile extends ThemedButton {
+        private final ProfileLibrary.Card card;
+
+        ProfileTile(ProfileLibrary.Card card, int x, int y, int width) {
+            super(x, y, width, PROFILE_CARD_HEIGHT, Component.literal(card.name()), ignored -> {
+                pressedProfile = card.id();
+                ErbiumScreen.this.setFocused(null);
+                if (!card.id().equals(client.activeProfile())) finishProfileChanges(() -> editProfiles(() -> {
+                    client.activateProfile(card);
+                    sortMode = client.conflictOptions().sortMode();
+                }));
+            }, narration -> narration.get());
+            this.card = card;
+        }
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int mouseX, int mouseY, float delta) {
+//? end
+            drawSettingsFrame(g, this);
+            int x = getX(), y = getY();
+            boolean current = card.id().equals(client.activeProfile());
+            if (current) g.fill(x + 1, y + 1, x + 3, y + getHeight() - 1, ACCENT);
+            ProfileIcon.State state = card.id().equals(pressedProfile) && isHovered() ? ProfileIcon.State.PRESSED
+                : isHovered() ? ProfileIcon.State.HOVERED : ProfileIcon.State.NORMAL;
+            drawProfileIcon(g, card, x + 7, y + 8, state);
+            int textX = x + 29;
+            int nameWidth = Math.max(8, getWidth() - 54);
+//? if mc >= 26
+            if (!card.id().equals(namingProfile)) g.text(font, fitText(this, getMessage(), nameWidth), textX, y + 10, INK);
+            g.text(font, fitText(this, profileNote(card), getWidth() - 14), x + 7, y + 29, MUTED);
+            if (current) g.text(font, label("profiles.current"), x + 7, y + 42, ACCENT);
+//? else
+//?~             if (!card.id().equals(namingProfile)) g.drawString(font, fitText(this, getMessage(), nameWidth), textX, y + 10, INK);
+//?~             g.drawString(font, fitText(this, profileNote(card), getWidth() - 14), x + 7, y + 29, MUTED);
+//?~             if (current) g.drawString(font, label("profiles.current"), x + 7, y + 42, ACCENT);
+//? end
+        }
+    }
+
+//? if mc >= 26
+    private void drawProfileIcon(GuiGraphicsExtractor g, ProfileLibrary.Card card, int x, int y, ProfileIcon.State state) {
+//? else
+//?~     private void drawProfileIcon(GuiGraphics g, ProfileLibrary.Card card, int x, int y, ProfileIcon.State state) {
+//? end
+        int theme = state == ProfileIcon.State.PRESSED ? ACCENT : INK;
+        ProfileIcon icon = card.icon();
+        switch (icon.type()) {
+            case "empty" -> { }
+            case "pixel" -> {
+                var frame = icon.pixels().get(state);
+                int size = Math.max(frame.width(), frame.rows().size());
+                int w = Math.max(1, frame.width() * 18 / size);
+                int h = Math.max(1, frame.rows().size() * 18 / size);
+                for (int py = 0; py < h; py++) {
+                    String row = frame.rows().get(py * frame.rows().size() / h);
+                    for (int px = 0; px < w; px++) {
+                        char pixel = row.charAt(px * frame.width() / w);
+                        if (pixel != '.') g.fill(x + px, y + py, x + px + 1, y + py + 1, frame.color(pixel, theme));
+                    }
+                }
+            }
+            case "text" -> {
+                var text = Component.empty();
+                for (var glyph : icon.text()) {
+                    Integer color = glyph.colors().get(state);
+                    text.append(Component.literal(glyph.text()).withStyle(style -> style.withColor((color == null ? theme : color) & 0xffffff)));
+                }
+//? if mc >= 26
+                g.enableScissor(x, y, x + 19, y + 18);
+                g.text(font, text, x, y + 3, theme);
+                g.disableScissor();
+//? else
+//?~                 g.enableScissor(x, y, x + 19, y + 18);
+//?~                 g.drawString(font, text, x, y + 3, theme);
+//?~                 g.disableScissor();
+//? end
+            }
+            default -> {
+                if (card.isUser()) {
+                    g.fill(x + 5, y + 1, x + 11, y + 7, theme);
+                    g.fill(x + 3, y + 9, x + 13, y + 11, theme);
+                    g.fill(x + 1, y + 11, x + 15, y + 15, theme);
+                } else if (card.isDefault()) {
+                    g.fill(x + 2, y + 1, x + 12, y + 2, theme);
+                    g.fill(x + 2, y + 2, x + 3, y + 16, theme);
+                    g.fill(x + 12, y + 2, x + 13, y + 16, theme);
+                    g.fill(x + 2, y + 15, x + 12, y + 16, theme);
+                    g.fill(x + 5, y + 5, x + 10, y + 6, theme);
+                    g.fill(x + 5, y + 8, x + 10, y + 9, theme);
+                    g.fill(x + 5, y + 11, x + 8, y + 12, theme);
+                } else {
+                    g.fill(x, y + 3, x + 16, y + 4, theme);
+                    g.fill(x, y + 4, x + 1, y + 13, theme);
+                    g.fill(x + 15, y + 4, x + 16, y + 13, theme);
+                    g.fill(x, y + 13, x + 16, y + 14, theme);
+                    for (int key = 3; key <= 11; key += 4) g.fill(x + key, y + 6, x + key + 2, y + 8, theme);
+                    g.fill(x + 4, y + 10, x + 12, y + 11, theme);
+                }
+            }
+        }
+    }
+
+    private void newProfile(ProfileLibrary.Card source) {
+        editProfiles(() -> {
+            if (source != null && source.id().equals(client.activeProfile())) client.snapshotProfile();
+            namingProfile = client.profiles.create("", label("profiles.unnamed").getString(), source);
+            refreshProfileCards();
+            for (int i = 0; i < profileCards.size(); i++) {
+                if (profileCards.get(i).id().equals(namingProfile)) {
+                    int row = i / profileColumns(width - sidebar - 26);
+                    scroll = row * (PROFILE_CARD_HEIGHT + PROFILE_CARD_GAP);
+                    break;
+                }
+            }
+        });
+    }
+
+    private void finishProfileName(ProfileLibrary.Card card, String input) {
+        if (!card.id().equals(namingProfile)) return;
+        namingProfile = null;
+        profileCardsDirty = true;
+        if (input.isBlank()) return;
+        try {
+            client.profiles.rename(card, input, label("profiles.unnamed").getString());
+        } catch (IOException | IllegalArgumentException error) {
+            showError(label("save_failed", error.getMessage()));
+        }
+    }
+
+    private static java.nio.file.Path profilePath(String value) {
+        String path = value.strip();
+        if (path.length() > 1 && path.startsWith("\"") && path.endsWith("\"")) path = path.substring(1, path.length() - 1);
+        if (path.isBlank()) throw new IllegalArgumentException("A file path is required");
+        return java.nio.file.Path.of(path);
+    }
+
+    private void promptProfile(Component title, String initial, int length, ProfileEdit edit) {
+        profileMenu = null;
+        profilePrompt = new ProfilePrompt(title, initial, length, edit);
+        buildPopup();
+    }
+
+    private void submitProfilePrompt() {
+        if (profilePrompt == null || profilePromptField == null) return;
+        var prompt = profilePrompt;
+        try {
+            prompt.edit().apply(profilePromptField.getValue());
+            closePopup();
+            refreshProfileCards();
+            rebuild();
+        } catch (IOException | IllegalArgumentException error) {
+            showError(label("save_failed", error.getMessage()));
+        }
+    }
+
+    private void buildProfilePrompt() {
+        layoutProfileDialog(260, 91);
+        var field = new SearchField(popupX + 10, popupY + 34, popupW - 20, 20, profilePrompt.title());
+        field.setMaxLength(profilePrompt.maxLength());
+        field.setValue(profilePrompt.initial());
+        addWidget(field);
+        popupWidgets.add(field);
+        profilePromptField = field;
+        addProfilePopupAction(Component.translatable("gui.done"), popupY + 61, this::submitProfilePrompt);
+        addProfilePopupClose();
+        setFocused(field);
+    }
+
+    private void buildProfileMenu() {
+        var card = profileMenu;
+        layoutProfileDialog(194, card.isDefault() ? 132 : card.isUser() ? 108 : 204);
+        int y = popupY + 32;
+        if (card.isDefault()) {
+            addProfilePopupAction(label("profiles.sync_user"), y, () ->
+                confirmProfileAction(label("profiles.sync_user"), label("profiles.confirm_sync_user"), client::syncDefaultToUser));
+            y += 24;
+        }
+        addProfilePopupAction(label(card.isDefault() ? "profiles.reset_builtin" : "profiles.reset_default"), y, () ->
+            confirmProfileAction(label(card.isDefault() ? "profiles.reset_builtin" : "profiles.reset_default"),
+                card.isDefault() ? label("profiles.confirm_reset_builtin") : label("profiles.confirm_reset_default", card.name()),
+                () -> client.resetProfileToDefaults(card)));
+        y += 24;
+        if (!card.isBuiltIn()) {
+            addProfilePopupAction(label("delete"), y, () -> {
+                closePopup();
+                showConfirmation(label("delete"), label("profiles.confirm_delete", card.name()),
+                    Component.translatable("gui.yes"), Component.translatable("gui.cancel"), confirmed -> {
+                        if (confirmed) editProfiles(() -> {
+                            if (card.id().equals(client.activeProfile())) client.activateProfile(profileCards.get(0));
+                            client.profiles.delete(card);
+                        });
+                    });
+            });
+            addProfilePopupAction(label("profiles.rename"), y + 24, () -> promptProfile(label("profiles.rename"), card.name(), 64,
+                value -> client.profiles.rename(card, value, label("profiles.unnamed").getString())));
+            addProfilePopupAction(label("profiles.note"), y + 48, () -> promptProfile(label("profiles.note"), card.note(), 256,
+                value -> client.profiles.note(card, value)));
+            addProfilePopupAction(label("profiles.icon"), y + 72, () -> promptProfile(label("profiles.icon_path"), "", 512,
+                value -> client.profiles.setIcon(card, profilePath(value))));
+            y += 96;
+        }
+        addProfilePopupAction(label("profiles.copy"), y, () -> {
+            closePopup();
+            newProfile(card);
+        });
+        addProfilePopupAction(label("profiles.export"), y + 24, () -> {
+            closePopup();
+            update(() -> {
+                if (card.id().equals(client.activeProfile())) client.snapshotProfile();
+                client.profiles.export(card);
+                openProfileFolder(false);
+            }, false);
+        });
+        addProfilePopupClose();
+    }
+
+    private void confirmProfileAction(Component title, Component message, Edit action) {
+        closePopup();
+        showConfirmation(title, message, Component.translatable("gui.yes"), Component.translatable("gui.cancel"), confirmed -> {
+            if (confirmed) editProfiles(() -> {
+                action.apply();
+                sortMode = client.conflictOptions().sortMode();
+            });
+        });
+    }
+
+    private void layoutProfileDialog(int preferredWidth, int dialogHeight) {
+        popupW = Math.min(Math.max(1, width - 16), preferredWidth);
+        popupH = dialogHeight;
+        popupX = (width - popupW) / 2;
+        popupY = Math.max(0, (height - popupH) / 2);
+    }
+
+    private void addProfilePopupAction(Component name, int y, Runnable action) {
+        var button = new OutlineButton(name, popupX + 10, y, popupW - 20, ButtonStyle.STANDARD, action);
+        addWidget(button);
+        popupWidgets.add(button);
+    }
+
+    private void addProfilePopupClose() {
+        var close = new PopupCloseButton(popupX + popupW - 24, popupY + 5, this::closePopup);
+        setThemedTooltip(close, label("close"));
+        addWidget(close);
+        popupWidgets.add(close);
+    }
+
     private void buildPane() {
         if (settingsTabWidgets.contains(getFocused())) setFocused(null);
         settingsTabWidgets.forEach(w -> { tooltips.remove(w); removeWidget(w); });
@@ -2062,6 +2551,7 @@ final class ErbiumScreen extends Screen {
         conflictJumpIndex = 0;
         recordingButton = null;
         activeSection = null;
+        profileFooterButtons.forEach(button -> button.show(onProfilesPage()));
         int left = sidebar + 12;
         int right = width - 14;
         if (serverReview && hasReviewableKeys(page)) buildServerControls(left, right);
@@ -2077,51 +2567,51 @@ final class ErbiumScreen extends Screen {
         }
         if (page == Page.SETTINGS) {
             int w = right - left;
-            SettingsTab[] tabs = SettingsTab.values();
-            int gap = 4;
-            int tabW = Math.max(24, (w - gap * (tabs.length - 1)) / tabs.length);
             int tabX = left;
-            for (int i = 0; i < tabs.length; i++) {
-                int curW = i == tabs.length - 1 ? right - tabX : tabW;
-                var tabBtn = new SettingsTabButton(tabs[i], tabX, BODY_TOP + 4, curW);
+            for (var tab : SettingsTab.values()) {
+                var tabBtn = new SettingsTabButton(tab, tabX, BODY_TOP + 4);
+                setThemedTooltip(tabBtn, tabBtn.getMessage());
                 addWidget(tabBtn);
                 settingsTabWidgets.add(tabBtn);
-                tabX += curW + gap;
+                tabX += SETTINGS_TAB_WIDTH + 4;
             }
             int top = paneTop() + 6 - (int) scroll;
             var options = client.conflictOptions();
             switch (settingsTab) {
                 case GENERAL -> {
-                    if (visible(top)) {
-                        var threshold = new HoldSlider(left, top, w);
-                        addWidget(threshold);
-                        paneWidgets.add(threshold);
-                    }
-                    if (visible(top + 26)) {
-                        var overrideBox = checkbox(label("override_vanilla_display"), left, top + 26, w,
-                            options.overrideVanillaDisplay(), () -> update(() -> client.saveConflictOptions(
-                                client.conflictOptions().withOverrideVanillaDisplay(!options.overrideVanillaDisplay()))));
-                        setThemedTooltip(overrideBox, label("override_vanilla_display_hint"));
-                    }
-                    if (visible(top + 52)) {
-                        control(label("vanilla_bindings"), left, top + 52, w, ButtonStyle.LINK, this::openVanilla);
-                    }
+                    var triggers = options.triggers();
+                    addTimingSlider(left, top, w, "chord_interval", triggers.chordMs(), value ->
+                        saveTriggerOptions(current -> new ClientConfig.TriggerOptions(value, current.doubleMs(), current.preferLonger(), current.showHints()), false));
+                    addTimingSlider(left, top + 26, w, "double_click_interval", triggers.doubleMs(), value ->
+                        saveTriggerOptions(current -> new ClientConfig.TriggerOptions(current.chordMs(), value, current.preferLonger(), current.showHints()), false));
+                    addTimingSlider(left, top + 52, w, "hold_threshold", options.holdMs(), value ->
+                        client.saveHoldThreshold(value, failure -> showError(label("save_failed", failure.getMessage()))));
                     if (visible(top + 78)) {
-                        var resetKeys = addReset(label("reset_keybindings"), left, top + 78, w,
-                            () -> update(client::resetKeybindingsOnly));
-                        setThemedTooltip(resetKeys, label("reset_keybindings_hint"));
+                        var preferLonger = checkbox(label("prefer_longer_chords"), left, top + 78, w, triggers.preferLonger(),
+                            () -> saveTriggerOptions(current -> new ClientConfig.TriggerOptions(
+                                current.chordMs(), current.doubleMs(), !current.preferLonger(), current.showHints()), true));
+                        setThemedTooltip(preferLonger, label("prefer_longer_chords_hint"));
                     }
                     if (visible(top + 104)) {
-                        var resetDefaults = addReset(label("reset_defaults"), left, top + 104, w,
-                            () -> update(() -> {
+                        var resetKeys = addReset(label("reset_keybindings"), left, top + 104, w,
+                            () -> confirmReset(label("reset_keybindings"), () -> update(client::resetKeybindingsOnly)));
+                        setThemedTooltip(resetKeys, label("reset_keybindings_hint"));
+                    }
+                    if (visible(top + 130)) {
+                        addReset(label("profile_reset_third_party"), left, top + 130, w,
+                            () -> confirmReset(label("profile_reset_third_party"), () -> update(client::resetThirdParty)));
+                    }
+                    if (visible(top + 156)) {
+                        var resetDefaults = addReset(label("reset_defaults"), left, top + 156, w,
+                            () -> confirmReset(label("reset_defaults"), () -> update(() -> {
                                 client.resetSettingsOnly();
                                 sortMode = client.conflictOptions().sortMode();
                                 updateSortButton();
-                            }));
+                            })));
                         setThemedTooltip(resetDefaults, label("reset_defaults_hint"));
                     }
-                    if (visible(top + 130)) {
-                        var refreshBtn = control(label("server_refresh"), left, top + 130, w, ButtonStyle.LINK,
+                    if (visible(top + 182)) {
+                        var refreshBtn = control(label("server_refresh"), left, top + 182, w, ButtonStyle.LINK,
                             this::refreshServerTranslations);
                         if (serverReview || !client.remote().available()) refreshBtn.active = false;
                     }
@@ -2143,7 +2633,46 @@ final class ErbiumScreen extends Screen {
                     if (visible(top + 78)) checkbox(label("external_library_conflicts"), left, top + 78, w,
                         options.externalConflicts(), () -> update(() -> client.saveConflictOptions(
                             client.conflictOptions().withExternalConflicts(!options.externalConflicts()))));
+                    if (visible(top + 104)) {
+                        var catBox = checkbox(label("conflict_show_category"), left, top + 104, w,
+                            options.conflictShowCategory(), () -> update(() -> client.saveConflictOptions(
+                                client.conflictOptions().withConflictShowCategory(!options.conflictShowCategory()))));
+                        setThemedTooltip(catBox, label("conflict_show_category_hint"));
+                    }
+                    if (visible(top + 130)) {
+                        int sepW = Math.min(120, Math.max(60, w / 3));
+                        var headerSepField = new SearchField(right - sepW, top + 130, sepW, 20, label("conflict_header_separator"));
+                        headerSepField.setMaxLength(32);
+                        headerSepField.setValue(escapeSeparator(options.conflictHeaderSeparator()));
+                        headerSepField.setResponder(text -> {
+                            String unescaped = unescapeSeparator(text);
+                            if (!unescaped.equals(client.conflictOptions().conflictHeaderSeparator())) {
+                                update(() -> client.saveConflictOptions(
+                                    client.conflictOptions().withConflictHeaderSeparator(unescaped)), false);
+                            }
+                        });
+                        setThemedTooltip(headerSepField, label("conflict_header_separator_hint"));
+                        addWidget(headerSepField);
+                        paneWidgets.add(headerSepField);
+                    }
+                    if (visible(top + 156)) {
+                        int sepW = Math.min(120, Math.max(60, w / 3));
+                        var sepField = new SearchField(right - sepW, top + 156, sepW, 20, label("conflict_separator"));
+                        sepField.setMaxLength(32);
+                        sepField.setValue(escapeSeparator(options.conflictSeparator()));
+                        sepField.setResponder(text -> {
+                            String unescaped = unescapeSeparator(text);
+                            if (!unescaped.equals(client.conflictOptions().conflictSeparator())) {
+                                update(() -> client.saveConflictOptions(
+                                    client.conflictOptions().withConflictSeparator(unescaped)), false);
+                            }
+                        });
+                        setThemedTooltip(sepField, label("conflict_separator_hint"));
+                        addWidget(sepField);
+                        paneWidgets.add(sepField);
+                    }
                 }
+                case PROFILES -> buildProfileCards(left, top, w);
                 case BINDINGS -> {
                     var rows = erbiumBindings();
                     for (int i = 0; i < rows.size(); i++) {
@@ -2159,97 +2688,77 @@ final class ErbiumScreen extends Screen {
                                 client.conflictOptions().withShowTooltips(!options.showTooltips()))));
                     }
                     if (visible(top + 26)) {
-                        var catBox = checkbox(label("conflict_show_category"), left, top + 26, w,
-                            options.conflictShowCategory(), () -> update(() -> client.saveConflictOptions(
-                                client.conflictOptions().withConflictShowCategory(!options.conflictShowCategory()))));
-                        setThemedTooltip(catBox, label("conflict_show_category_hint"));
+                        var overrideBox = checkbox(label("override_vanilla_display"), left, top + 26, w,
+                            options.overrideVanillaDisplay(), () -> update(() -> client.saveConflictOptions(
+                                client.conflictOptions().withOverrideVanillaDisplay(!options.overrideVanillaDisplay()))));
+                        setThemedTooltip(overrideBox, label("override_vanilla_display_hint"));
                     }
                     if (visible(top + 52)) {
-                        int sepW = Math.min(120, Math.max(60, w / 3));
-                        var headerSepField = new SearchField(right - sepW, top + 52, sepW, 20, label("conflict_header_separator"));
-                        headerSepField.setMaxLength(32);
-                        headerSepField.setValue(escapeSeparator(options.conflictHeaderSeparator()));
-                        headerSepField.setResponder(text -> {
-                            String unescaped = unescapeSeparator(text);
-                            if (!unescaped.equals(client.conflictOptions().conflictHeaderSeparator())) {
-                                update(() -> client.saveConflictOptions(
-                                    client.conflictOptions().withConflictHeaderSeparator(unescaped)), false);
-                            }
-                        });
-                        setThemedTooltip(headerSepField, label("conflict_header_separator_hint"));
-                        addWidget(headerSepField);
-                        paneWidgets.add(headerSepField);
+                        checkbox(label("profile_skip_third_party"), left, top + 52, w, !client.saveThirdParty(),
+                            () -> update(() -> client.setSaveThirdParty(!client.saveThirdParty())));
                     }
                     if (visible(top + 78)) {
-                        int sepW = Math.min(120, Math.max(60, w / 3));
-                        var sepField = new SearchField(right - sepW, top + 78, sepW, 20, label("conflict_separator"));
-                        sepField.setMaxLength(32);
-                        sepField.setValue(escapeSeparator(options.conflictSeparator()));
-                        sepField.setResponder(text -> {
-                            String unescaped = unescapeSeparator(text);
-                            if (!unescaped.equals(client.conflictOptions().conflictSeparator())) {
-                                update(() -> client.saveConflictOptions(
-                                    client.conflictOptions().withConflictSeparator(unescaped)), false);
-                            }
-                        });
-                        setThemedTooltip(sepField, label("conflict_separator_hint"));
-                        addWidget(sepField);
-                        paneWidgets.add(sepField);
-                    }
-                }
-                case ABOUT -> {
-                    if (visible(top, 40)) {
-                        var header = new AboutHeaderButton(left, top, w);
-                        setThemedTooltip(header, Component.literal(GITHUB_URL));
-                        addWidget(header);
-                        paneWidgets.add(header);
-                    }
-                    int creditsY = top + 92;
-                    if (visible(creditsY)) {
-                        var creditsBtn = new CollapsibleButton(label("about.credits"), left, creditsY, w, creditsCollapsed, () -> {
-                            creditsCollapsed = !creditsCollapsed;
-                            rebuild(false);
-                        });
-                        addWidget(creditsBtn);
-                        paneWidgets.add(creditsBtn);
-                    }
-                    if (!creditsCollapsed) {
-                        int sodiumY = top + 114;
-                        if (visible(sodiumY)) {
-                            int sodiumW = Math.min(w, font.width("Sodium") + 32);
-                            var sodiumBtn = control(Component.literal("Sodium"), left, sodiumY, sodiumW,
-                                ButtonStyle.LINK, () -> openUrl(SODIUM_GITHUB_URL));
-                            setThemedTooltip(sodiumBtn, Component.literal(SODIUM_GITHUB_URL));
-                        }
-                    }
-                    int linksTop = top + (creditsCollapsed ? 120 : 144);
-                    int btnW = Math.max(40, (w - 8) / 3);
-                    int row1Y = linksTop + 14;
-                    if (visible(row1Y)) {
-                        var gh = control(label("about.link_github"), left, row1Y, btnW, ButtonStyle.LINK,
-                            () -> openUrl(GITHUB_URL));
-                        setThemedTooltip(gh, Component.literal(GITHUB_URL));
-                        var issue = control(label("about.link_issue"), left + btnW + 4, row1Y, btnW, ButtonStyle.LINK,
-                            () -> openUrl(GITHUB_URL + "/issues"));
-                        setThemedTooltip(issue, Component.literal(GITHUB_URL + "/issues"));
-                        var rel = control(label("about.link_release"), left + (btnW + 4) * 2, row1Y,
-                            right - (left + (btnW + 4) * 2), ButtonStyle.LINK, () -> openUrl(GITHUB_URL + "/releases"));
-                        setThemedTooltip(rel, Component.literal(GITHUB_URL + "/releases"));
-                    }
-                    int row2Y = linksTop + 38;
-                    if (visible(row2Y)) {
-                        var mr = control(label("about.link_modrinth"), left, row2Y, btnW, ButtonStyle.LINK,
-                            () -> openUrl(MODRINTH_URL));
-                        setThemedTooltip(mr, Component.literal(MODRINTH_URL));
-                        var cf = control(label("about.link_curseforge"), left + btnW + 4, row2Y, btnW, ButtonStyle.LINK,
-                            () -> openUrl(CURSEFORGE_URL));
-                        setThemedTooltip(cf, Component.literal(CURSEFORGE_URL));
-                        var mcmod = control(label("about.link_mcmod"), left + (btnW + 4) * 2, row2Y,
-                            right - (left + (btnW + 4) * 2), ButtonStyle.LINK, () -> openUrl(MCMOD_URL));
-                        setThemedTooltip(mcmod, Component.literal(MCMOD_URL));
+                        checkbox(label("show_trigger_hints"), left, top + 78, w, options.triggers().showHints(),
+                            () -> saveTriggerOptions(current -> new ClientConfig.TriggerOptions(
+                                current.chordMs(), current.doubleMs(), current.preferLonger(), !current.showHints()), true));
                     }
                 }
             }
+            return;
+        }
+        if (page == Page.ABOUT) {
+            int top = paneTop() + 6 - (int) scroll;
+            int w = right - left;
+        if (visible(top, 40)) {
+            var header = new AboutHeaderButton(left, top, w);
+            setThemedTooltip(header, Component.literal(GITHUB_URL));
+            addWidget(header);
+            paneWidgets.add(header);
+        }
+        int creditsY = top + 92;
+        if (visible(creditsY)) {
+            var creditsBtn = new CollapsibleButton(label("about.credits"), left, creditsY, w, creditsCollapsed, () -> {
+                creditsCollapsed = !creditsCollapsed;
+                rebuild(false);
+            });
+            addWidget(creditsBtn);
+            paneWidgets.add(creditsBtn);
+        }
+        if (!creditsCollapsed) {
+            int sodiumY = top + 114;
+            if (visible(sodiumY)) {
+                int sodiumW = Math.min(w, font.width("Sodium") + 32);
+                var sodiumBtn = control(Component.literal("Sodium"), left, sodiumY, sodiumW,
+                    ButtonStyle.LINK, () -> openUrl(SODIUM_GITHUB_URL));
+                setThemedTooltip(sodiumBtn, Component.literal(SODIUM_GITHUB_URL));
+            }
+        }
+        int linksTop = top + (creditsCollapsed ? 120 : 144);
+        int btnW = Math.max(40, (w - 8) / 3);
+        int row1Y = linksTop + 14;
+        if (visible(row1Y)) {
+            var gh = control(label("about.link_github"), left, row1Y, btnW, ButtonStyle.LINK,
+                () -> openUrl(GITHUB_URL));
+            setThemedTooltip(gh, Component.literal(GITHUB_URL));
+            var issue = control(label("about.link_issue"), left + btnW + 4, row1Y, btnW, ButtonStyle.LINK,
+                () -> openUrl(GITHUB_URL + "/issues"));
+            setThemedTooltip(issue, Component.literal(GITHUB_URL + "/issues"));
+            var rel = control(label("about.link_release"), left + (btnW + 4) * 2, row1Y,
+                right - (left + (btnW + 4) * 2), ButtonStyle.LINK, () -> openUrl(GITHUB_URL + "/releases"));
+            setThemedTooltip(rel, Component.literal(GITHUB_URL + "/releases"));
+        }
+        int row2Y = linksTop + 38;
+        if (visible(row2Y)) {
+            var mr = control(label("about.link_modrinth"), left, row2Y, btnW, ButtonStyle.LINK,
+                () -> openUrl(MODRINTH_URL));
+            setThemedTooltip(mr, Component.literal(MODRINTH_URL));
+            var cf = control(label("about.link_curseforge"), left + btnW + 4, row2Y, btnW, ButtonStyle.LINK,
+                () -> openUrl(CURSEFORGE_URL));
+            setThemedTooltip(cf, Component.literal(CURSEFORGE_URL));
+            var mcmod = control(label("about.link_mcmod"), left + (btnW + 4) * 2, row2Y,
+                right - (left + (btnW + 4) * 2), ButtonStyle.LINK, () -> openUrl(MCMOD_URL));
+            setThemedTooltip(mcmod, Component.literal(MCMOD_URL));
+        }
             return;
         }
         for (Section section : sections) {
@@ -2770,7 +3279,7 @@ final class ErbiumScreen extends Screen {
         int keysWidth = Math.min(146, (right - left) / 2);
         int resetX = toggleX - 20;
         bindingButton(row, resetX - keysWidth - 4, y, keysWidth);
-        if (row.differsFromDefaults()) addReset(label("reset"), resetX, y, 16,
+        if (client.differsFromDefaults(row)) addReset(label("reset"), resetX, y, 16,
             () -> update(() -> remote.edit(key, null, true)));
         boolean selected = remote.selected(key);
         var toggle = new InlineCheckbox(right - 20, y, selected,
@@ -2857,13 +3366,13 @@ final class ErbiumScreen extends Screen {
             int keyWidth = Math.min(keysWidth, Math.max(36, advX - 4 - left - toggleReserve));
             int keyX = advX - 4 - keyWidth;
             if (entry.hasToggle()) {
-                var toggle = new InlineCheckbox(keyX - 4 - 20, y, entry.toggled(),
-                    () -> update(() -> MaLiLibKeys.toggleBoolean(entry)));
+                var toggle = new InlineCheckbox(keyX - 4 - 20, y, client.thirdParty.maLiLibToggle(row),
+                    () -> update(() -> client.thirdParty.toggleMaLiLib(row)));
                 addWidget(toggle);
                 paneWidgets.add(toggle);
             }
             bindingButton(row, keyX, y, keyWidth);
-            if (row.differsFromDefaults()) {
+            if (client.differsFromDefaults(row)) {
                 addReset(label("reset_binding"), right - 16, y, 16, () ->
                     update(() -> save(row, row.defaults(), false, true)));
             }
@@ -2877,7 +3386,7 @@ final class ErbiumScreen extends Screen {
             paneWidgets.add(advanced);
             int keyWidth = Math.min(keysWidth, Math.max(36, advX - 4 - left));
             bindingButton(row, advX - 4 - keyWidth, y, keyWidth);
-            if (row.differsFromDefaults()) {
+            if (client.differsFromDefaults(row)) {
                 addReset(label("reset_binding"), right - 16, y, 16,
                     () -> update(() -> save(row, row.defaults(), false, true)));
             }
@@ -2888,18 +3397,18 @@ final class ErbiumScreen extends Screen {
             int keyX = right - 19 - keyWidth;
             int actionX = keyX - 24;
             if (row.ref().endsWith(":0")) {
-                var add = new PlusButton(actionX, y, () -> update(() -> EmiKeys.add(row.ref())));
+                var add = new PlusButton(actionX, y, () -> update(() -> client.thirdParty.changeEmiSlot(row, true)));
                 setThemedTooltip(add, label("emi.add_binding"));
                 addWidget(add);
                 paneWidgets.add(add);
             } else {
-                var del = new PopupCloseButton(actionX, y, 20, false, () -> update(() -> EmiKeys.remove(row.ref())));
+                var del = new PopupCloseButton(actionX, y, 20, false, () -> update(() -> client.thirdParty.changeEmiSlot(row, false)));
                 setThemedTooltip(del, label("delete"));
                 addWidget(del);
                 paneWidgets.add(del);
             }
             bindingButton(row, keyX, y, keyWidth);
-            if (row.differsFromDefaults()) {
+            if (client.differsFromDefaults(row)) {
                 addReset(label("reset_binding"), right - 16, y, 16, () ->
                     update(() -> save(row, row.defaults(), false, true)));
             }
@@ -2908,7 +3417,7 @@ final class ErbiumScreen extends Screen {
         if (row.rei() != null || row.kuma() != null) {
             int keyWidth = Math.min(keysWidth, Math.max(36, right - 19 - left));
             bindingButton(row, right - 19 - keyWidth, y, keyWidth);
-            if (row.differsFromDefaults()) {
+            if (client.differsFromDefaults(row)) {
                 addReset(label("reset_binding"), right - 16, y, 16, () ->
                     update(() -> save(row, row.defaults(), false, true)));
             }
@@ -2922,7 +3431,7 @@ final class ErbiumScreen extends Screen {
         } else {
             typeButton(row, right - typeWidth - 19, y, typeWidth);
         }
-        if (row.differsFromDefaults()) {
+        if (client.differsFromDefaults(row)) {
             addReset(label("reset_binding"), right - 16, y, 16, () ->
                 update(() -> save(row, row.defaults(), false, true)));
         }
@@ -2943,6 +3452,18 @@ final class ErbiumScreen extends Screen {
     }
 
     @Override public void tick() {
+        boolean activeWindow = minecraft.isWindowActive();
+        if (activeWindow && !profileWindowActive && onProfilesPage()) profileRefreshPending = true;
+        profileWindowActive = activeWindow;
+        if (onProfilesPage() && profileRefreshPending && !popupOpen()) {
+            profileRefreshPending = false;
+            reloadProfiles();
+        }
+        if (profileCardsDirty) {
+            profileCardsDirty = false;
+            refreshProfileCards();
+            if (page == Page.SETTINGS && settingsTab == SettingsTab.PROFILES) rebuild();
+        }
         super.tick();
         if (isCapturing() && !captured.isEmpty()) {
             held.removeIf(k -> !client.isKeyPhysicallyDown(k));
@@ -2953,11 +3474,28 @@ final class ErbiumScreen extends Screen {
         if (serverRevision != client.remote().revision()) rebuild();
     }
 
+    private void addTimingSlider(int x, int y, int width, String title, int milliseconds, java.util.function.IntConsumer save) {
+        if (!visible(y)) return;
+        var slider = new TimingSlider(x, y, width, title, milliseconds, save);
+        addWidget(slider);
+        paneWidgets.add(slider);
+    }
+
+    private void saveTriggerOptions(java.util.function.UnaryOperator<ClientConfig.TriggerOptions> edit, boolean rebuild) {
+        var options = client.conflictOptions();
+        update(() -> client.saveConflictOptions(options.withTriggers(edit.apply(options.triggers()))), rebuild);
+    }
+
     private void typeButton(ClientErbium.Row row, int x, int y, int width) {
         Component text = row.malilib() != null
             ? label("malilib.trigger." + row.malilib().trigger().name().toLowerCase(Locale.ROOT))
             : label("gesture." + row.gesture().name().toLowerCase(Locale.ROOT));
-        control(text, x, y, width, () -> { if (commitDrafts()) update(() -> client.saveGesture(row)); });
+        var button = control(text, x, y, width, () -> { if (commitDrafts()) update(() -> client.saveGesture(row)); });
+        if (client.conflictOptions().triggers().showHints()) {
+            String hint = row.malilib() == null ? row.gesture().name().toLowerCase(Locale.ROOT)
+                : row.malilib().trigger().name().toLowerCase(Locale.ROOT);
+            setThemedTooltip(button, label("gesture.hint." + hint));
+        }
     }
 
     private static boolean isToolbarActivator(ClientErbium.Row row) {
@@ -3031,7 +3569,7 @@ final class ErbiumScreen extends Screen {
     }
 
     private AbstractWidget hoveredConflictWidget(int mouseX, int mouseY) {
-        if (popupRef != null || isCapturing() || mouseX < sidebar || mouseY < paneTop() || mouseY >= paneBottom()) return null;
+        if (popupOpen() || isCapturing() || mouseX < sidebar || mouseY < paneTop() || mouseY >= paneBottom()) return null;
         for (var widget : paneWidgets) {
             if (widget.isMouseOver(mouseX, mouseY) && conflictTargets.containsKey(widget)) return widget;
         }
@@ -3039,7 +3577,7 @@ final class ErbiumScreen extends Screen {
     }
 
     private void updateConflictJump(int mouseX, int mouseY) {
-        if (isCapturing() || popupRef != null || !client.conflictOptions().showTooltips()) {
+        if (isCapturing() || popupOpen() || !client.conflictOptions().showTooltips()) {
             conflictJumpWidget = null;
             conflictJumpIndex = 0;
             return;
@@ -3241,7 +3779,7 @@ final class ErbiumScreen extends Screen {
         cancelCapture();
         if (ref.startsWith("ipn:alternative:") && popupRef != null) {
             int index = Integer.parseInt(ref.substring("ipn:alternative:".length()));
-            update(() -> IpnKeys.changeAlternative(popupRef, index, cleared ? null : new Shortcut(keys, Set.of())));
+            update(() -> client.thirdParty.changeIpnAlternative(popupRow, index, cleared ? null : new Shortcut(keys, Set.of())));
             return;
         }
         allRows.stream().filter(row -> row.ref().equals(ref)).findFirst().ifPresent(row -> {
@@ -3358,7 +3896,7 @@ final class ErbiumScreen extends Screen {
 //? end
 
     private boolean handleScroll(double x, double y, double vertical) {
-        if (popupRef != null) return true;
+        if (popupOpen()) return true;
         if (conflictJumpWidget != null && client.isScreenShortcutHeld(ClientErbium.SCREEN_JUMP_CONFLICT)) {
             var targets = conflictTargets.get(conflictJumpWidget);
             if (targets != null && !targets.isEmpty()) {
@@ -3435,14 +3973,12 @@ final class ErbiumScreen extends Screen {
     }
 
     @Override public boolean mouseReleased(MouseButtonEvent event) {
+        pressedProfile = null;
         if (!draggingNav && !draggingPane) return super.mouseReleased(event);
         draggingNav = draggingPane = false;
         return true;
     }
 
-    private boolean debugClick(MouseButtonEvent event) {
-        return debugClick(event.x(), event.y(), event.button(), event.hasControlDown() && event.hasAltDown() && event.hasShiftDown());
-    }
 //? else
 //?~     @Override public boolean mouseDragged(double mouseX, double mouseY, int button, double dx, double dy) {
 //?~         if (!draggingNav && !draggingPane) return super.mouseDragged(mouseX, mouseY, button, dx, dy);
@@ -3451,40 +3987,58 @@ final class ErbiumScreen extends Screen {
 //?~     }
 //?~
 //?~     @Override public boolean mouseReleased(double mouseX, double mouseY, int button) {
+//?~         pressedProfile = null;
 //?~         if (!draggingNav && !draggingPane) return super.mouseReleased(mouseX, mouseY, button);
 //?~         draggingNav = draggingPane = false;
 //?~         return true;
 //?~     }
 //? end
 
-    private boolean debugClick(double mouseX, double mouseY, int button, boolean modifiers) {
-        if (!settingsButton.isMouseOver(mouseX, mouseY)
-            || !InputConstants.Type.MOUSE.getOrCreate(button).getName().equals("key.mouse.left")
-            || !modifiers) {
-            debugClicks = 0;
+    private boolean debugClick(double mouseX, double mouseY, int button, boolean titleModifiers) {
+        if (serverReview || !"key.mouse.left".equals(InputConstants.Type.MOUSE.getOrCreate(button).getName())) {
+            debugClicks = titleDebugClicks = 0;
             return false;
         }
         long now = System.nanoTime();
-        if (debugClicks == 0 || now - debugClickStart > TimeUnit.SECONDS.toNanos(10)) {
+        if (titleModifiers && settingsButton.isMouseOver(mouseX, mouseY)) {
             debugClicks = 0;
-            debugClickStart = now;
+            if (titleDebugClicks == 0 || now - titleDebugClickStart > TimeUnit.SECONDS.toNanos(10)) {
+                titleDebugClicks = 0;
+                titleDebugClickStart = now;
+            }
+            if (++titleDebugClicks == 10) openDebugPage();
+            return true;
         }
-        if (++debugClicks == 10) {
+        titleDebugClicks = 0;
+        if (versionText.isBlank()
+                || mouseX < TITLE_X - 1 || mouseX >= Math.min(sidebar, TITLE_X + font.width(versionText) + 2)
+                || mouseY < VERSION_Y - 2 || mouseY >= VERSION_Y + font.lineHeight + 2) {
             debugClicks = 0;
-            commitDrafts();
-            cancelCapture();
-            page = Page.DEBUG;
-            scroll = 0;
-            rebuild(false);
+            return false;
         }
+//? if mc >= 26.4
+//?~         minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
+//?~             net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK));
+//? else
+        minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
+            net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1.0f));
+//? end
+        if (debugClicks > 0 && now - lastDebugClick >= TimeUnit.SECONDS.toNanos(1)) debugClicks = 0;
+        lastDebugClick = now;
+        if (++debugClicks == 7) openDebugPage();
         return true;
+    }
+
+    private void openDebugPage() {
+        debugClicks = titleDebugClicks = 0;
+        openPage(Page.DEBUG);
     }
 
 //? if mc >= 1.21.9
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (popupRef != null) {
+        if (popupOpen()) {
             if (event.x() < popupX || event.x() >= popupX + popupW || event.y() < popupY || event.y() >= popupY + popupH) {
-                closePopup();
+                dismissPopup();
                 return true;
             }
             for (var widget : List.copyOf(popupWidgets)) {
@@ -3495,7 +4049,16 @@ final class ErbiumScreen extends Screen {
             }
             return true;
         }
-        if ((!serverReview && debugClick(event)) || startScrollbarDrag(event)) return true;
+        boolean titleModifiers = event.hasControlDown() && event.hasAltDown() && event.hasShiftDown();
+        if (debugClick(event.x(), event.y(), event.button(), titleModifiers) || startScrollbarDrag(event)) return true;
+        if (aboutButton.mouseClicked(event, doubleClick)) {
+            setFocused(aboutButton);
+            return true;
+        }
+        if (logoButton.mouseClicked(event, doubleClick)) {
+            setFocused(logoButton);
+            return true;
+        }
         if (settingsButton.mouseClicked(event, doubleClick)) {
             setFocused(settingsButton);
             return true;
@@ -3507,6 +4070,7 @@ final class ErbiumScreen extends Screen {
             return clickWidget(event, doubleClick, navWidgets, categoriesHit ? BODY_TOP - NAV_ROW : navBottom + 5,
                 categoriesHit ? navBottom : height);
         }
+        if (onProfilesPage() && profileFooterButtons.stream().anyMatch(button -> button.mouseClicked(event, doubleClick))) return true;
         if (event.y() >= BODY_TOP) {
             if (page == Page.SETTINGS && event.y() < paneTop()) {
                 return clickWidget(event, doubleClick, settingsTabWidgets, BODY_TOP, paneTop());
@@ -3556,9 +4120,9 @@ final class ErbiumScreen extends Screen {
 //?~         lastClickAt = lastClickDouble ? 0 : now;
 //?~         lastClickX = mouseX;
 //?~         lastClickY = mouseY;
-//?~         if (popupRef != null) {
+//?~         if (popupOpen()) {
 //?~             if (mouseX < popupX || mouseX >= popupX + popupW || mouseY < popupY || mouseY >= popupY + popupH) {
-//?~                 closePopup();
+//?~                 dismissPopup();
 //?~                 return true;
 //?~             }
 //?~             for (var widget : List.copyOf(popupWidgets)) {
@@ -3569,8 +4133,16 @@ final class ErbiumScreen extends Screen {
 //?~             }
 //?~             return true;
 //?~         }
-//?~         boolean debugModifiers = Screen.hasControlDown() && Screen.hasAltDown() && Screen.hasShiftDown();
-//?~         if ((!serverReview && debugClick(mouseX, mouseY, button, debugModifiers)) || startScrollbarDrag(mouseX, mouseY, button)) return true;
+//?~         boolean titleModifiers = Screen.hasControlDown() && Screen.hasAltDown() && Screen.hasShiftDown();
+//?~         if (debugClick(mouseX, mouseY, button, titleModifiers) || startScrollbarDrag(mouseX, mouseY, button)) return true;
+//?~         if (aboutButton.mouseClicked(mouseX, mouseY, button)) {
+//?~             setFocused(aboutButton);
+//?~             return true;
+//?~         }
+//?~         if (logoButton.mouseClicked(mouseX, mouseY, button)) {
+//?~             setFocused(logoButton);
+//?~             return true;
+//?~         }
 //?~         if (settingsButton.mouseClicked(mouseX, mouseY, button)) {
 //?~             setFocused(settingsButton);
 //?~             return true;
@@ -3582,6 +4154,7 @@ final class ErbiumScreen extends Screen {
 //?~             return clickWidget(mouseX, mouseY, button, navWidgets, categoriesHit ? BODY_TOP - NAV_ROW : navBottom + 5,
 //?~                 categoriesHit ? navBottom : height);
 //?~         }
+//?~         if (onProfilesPage() && profileFooterButtons.stream().anyMatch(control -> control.mouseClicked(mouseX, mouseY, button))) return true;
 //?~         if (mouseY >= BODY_TOP) {
 //?~             if (page == Page.SETTINGS && mouseY < paneTop()) {
 //?~                 return clickWidget(mouseX, mouseY, button, settingsTabWidgets, BODY_TOP, paneTop());
@@ -3659,9 +4232,18 @@ final class ErbiumScreen extends Screen {
     @Override public boolean keyPressed(KeyEvent input) {
         if (isCapturing()) return true;
         String key = InputConstants.getKey(input).getName();
-        if (popupRef != null) {
+        if (confirmation != null) return confirmationKey(key);
+        if (profilePrompt != null && key.equals("key.keyboard.enter")) {
+            submitProfilePrompt();
+            return true;
+        }
+        if (namingProfile != null && getFocused() instanceof EditBox && key.equals("key.keyboard.enter")) {
+            setFocused(null);
+            return true;
+        }
+        if (popupOpen()) {
             if (key.equals(Shortcut.ESCAPE)) {
-                closePopup();
+                dismissPopup();
                 return true;
             }
             return super.keyPressed(input);
@@ -3712,9 +4294,18 @@ final class ErbiumScreen extends Screen {
 //?~     @Override public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
 //?~         if (isCapturing()) return true;
 //?~         String key = InputConstants.getKey(keyCode, scanCode).getName();
-//?~         if (popupRef != null) {
+//?~         if (confirmation != null) return confirmationKey(key);
+//?~         if (profilePrompt != null && key.equals("key.keyboard.enter")) {
+//?~             submitProfilePrompt();
+//?~             return true;
+//?~         }
+//?~         if (namingProfile != null && getFocused() instanceof EditBox && key.equals("key.keyboard.enter")) {
+//?~             setFocused(null);
+//?~             return true;
+//?~         }
+//?~         if (popupOpen()) {
 //?~             if (key.equals(Shortcut.ESCAPE)) {
-//?~                 closePopup();
+//?~                 dismissPopup();
 //?~                 return true;
 //?~             }
 //?~             return super.keyPressed(keyCode, scanCode, modifiers);
@@ -3813,7 +4404,7 @@ final class ErbiumScreen extends Screen {
 //?~         super.renderBackground(graphics);
 //? end
 //? end
-        if (popupRef == null && !isCapturing()) {
+        if (!popupOpen() && !isCapturing()) {
             long now = System.nanoTime();
             double panePosition = paneWheel.advance(scroll, maxScroll(), now);
             if (panePosition != scroll) {
@@ -3839,8 +4430,8 @@ final class ErbiumScreen extends Screen {
         graphics.fill(sidebar + 1, BODY_TOP - 1, width, BODY_TOP, BORDER);
         renderError(graphics);
         graphicsLine(graphics, 0, sidebar, BODY_TOP - 1);
-        int bgMouseX = popupRef != null ? -1 : mouseX;
-        int bgMouseY = popupRef != null ? -1 : mouseY;
+        int bgMouseX = popupOpen() ? -1 : mouseX;
+        int bgMouseY = popupOpen() ? -1 : mouseY;
         renderNav(graphics, bgMouseX, bgMouseY, delta);
         int curPaneTop = paneTop();
         int curPaneBottom = paneBottom();
@@ -3870,7 +4461,7 @@ final class ErbiumScreen extends Screen {
         }
         graphics.disableScissor();
         clipArea = ClipArea.FREE;
-        if (page == Page.SETTINGS && settingsTab == SettingsTab.ABOUT) {
+        if (page == Page.ABOUT) {
             int footerTop = curPaneBottom;
             graphicsLine(graphics, sidebar + 1, width, footerTop);
             Component license = label("about.license");
@@ -3938,8 +4529,32 @@ final class ErbiumScreen extends Screen {
         buildPopup();
     }
 
+    private boolean popupOpen() { return confirmation != null || popupRef != null || profileMenu != null || profilePrompt != null; }
+
+    private void dismissPopup() {
+        if (confirmation == null) closePopup();
+        else resolveConfirmation(null);
+    }
+
+    private boolean confirmationKey(String key) {
+        if (key.equals(Shortcut.ESCAPE)) dismissPopup();
+        else if (key.equals("key.keyboard.tab")) {
+            int next = (popupWidgets.indexOf(getFocused()) + 1) % popupWidgets.size();
+            setFocused(popupWidgets.get(next));
+        } else if (key.equals("key.keyboard.enter") || key.equals("key.keyboard.space")) {
+            if (getFocused() == popupWidgets.get(0)) resolveConfirmation(true);
+            else if (getFocused() == popupWidgets.get(1)) resolveConfirmation(false);
+            else if (getFocused() == popupWidgets.get(2)) dismissPopup();
+        }
+        return true;
+    }
+
     private void closePopup() {
         cancelCapture();
+        confirmation = null;
+        profileMenu = null;
+        profilePrompt = null;
+        profilePromptField = null;
         popupRef = null;
         popupRow = null;
         clearPopupWidgets();
@@ -3954,6 +4569,18 @@ final class ErbiumScreen extends Screen {
     private void buildPopup() {
         clearPopupWidgets();
         popupRow = null;
+        if (profilePrompt != null) {
+            buildProfilePrompt();
+            return;
+        }
+        if (profileMenu != null) {
+            buildProfileMenu();
+            return;
+        }
+        if (confirmation != null) {
+            buildConfirmation();
+            return;
+        }
         if (popupRef == null) return;
         var row = allRows.stream().filter(r -> r.ref().equals(popupRef) && (r.isMalilib() || r.ref().startsWith("ipn:"))).findFirst().orElse(null);
         if (row == null) {
@@ -3966,7 +4593,7 @@ final class ErbiumScreen extends Screen {
             return;
         }
         var entry = row.malilib();
-        var s = entry.settings();
+        var s = client.thirdParty.maLiLibSettings(row);
         List<Component> labels = new ArrayList<>();
         labels.add(label("malilib.opt.context"));
         labels.add(label("malilib.opt.activate_on"));
@@ -3987,7 +4614,7 @@ final class ErbiumScreen extends Screen {
         popupWidgets.add(close);
         if (entry.settingsModified()) {
             var reset = new ResetButton(label("reset_binding"), closeX - 20, popupY + 5, 18,
-                () -> update(() -> MaLiLibKeys.resetSettings(entry)));
+                () -> update(() -> client.thirdParty.resetMaLiLibSettings(row)));
             setThemedTooltip(reset, label("reset"));
             addWidget(reset);
             popupWidgets.add(reset);
@@ -3997,26 +4624,26 @@ final class ErbiumScreen extends Screen {
         int rowW = popupW - 20;
         int y = popupY + 30;
         addPopupCycle(label("malilib.opt.context"), label("malilib.context." + s.context().name().toLowerCase(Locale.ROOT)),
-            rowX, y, rowW, controlWidth, () -> update(() -> MaLiLibKeys.updateSettings(entry, s.withContext(s.context().next()))));
+            rowX, y, rowW, controlWidth, () -> update(() -> client.thirdParty.maLiLibSettings(row, s.withContext(s.context().next()))));
         y += 24;
         addPopupCycle(label("malilib.opt.activate_on"), label("malilib.trigger." + s.activateOn().name().toLowerCase(Locale.ROOT)),
-            rowX, y, rowW, controlWidth, () -> update(() -> MaLiLibKeys.updateSettings(entry, s.withActivateOn(s.activateOn().next()))));
+            rowX, y, rowW, controlWidth, () -> update(() -> client.thirdParty.maLiLibSettings(row, s.withActivateOn(s.activateOn().next()))));
         y += 24;
         addPopupCheckbox(label("malilib.opt.allow_extra"), rowX, y, rowW, s.allowExtraKeys(),
-            () -> update(() -> MaLiLibKeys.updateSettings(entry, s.withAllowExtraKeys(!s.allowExtraKeys()))));
+            () -> update(() -> client.thirdParty.maLiLibSettings(row, s.withAllowExtraKeys(!s.allowExtraKeys()))));
         y += 24;
         addPopupCheckbox(label("malilib.opt.order_sensitive"), rowX, y, rowW, s.orderSensitive(),
-            () -> update(() -> MaLiLibKeys.updateSettings(entry, s.withOrderSensitive(!s.orderSensitive()))));
+            () -> update(() -> client.thirdParty.maLiLibSettings(row, s.withOrderSensitive(!s.orderSensitive()))));
         y += 24;
         addPopupCheckbox(label("malilib.opt.exclusive"), rowX, y, rowW, s.exclusive(),
-            () -> update(() -> MaLiLibKeys.updateSettings(entry, s.withExclusive(!s.exclusive()))));
+            () -> update(() -> client.thirdParty.maLiLibSettings(row, s.withExclusive(!s.exclusive()))));
         y += 24;
         addPopupCheckbox(label("malilib.opt.cancel"), rowX, y, rowW, s.cancel(),
-            () -> update(() -> MaLiLibKeys.updateSettings(entry, s.withCancel(!s.cancel()))));
+            () -> update(() -> client.thirdParty.maLiLibSettings(row, s.withCancel(!s.cancel()))));
         y += 24;
         if (s.supportsAllowEmpty()) {
             addPopupCheckbox(label("malilib.opt.allow_empty"), rowX, y, rowW, s.allowEmpty(),
-                () -> update(() -> MaLiLibKeys.updateSettings(entry, s.withAllowEmpty(!s.allowEmpty()))));
+                () -> update(() -> client.thirdParty.maLiLibSettings(row, s.withAllowEmpty(!s.allowEmpty()))));
         }
     }
 
@@ -4032,7 +4659,7 @@ final class ErbiumScreen extends Screen {
     }
 
     private void buildIpnPopup(ClientErbium.Row row) {
-        var settings = IpnKeys.settings(row.ref());
+        var settings = client.thirdParty.ipnSettings(row);
         int count = Math.max(3, settings.alternatives().size());
         List<Component> names = List.of(label("malilib.opt.activate_on"), label("malilib.opt.context"),
             label("malilib.opt.allow_extra"), label("malilib.opt.order_sensitive"), label("ipn.modifier"));
@@ -4050,9 +4677,9 @@ final class ErbiumScreen extends Screen {
             int index = i;
             Object value = settings.values().get(i);
             addPopupCycle(names.get(i), ipnSettingValue(i, value), x, y, w - 24, controlWidth,
-                () -> update(() -> IpnKeys.changeSetting(row.ref(), index, false)));
+                () -> update(() -> client.thirdParty.changeIpnSetting(row, index, false)));
             popupReset(x + w - 20, y, !value.equals(settings.defaults().get(i)),
-                () -> update(() -> IpnKeys.changeSetting(row.ref(), index, true)));
+                () -> update(() -> client.thirdParty.changeIpnSetting(row, index, true)));
         }
         for (int i = 0; i < count; i++, y += 20) {
             int index = i;
@@ -4069,7 +4696,7 @@ final class ErbiumScreen extends Screen {
                 });
             if (ref.equals(recording)) recordingButton = (OutlineButton) popupWidgets.get(popupWidgets.size() - 1);
             popupReset(x + w - 20, y, key != null,
-                () -> update(() -> IpnKeys.changeAlternative(row.ref(), index, null)));
+                () -> update(() -> client.thirdParty.changeIpnAlternative(row, index, null)));
         }
     }
 
@@ -4126,7 +4753,7 @@ final class ErbiumScreen extends Screen {
 //? else
 //?~     private void renderPopup(GuiGraphics g, int mouseX, int mouseY, float delta) {
 //? end
-        if (popupRef == null || popupRow == null) return;
+        if (!popupOpen()) return;
 //? if mc >= 1.21.6 && mc < 26
 //?~         g.nextStratum();
 //? elif mc < 1.21.6
@@ -4141,13 +4768,25 @@ final class ErbiumScreen extends Screen {
         g.fill(popupX + popupW - 1, popupY + 1, popupX + popupW, popupY + popupH - 1, TOOLTIP_BORDER);
         graphicsLine(g, popupX + 8, popupX + popupW - 8, popupY + 26);
         var row = popupRow;
-        int maxTitle = Math.max(16, popupW - (row.malilib() != null && row.malilib().settingsModified() ? 56 : 36));
-        Component titleComp = Component.literal(row.name());
+        int maxTitle = Math.max(16, popupW - (row != null && row.malilib() != null && row.malilib().settingsModified() ? 56 : 36));
+        Component titleComp = profilePrompt != null ? profilePrompt.title() : profileMenu != null ? Component.literal(profileMenu.name())
+            : confirmation != null ? confirmation.title() : Component.literal(row.name());
 //? if mc >= 26
         g.text(font, fitText(titleComp, maxTitle, popupX + 10, popupY + 6, maxTitle, 16, titleComp), popupX + 10, popupY + 10, ACCENT);
 //? else
 //?~         g.drawString(font, fitText(titleComp, maxTitle, popupX + 10, popupY + 6, maxTitle, 16, titleComp), popupX + 10, popupY + 10, ACCENT);
 //? end
+        if (confirmation != null) {
+            int lineY = popupY + 34;
+            for (var line : confirmationLines) {
+//? if mc >= 26
+                g.text(font, line, popupX + 10, lineY, INK);
+//? else
+//?~                 g.drawString(font, line, popupX + 10, lineY, INK);
+//? end
+                lineY += font.lineHeight + 2;
+            }
+        }
 //? if mc >= 26
         for (var widget : popupWidgets) extractWidget26(widget, g, mouseX, mouseY, delta);
 //? else
@@ -4243,6 +4882,12 @@ final class ErbiumScreen extends Screen {
 
     private List<Component> hoveredTooltip(int mouseX, int mouseY) {
         if (!client.conflictOptions().showTooltips()) return null;
+        if (!popupOpen() && page == Page.SETTINGS && mouseY >= BODY_TOP && mouseY < paneTop()) {
+            for (var tab : settingsTabWidgets) {
+                if (mouseX >= tab.getX() && mouseX < tab.getX() + tab.getWidth()
+                        && mouseY >= tab.getY() && mouseY < tab.getY() + tab.getHeight()) return tooltips.get(tab);
+            }
+        }
         List<Component> widgetTip = hoveredWidgetTooltip(mouseX, mouseY);
         Component clipTip = hoveredClip(mouseX, mouseY);
         if (widgetTip == null || widgetTip.isEmpty()) {
@@ -4260,22 +4905,22 @@ final class ErbiumScreen extends Screen {
     }
 
     private List<Component> hoveredWidgetTooltip(int mouseX, int mouseY) {
-        if (popupRef != null) {
+        if (popupOpen()) {
             for (var widget : popupWidgets) {
                 if (widget.isMouseOver(mouseX, mouseY) && tooltips.containsKey(widget)) return tooltips.get(widget);
             }
             return null;
         }
+        if (onProfilesPage()) {
+            for (var button : profileFooterButtons) {
+                if (button.isMouseOver(mouseX, mouseY)) return tooltips.get(button);
+            }
+        }
         if (leaveServer != null && leaveServer.isMouseOver(mouseX, mouseY) && tooltips.containsKey(leaveServer)) {
             return tooltips.get(leaveServer);
         }
-        for (AbstractWidget top : List.of(done, conflictFilter, sortButton, settingsButton)) {
+        for (AbstractWidget top : List.of(done, conflictFilter, sortButton, settingsButton, logoButton, aboutButton)) {
             if (top != null && top.isMouseOver(mouseX, mouseY) && tooltips.containsKey(top)) return tooltips.get(top);
-        }
-        if (mouseX >= sidebar && page == Page.SETTINGS && mouseY >= BODY_TOP && mouseY < paneTop()) {
-            for (var widget : settingsTabWidgets) {
-                if (widget.isMouseOver(mouseX, mouseY) && tooltips.containsKey(widget)) return tooltips.get(widget);
-            }
         }
         if (mouseX >= sidebar && mouseY >= paneTop() && mouseY < paneBottom()) {
             for (var widget : paneWidgets) {
@@ -4387,7 +5032,7 @@ final class ErbiumScreen extends Screen {
         if (page == Page.SETTINGS) {
             int top = paneTop() + 6 - (int) scroll;
             switch (settingsTab) {
-                case GENERAL, CONFLICTS -> {}
+                case GENERAL, PERSONALIZATION, PROFILES -> {}
                 case BINDINGS -> {
                     var rows = erbiumBindings();
                     for (int i = 0; i < rows.size(); i++) {
@@ -4403,11 +5048,11 @@ final class ErbiumScreen extends Screen {
 //? end
                     }
                 }
-                case PERSONALIZATION -> {
+                case CONFLICTS -> {
                     int w = right - left;
                     int sepW = Math.min(120, Math.max(60, w / 3));
                     int labelW = Math.max(8, w - sepW - 8);
-                    int headerSepY = top + 52;
+                    int headerSepY = top + 130;
                     if (visible(headerSepY)) {
                         Component headerSepLabel = label("conflict_header_separator");
 //? if mc >= 26
@@ -4416,7 +5061,7 @@ final class ErbiumScreen extends Screen {
 //?~                         g.drawString(font, fitText(headerSepLabel, labelW, left, headerSepY, labelW, 20, headerSepLabel), left, headerSepY + 6, INK);
 //? end
                     }
-                    int sepY = top + 78;
+                    int sepY = top + 156;
                     if (visible(sepY)) {
                         Component sepLabel = label("conflict_separator");
 //? if mc >= 26
@@ -4426,38 +5071,40 @@ final class ErbiumScreen extends Screen {
 //? end
                     }
                 }
-                case ABOUT -> {
-                    graphicsLine(g, left, right, top + 46);
+            }
+            return;
+        }
+        if (page == Page.ABOUT) {
+            int top = paneTop() + 6 - (int) scroll;
+        graphicsLine(g, left, right, top + 46);
 //? if mc >= 26
-                    g.text(font, label("about.authors"), left, top + 54, ACCENT);
-                    g.text(font, fitText(Component.literal(AUTHORS), Math.max(8, right - left)), left, top + 68, INK);
+        g.text(font, label("about.authors"), left, top + 54, ACCENT);
+        g.text(font, fitText(Component.literal(AUTHORS), Math.max(8, right - left)), left, top + 68, INK);
 //? else
 //?~                     g.drawString(font, label("about.authors"), left, top + 54, ACCENT);
 //?~                     g.drawString(font, fitText(Component.literal(AUTHORS), Math.max(8, right - left)), left, top + 68, INK);
 //? end
-                    graphicsLine(g, left, right, top + 84);
-                    if (!creditsCollapsed) {
-                        int sodiumY = top + 114;
-                        if (visible(sodiumY)) {
-                            int sodiumW = Math.min(right - left, font.width("Sodium") + 32);
-                            int descX = left + sodiumW + 6;
-                            int descW = Math.max(8, right - descX);
-                            Component desc = Component.literal("- ").append(label("about.credits_sodium"));
+        graphicsLine(g, left, right, top + 84);
+        if (!creditsCollapsed) {
+            int sodiumY = top + 114;
+            if (visible(sodiumY)) {
+                int sodiumW = Math.min(right - left, font.width("Sodium") + 32);
+                int descX = left + sodiumW + 6;
+                int descW = Math.max(8, right - descX);
+                Component desc = Component.literal("- ").append(label("about.credits_sodium"));
 //? if mc >= 26
-                            g.text(font, fitText(desc, descW, descX, sodiumY, descW, 20, desc), descX, sodiumY + 6, MUTED);
+                g.text(font, fitText(desc, descW, descX, sodiumY, descW, 20, desc), descX, sodiumY + 6, MUTED);
 //? else
 //?~                             g.drawString(font, fitText(desc, descW, descX, sodiumY, descW, 20, desc), descX, sodiumY + 6, MUTED);
 //? end
-                        }
-                    }
-                    int linksTop = top + (creditsCollapsed ? 120 : 144);
+            }
+        }
+        int linksTop = top + (creditsCollapsed ? 120 : 144);
 //? if mc >= 26
-                    g.text(font, label("about.links"), left, linksTop, ACCENT);
+        g.text(font, label("about.links"), left, linksTop, ACCENT);
 //? else
 //?~                     g.drawString(font, label("about.links"), left, linksTop, ACCENT);
 //? end
-                }
-            }
             return;
         }
 //? if mc >= 26
@@ -4529,13 +5176,81 @@ final class ErbiumScreen extends Screen {
         g.fill(x, top, x + 2, top + thumb, MUTED);
     }
 
+    private void showConfirmation(Component title, Component message, Component yes, Component no,
+                                  java.util.function.Consumer<Boolean> action) {
+        cancelCapture();
+        setDragging(false);
+        setFocused(null);
+        confirmation = new Confirmation(title, message, yes, no, action);
+        buildPopup();
+    }
+
+    private void buildConfirmation() {
+        popupW = Math.min(Math.max(1, width - 16), 300);
+        confirmationLines = font.split(confirmation.message(), Math.max(1, popupW - 20));
+        popupH = 66 + confirmationLines.size() * (font.lineHeight + 2);
+        popupX = (width - popupW) / 2;
+        popupY = Math.max(8, (height - popupH) / 2);
+        int left = popupX + 10;
+        int buttonY = popupY + popupH - 30;
+        int buttonWidth = Math.max(1, (popupW - 26) / 2);
+        var yes = new OutlineButton(confirmation.yes(), left, buttonY, buttonWidth, ButtonStyle.STANDARD,
+            () -> resolveConfirmation(true));
+        var no = new OutlineButton(confirmation.no(), left + buttonWidth + 6, buttonY, buttonWidth, ButtonStyle.STANDARD,
+            () -> resolveConfirmation(false));
+        var close = new PopupCloseButton(popupX + popupW - 24, popupY + 5, () -> resolveConfirmation(null));
+        setThemedTooltip(close, label("close"));
+        for (var button : List.of(yes, no, close)) {
+            addWidget(button);
+            popupWidgets.add(button);
+        }
+    }
+
+    private void resolveConfirmation(Boolean answer) {
+        if (confirmation == null) return;
+        var action = confirmation.action();
+        confirmation = null;
+        buildPopup();
+        if (answer != null) action.accept(answer);
+    }
+
+    private void confirmReset(Component title, Runnable action) {
+        if (!commitDrafts()) return;
+        showConfirmation(title, label("profile_confirm_reset"),
+            Component.translatable("gui.yes"), Component.translatable("gui.cancel"),
+            confirmed -> { if (confirmed) action.run(); });
+    }
+
+    private void finishProfileChanges(Runnable next) {
+        if (!commitDrafts()) return;
+        if (!client.defaultChangesPending()) {
+            next.run();
+            return;
+        }
+        showConfirmation(label("profiles.save_default_title"), label("profiles.save_default_prompt"),
+            label("profiles.sync_user"), label("profile_save_only"), sync -> {
+                try {
+                    if (sync) client.syncDefaultToUser();
+                    else client.saveDefaultOnly();
+                    next.run();
+                } catch (IOException | IllegalArgumentException failure) {
+                    showError(label("save_failed", failure.getMessage()));
+                }
+            });
+    }
+
     @Override public void removed() {
+        if (namingProfile != null) setFocused(null);
+        pressedProfile = null;
         commitDrafts();
         Compats.flushAll();
         super.removed();
     }
 
     @Override public boolean shouldCloseOnEsc() { return !serverReview; }
-    @Override public void onClose() { if (!serverReview && commitDrafts()) client.screen(parent); }
+    @Override public void onClose() {
+        if (serverReview) return;
+        finishProfileChanges(() -> client.screen(parent));
+    }
     @Override public boolean isPauseScreen() { return true; }
 }

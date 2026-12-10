@@ -52,7 +52,9 @@ public final class ErbiumPlugin extends JavaPlugin implements Listener {
 
     private static final class Session {
         final List<Definition> definitions;
-        final String fingerprint;
+        final BindingProtocol.DefinitionSet fullDefinitions;
+        final BindingProtocol.DefinitionSet legacyDefinitions;
+        BindingProtocol.DefinitionSet selectedDefinitions;
         final BindingProtocol.Callbacks callbacks;
         boolean requested;
         boolean ready;
@@ -60,7 +62,9 @@ public final class ErbiumPlugin extends JavaPlugin implements Listener {
 
         Session(List<Definition> definitions) {
             this.definitions = List.copyOf(definitions);
-            fingerprint = RemoteBindings.fingerprint(this.definitions);
+            fullDefinitions = new BindingProtocol.DefinitionSet(this.definitions);
+            legacyDefinitions = fullDefinitions.forLegacyClient();
+            selectedDefinitions = legacyDefinitions;
             callbacks = new BindingProtocol.Callbacks(this.definitions);
         }
     }
@@ -128,8 +132,12 @@ public final class ErbiumPlugin extends JavaPlugin implements Listener {
         var session = new Session(all);
         sessions.put(id, session);
         try {
-            send(player, BindingProtocol.HELLO,
-                new BindingProtocol.Offer(session.fingerprint, config.refreshCooldownSeconds())::write);
+            int cooldown = config.refreshCooldownSeconds();
+            if (session.fullDefinitions != session.legacyDefinitions) {
+                send(player, BindingProtocol.EXTENDED_OFFER,
+                    new BindingProtocol.Offer(session.fullDefinitions.fingerprint(), cooldown)::write);
+            }
+            send(player, BindingProtocol.HELLO, new BindingProtocol.Offer(session.legacyDefinitions.fingerprint(), cooldown)::write);
         } catch (IOException | RuntimeException e) {
             fail(player, e);
         }
@@ -143,9 +151,10 @@ public final class ErbiumPlugin extends JavaPlugin implements Listener {
             int kind = data.readUnsignedByte();
             BindingProtocol.readBodyLength(data);
             switch (kind) {
-                case BindingProtocol.REQUEST -> {
+                case BindingProtocol.REQUEST, BindingProtocol.EXTENDED_REQUEST -> {
                     if (session.requested) return;
                     var request = BindingProtocol.Request.read(data);
+                    session.selectedDefinitions = kind == BindingProtocol.EXTENDED_REQUEST ? session.fullDefinitions : session.legacyDefinitions;
                     session.requested = true;
                     if (!request.cached()) sendDefinitions(player, session);
                 }
@@ -182,11 +191,11 @@ public final class ErbiumPlugin extends JavaPlugin implements Listener {
     }
 
     private static Set<String> readEnabled(DataInputStream data, Session session) throws IOException {
-        return BindingProtocol.readSelection(data, session.fingerprint, session.callbacks);
+        return BindingProtocol.readSelection(data, session.selectedDefinitions.fingerprint(), session.callbacks);
     }
 
     private void sendDefinitions(Player player, Session session) throws IOException {
-        byte[] definitions = BindingProtocol.encode(out -> ServerBindingStore.encode(out, session.definitions));
+        byte[] definitions = BindingProtocol.encode(out -> ServerBindingStore.encode(out, session.selectedDefinitions.definitions()));
         BindingProtocol.sendDefinitionChunks(definitions, writer -> send(player, BindingProtocol.DEFINITIONS, writer));
     }
 
