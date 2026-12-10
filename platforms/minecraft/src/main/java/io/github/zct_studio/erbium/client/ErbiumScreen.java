@@ -1801,7 +1801,7 @@ final class ErbiumScreen extends Screen {
         if (filter.isEmpty()) return true;
         Draft draft = drafts.get(row.ref());
         String name = draft == null ? row.name() : draft.name();
-        String value = row.category() + " " + name + " " + bindingText(row, displayShortcut(row.shortcut())).getString();
+        String value = row.category() + " " + name + " " + bindingText(row, displayShortcut(row.shortcut()), row.shortcut() != null).getString();
         if (row.malilib() != null) value += " " + row.malilib().subCategory() + " " + MaLiLibKeys.providerName();
         if (row.rei() != null) value += " rei";
         if (isToolbarActivator(row)) value += " " + String.join(" ", hotbarLabels);
@@ -2969,7 +2969,8 @@ final class ErbiumScreen extends Screen {
         return Component.literal(text).withStyle(ChatFormatting.GRAY);
     }
 
-    private Component bindingText(ClientErbium.Row row, String editable) {
+    private Component bindingText(ClientErbium.Row row, String editable, boolean hasKeys) {
+        if (!hasKeys) return Component.literal(editable);
         String ref = row.ref();
         if (ref.startsWith("minecraft:key.debug.") && !ref.equals("minecraft:key.debug.overlay")
                 && !ref.equals("minecraft:key.debug.modifier")) {
@@ -2984,9 +2985,10 @@ final class ErbiumScreen extends Screen {
     private OutlineButton bindingButton(ClientErbium.Row row, int x, int y, int width) {
         boolean selected = row.ref().equals(recording) && !redirectTarget;
         String editable = selected ? captureLabel().getString() : displayShortcut(row.shortcut());
-        OutlineButton button = control(bindingText(row, editable),
+        boolean hasKeys = selected ? hasCapturedKeys() : row.shortcut() != null;
+        OutlineButton button = control(bindingText(row, editable, hasKeys),
             x, y, width, () -> startCapture(row, false));
-        button.cycleHotbar = isToolbarActivator(row);
+        button.cycleHotbar = hasKeys && isToolbarActivator(row);
         if (selected) {
             recordingButton = button;
             return button;
@@ -3195,7 +3197,12 @@ final class ErbiumScreen extends Screen {
 
     private Component captureLabel() {
         if (captured.isEmpty()) return label("capture");
+        if (captured.size() == 1 && captured.contains(Shortcut.ESCAPE)) return label("unbound");
         return Component.literal(String.join(" + ", captured.stream().map(ErbiumScreen::displayKey).toList()));
+    }
+
+    private boolean hasCapturedKeys() {
+        return !captured.isEmpty() && !(captured.size() == 1 && captured.contains(Shortcut.ESCAPE));
     }
 
     boolean isCapturing() { return recording != null; }
@@ -3211,8 +3218,12 @@ final class ErbiumScreen extends Screen {
             if (recordingButton != null) {
                 Component capturedLabel = captureLabel();
                 var row = allRows.stream().filter(candidate -> candidate.ref().equals(recording)).findFirst();
+                boolean hasKeys = hasCapturedKeys();
+                if (recordingButton instanceof OutlineButton button) {
+                    button.cycleHotbar = !redirectTarget && hasKeys && row.filter(ErbiumScreen::isToolbarActivator).isPresent();
+                }
                 recordingButton.setMessage(redirectTarget || row.isEmpty() ? capturedLabel
-                    : bindingText(row.get(), capturedLabel.getString()));
+                    : bindingText(row.get(), capturedLabel.getString(), hasKeys));
             }
         } else if (action == InputConstants.RELEASE && !captured.isEmpty()) {
             held.remove(key);

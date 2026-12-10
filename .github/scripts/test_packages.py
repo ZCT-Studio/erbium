@@ -9,8 +9,21 @@ import unittest
 import zipfile
 
 from package_mod import BUKKIT_COMMON, COMMON, DESCRIPTORS, MANIFEST, entries, package
-from release_plan import make_plan, notes_for, plan, read_catalog
+from release_plan import make_plan, notes_for, plan
 from publish_release import curseforge_versions, ordered_storefront, storefront_loaders
+
+
+# Keep planner scenarios independent of the versions enabled for release.
+MOD_LOADERS = ["fabric", "quilt", "forge", "neoforge"]
+BUKKIT_LOADERS = ["bukkit", "spigot", "paper", "purpur", "folia"]
+RELEASE_CATALOG = {
+    "platformGroups": {"mod": MOD_LOADERS, "plugin": BUKKIT_LOADERS},
+    "versions": {"26.1": ["mod", "plugin"], "26.2": ["mod", "plugin"]},
+    "merges": [
+        {"games": ["26.1", "26.2"], "loaders": ["mod"]},
+        {"games": ["26.1", "26.2"], "loaders": ["plugin"]},
+    ],
+}
 
 
 class PackageTests(unittest.TestCase):
@@ -104,28 +117,18 @@ class PackageTests(unittest.TestCase):
         self.assertFalse((self.root / "out").exists())
 
     def test_release_plan_uses_same_filename_and_exact_storefront_games(self):
-        catalog = read_catalog(";lists/release.json5")
-        plan = make_plan(catalog, "0.1.0-alpha.1", False, "")
-        job = next(job for job in plan["jobs"] if job["loader"] == "universal" and "26.3" in job["games"])
-        self.assertEqual(job["assets"][0]["paths"], ["erbium-v0.1.0-alpha.1+universal26.1.jar"])
-        self.assertEqual(storefront_loaders(job), ["fabric", "quilt", "forge", "neoforge"])
-        self.assertEqual(curseforge_versions(job), ["26.1", "26.1.1", "26.1.2", "26.2", "26.3", "Fabric", "Quilt", "Forge", "NeoForge", "Client", "Server"])
-
-        bukkit_job = next(job for job in plan["jobs"] if job["loader"] == "bukkit")
-        self.assertEqual(bukkit_job["target"], "bukkitMerged1.20")
-        self.assertEqual(bukkit_job["build_loaders"], "bukkit")
-        self.assertEqual(bukkit_job["assets"][0]["paths"], ["erbium-v0.1.0-alpha.1+bukkitMerged1.20.jar"])
-        self.assertEqual(storefront_loaders(bukkit_job), ["bukkit", "spigot", "paper", "purpur", "folia"])
-        self.assertIn("1.20", bukkit_job["games"])
-        self.assertIn("26.4", bukkit_job["games"])
-        self.assertNotIn("26.4", job["games"])
-        new_mod_job = next(job for job in plan["jobs"] if job["target"] == "universal26.4")
-        self.assertEqual(new_mod_job["games"], ["26.4"])
-        self.assertEqual(new_mod_job["assets"][0]["paths"], ["erbium-v0.1.0-alpha.1+universal26.4.jar"])
-        self.assertEqual(storefront_loaders(new_mod_job), ["fabric", "quilt", "forge", "neoforge"])
-        self.assertEqual(curseforge_versions(new_mod_job), ["26.4", "Fabric", "Quilt", "Forge", "NeoForge", "Client", "Server"])
-        ordered = ordered_storefront([(entry, entry["assets"][0], []) for entry in plan["jobs"]])
-        self.assertEqual(len(ordered), len(plan["jobs"]))
+        result = make_plan(RELEASE_CATALOG, "0.1.0-alpha.1", False, "")
+        mod, plugin = result["jobs"]
+        self.assertEqual(mod["assets"][0]["paths"], ["erbium-v0.1.0-alpha.1+universal26.1.jar"])
+        self.assertEqual(storefront_loaders(mod), MOD_LOADERS)
+        self.assertEqual(curseforge_versions(mod), ["26.1", "26.2", "Fabric", "Quilt", "Forge", "NeoForge", "Client", "Server"])
+        self.assertEqual(plugin["assets"][0]["paths"], ["erbium-v0.1.0-alpha.1+bukkitMerged26.1.jar"])
+        self.assertEqual(storefront_loaders(plugin), BUKKIT_LOADERS)
+        self.assertEqual(curseforge_versions(plugin), ["26.1", "26.2"])
+        self.assertCountEqual(
+            [job["target"] for job, _, _ in ordered_storefront([(job, job["assets"][0], []) for job in result["jobs"]])],
+            ["universal26.1", "bukkitMerged26.1"],
+        )
 
     def test_release_notes_link_to_the_release_commit(self):
         notes = notes_for(
@@ -136,33 +139,19 @@ class PackageTests(unittest.TestCase):
         self.assertNotIn("Unreleased", notes)
 
     def test_default_release_uses_merges_with_multi_version_storefront_metadata(self):
-        catalog = read_catalog(";lists/release.json5")
+        catalog = RELEASE_CATALOG
         changelog = "## [0.1.0-alpha.1]\n\n- Alpha\n<br> 内测\n"
         prev = {"mod": {"version": "0.0.1", "overrides": {}}}
         current = {"mod": {"version": "0.1.0-alpha.1", "overrides": {}}}
 
         rel = plan(current, catalog, prev, "", [";lists/version.json5"], changelog)
         self.assertTrue(rel["should_release"])
-        self.assertEqual(
-            [j["target"] for j in rel["jobs"]],
-            ["universal1.20", "universal1.21", "universal1.21.9", "universal26.1", "universal26.4", "bukkitMerged1.20"],
-        )
+        self.assertCountEqual([job["target"] for job in rel["jobs"]], ["universal26.1", "bukkitMerged26.1"])
         self.assertTrue(rel["tags"]["components"][0]["prerelease"])
         self.assertTrue(rel["tags"]["time"])
-        # Third-party platforms receive all Minecraft versions in each merge group.
-        u26 = next(j for j in rel["jobs"] if j["target"] == "universal26.1")
-        self.assertEqual(u26["games"], ["26.1", "26.1.1", "26.1.2", "26.2", "26.3"])
-        self.assertEqual(
-            curseforge_versions(u26),
-            ["26.1", "26.1.1", "26.1.2", "26.2", "26.3", "Fabric", "Quilt", "Forge", "NeoForge", "Client", "Server"],
-        )
-        bukkit = next(j for j in rel["jobs"] if j["target"] == "bukkitMerged1.20")
-        self.assertEqual(len(bukkit["games"]), 13)
-        self.assertEqual(storefront_loaders(bukkit), ["bukkit", "spigot", "paper", "purpur", "folia"])
-        self.assertEqual(curseforge_versions(bukkit), bukkit["games"])
 
     def test_only_changed_component_builds(self):
-        catalog = read_catalog(";lists/release.json5")
+        catalog = RELEASE_CATALOG
         previous = {"mod": {"version": "1.0.0"}, "plugin": {"version": "2.0.0"}}
         for changed, version in (("mod", "1.0.1"), ("plugin", "2.0.1")):
             current = dict(previous, **{changed: {"version": version}})
@@ -175,24 +164,20 @@ class PackageTests(unittest.TestCase):
         forced = plan(previous, catalog, previous, "[force-release]", [], "## [1.0.0]\n\n- Release\n<br> 发布\n")
         self.assertTrue(forced["should_build"])
         self.assertTrue(forced["should_release"])
-        self.assertEqual(len(forced["jobs"]), 6)
+        self.assertEqual({asset["release_component"] for job in forced["jobs"] for asset in job["assets"]}, {"mod", "plugin"})
 
     def test_no_merge_jars_splits_release_into_individual_targets(self):
-        catalog = read_catalog(";lists/release.json5")
+        catalog = RELEASE_CATALOG
         changelog = "## [0.1.0-alpha.1]\n\n- Alpha\n<br> 内测\n"
         prev = {"mod": {"version": "0.0.1", "overrides": {}}}
         current = {"mod": {"version": "0.1.0-alpha.1", "overrides": {}}}
 
         split = plan(current, catalog, prev, "[no-merge-jars]", [";lists/version.json5"], changelog)
         self.assertTrue(split["should_release"])
-        targets = [j["target"] for j in split["jobs"]]
-        self.assertEqual(len(targets), 50)
-        self.assertIn("fabric1.20", targets)
-        self.assertIn("forge1.20", targets)
-        self.assertIn("bukkit1.20", targets)
-        self.assertIn("neoforge26.3", targets)
-        for loader in ("fabric", "forge", "neoforge", "bukkit"):
-            self.assertIn(f"{loader}26.4", targets)
+        self.assertCountEqual(
+            [job["target"] for job in split["jobs"]],
+            [f"{loader}{game}" for loader in ("fabric", "forge", "neoforge", "bukkit") for game in ("26.1", "26.2")],
+        )
         for job in split["jobs"]:
             self.assertEqual(len(job["games"]), 1)
             storefront_loaders(job)
@@ -200,5 +185,5 @@ class PackageTests(unittest.TestCase):
         narrow = plan(current, catalog, prev, "[force-release] [no-targets-bukkit]", [], changelog)
         self.assertEqual(
             [j["target"] for j in narrow["jobs"]],
-            ["universal1.20", "universal1.21", "universal1.21.9", "universal26.1", "universal26.4"],
+            ["universal26.1"],
         )

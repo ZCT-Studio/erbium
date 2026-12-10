@@ -18,7 +18,17 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 - The third-party provider label now displays libIPN.
 <br> 第三方提供方名称现显示为 libIPN。
 
+### Fixed / 修复
+
+- Pressing Esc alone while recording a shortcut immediately previews it as unbound.
+<br> 录制快捷键时单独按下 Esc 会立即预览为未绑定。
+  - [GitHub#2]
+
+- Unbound shortcuts no longer display fixed debug modifiers or cycling hotbar keys.
+<br> 未绑定的快捷键不再显示固定调试修饰键或轮换的快捷栏按键。
+
 [GitHub#1]: https://github.com/ZCT-Studio/erbium/issues/1
+[GitHub#2]: https://github.com/ZCT-Studio/erbium/issues/2
 
 ## [1.0.0] - 2026-12-08
 

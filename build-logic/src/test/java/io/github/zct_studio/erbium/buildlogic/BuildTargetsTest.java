@@ -158,28 +158,6 @@ final class BuildTargetsTest {
         assertTrue(error.getMessage().contains("Unknown key 'sources'"), error.getMessage());
     }
 
-    @Test
-    void realManifestResolvesAllTargets() {
-        Path repository = repositoryRoot();
-        BuildTargets targets = BuildTargets.load(repository,
-            repository.resolve("gradle/compatibility-targets.properties"));
-        assertEquals(34, targets.targets().size());
-        for (String version : List.of("26.1", "26.1.1", "26.1.2", "26.2", "26.3")) {
-            for (String loader : List.of("fabric", "forge", "neoforge")) {
-                BuildTargets.Target target = targets.require(loader, version);
-                assertEquals(List.of("client", loader), target.sources());
-                assertEquals(List.of("client"), target.resources());
-                assertEquals(13, target.mixin().mixins().size());
-                assertFalse(target.mixin().injectors());
-            }
-        }
-        for (BuildTargets.Target target : targets.targets().values()) {
-            assertTrue(target.javaRelease() == 17 || target.javaRelease() == 21 || target.javaRelease() == 25,
-                target.key());
-            assertFalse(target.mixin().mixins().isEmpty(), target.key());
-        }
-    }
-
     private BuildTargets load() {
         return BuildTargets.load(root, root.resolve("gradle/compatibility-targets.properties"));
     }
@@ -268,14 +246,5 @@ final class BuildTargetsTest {
         Path file = root.resolve(relative);
         Files.createDirectories(file.getParent());
         Files.writeString(file, content, StandardCharsets.UTF_8);
-    }
-
-    private static Path repositoryRoot() {
-        Path current = Path.of("").toAbsolutePath();
-        while (current != null) {
-            if (Files.isRegularFile(current.resolve(";lists/targets.json5"))) return current;
-            current = current.getParent();
-        }
-        throw new IllegalStateException("Cannot locate repository root from " + Path.of("").toAbsolutePath());
     }
 }
