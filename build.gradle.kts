@@ -40,14 +40,25 @@ for (target in project(":targets").childProjects.values) {
     val loaders = listOf("fabric", "forge", "neoforge").filter {
         compatibility.containsKey(if (it == "fabric") "fabric.runtime.loader.$game" else "fml.runtime.$it.$game")
     } + listOf("bukkit").filter { compatibility.containsKey("bukkit.runtime.$game") }
-    for (loader in loaders + listOf("quilt").filter { "fabric" in loaders }) {
+    val aliases = buildMap {
+        if ("fabric" in loaders) put("quilt", "fabric")
+        if (game == "1.20.1" && "forge" in loaders) put("neoforge", "forge")
+    }
+    for ((alias, loader) in aliases) {
+        target.tasks.register(alias) {
+            group = "build"
+            description = "Builds Erbium for Minecraft $game on $alias using the $loader target"
+            dependsOn(loader)
+        }
+    }
+    for (loader in loaders) {
         target.tasks.register<Exec>(loader) {
             group = "build"
             description = "Builds Erbium for Minecraft $game on $loader"
             workingDir = rootDir
             commandLine(targetWrapper, "-PgameVersion=$game", "-Ploaders=$loader", "buildProducts")
         }
-        if (loader == "quilt" || loader == "bukkit") continue
+        if (loader == "bukkit") continue
         target.tasks.register<ActivateTarget>("activate${loader.replaceFirstChar { it.uppercase() }}") {
             group = "ide"
             description = "Selects $loader on Minecraft $game for the IDE"

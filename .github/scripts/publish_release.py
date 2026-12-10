@@ -150,38 +150,26 @@ def github_request(url, method="GET", *, auth, payload=None, binary=None, allow_
                    binary=binary, allow_missing=allow_missing)
 
 
-def resolve_tag_commit(api_base, repo, ref_obj, auth):
-    obj = ref_obj["object"]
-    while obj.get("type") == "tag":
-        tag_data = github_request(f"{api_base}/repos/{repo}/git/tags/{obj['sha']}", auth=auth)
-        obj = tag_data["object"]
-    return obj["sha"]
-
-
-def ensure_git_tag(repo, tag, commit_sha, auth, *, api_base=None, reuse_existing=False):
-    """创建或幂等校验 Git Tag；指向不同提交时直接报错，禁止强制覆盖。"""
+def ensure_git_tag(repo, tag, commit_sha, auth, *, api_base=None):
+    """Create a tag under the first available name, preserving existing tags."""
     api_base = (api_base or github_api_url()).rstrip("/")
-    full_ref = f"refs/tags/{tag}"
-    existing = github_request(f"{api_base}/repos/{repo}/git/ref/tags/{quote(tag, safe='/')}",
-                              auth=auth, allow_missing=True)
-    matched = None
-    if isinstance(existing, dict) and existing.get("ref") == full_ref:
-        matched = existing
-    elif isinstance(existing, list):
-        matched = next((item for item in existing if item.get("ref") == full_ref), None)
-    if matched is not None:
-        target_sha = resolve_tag_commit(api_base, repo, matched, auth)
-        if target_sha.lower() == commit_sha.lower():
-            print(f"Tag {tag} already points to {commit_sha}")
-            return False
-        if reuse_existing:
-            print(f"Keeping existing tag {tag} at {target_sha}")
-            return None
-        raise ValueError(f"Tag {tag} already exists and points to {target_sha}, refusing to overwrite with {commit_sha}")
+    candidate = tag
+    suffix = 2
+    while True:
+        full_ref = f"refs/tags/{candidate}"
+        existing = github_request(
+            f"{api_base}/repos/{repo}/git/ref/tags/{quote(candidate, safe='/')}",
+            auth=auth, allow_missing=True,
+        )
+        refs = existing if isinstance(existing, list) else [existing]
+        if not any(ref and ref.get("ref") == full_ref for ref in refs):
+            break
+        candidate = f"{tag}#{suffix}"
+        suffix += 1
     github_request(f"{api_base}/repos/{repo}/git/refs", "POST", auth=auth,
                    payload={"ref": full_ref, "sha": commit_sha})
-    print(f"Created tag {tag} -> {commit_sha}")
-    return True
+    print(f"Created tag {candidate} -> {commit_sha}")
+    return candidate
 
 
 def format_time_tag(commit_sha, now=None):
@@ -255,16 +243,13 @@ def publish_tags_and_github_releases(plan, all_entries, *, now=None):
     created_tags = []
     release_entries = []
     for entry in component_entries:
-        result = ensure_git_tag(repo, entry["tag"], commit_sha, auth, api_base=api_base,
-                                reuse_existing=plan.get("force_release", False))
-        if result is not None:
-            created_tags.append(entry["tag"])
-            release_entries.append(entry)
+        tag = ensure_git_tag(repo, entry["tag"], commit_sha, auth, api_base=api_base)
+        created_tags.append(tag)
+        release_entries.append({**entry, "tag": tag})
 
     if create_time_tag:
         time_tag = format_time_tag(commit_sha, now=now)
-        ensure_git_tag(repo, time_tag, commit_sha, auth, api_base=api_base)
-        created_tags.append(time_tag)
+        created_tags.append(ensure_git_tag(repo, time_tag, commit_sha, auth, api_base=api_base))
 
     if plan.get("github_release", False) and release_entries:
         ordered = ordered_storefront(all_entries)

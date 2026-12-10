@@ -119,6 +119,11 @@ class PackageTests(unittest.TestCase):
         self.assertIn("1.20", bukkit_job["games"])
         self.assertIn("26.4", bukkit_job["games"])
         self.assertNotIn("26.4", job["games"])
+        new_mod_job = next(job for job in plan["jobs"] if job["target"] == "universal26.4")
+        self.assertEqual(new_mod_job["games"], ["26.4"])
+        self.assertEqual(new_mod_job["assets"][0]["paths"], ["erbium-v0.1.0-alpha.1+universal26.4.jar"])
+        self.assertEqual(storefront_loaders(new_mod_job), ["fabric", "quilt", "forge", "neoforge"])
+        self.assertEqual(curseforge_versions(new_mod_job), ["26.4", "Fabric", "Quilt", "Forge", "NeoForge", "Client", "Server"])
         ordered = ordered_storefront([(entry, entry["assets"][0], []) for entry in plan["jobs"]])
         self.assertEqual(len(ordered), len(plan["jobs"]))
 
@@ -140,7 +145,7 @@ class PackageTests(unittest.TestCase):
         self.assertTrue(rel["should_release"])
         self.assertEqual(
             [j["target"] for j in rel["jobs"]],
-            ["universal1.20", "universal1.21", "universal1.21.9", "universal26.1", "bukkitMerged1.20"],
+            ["universal1.20", "universal1.21", "universal1.21.9", "universal26.1", "universal26.4", "bukkitMerged1.20"],
         )
         self.assertTrue(rel["tags"]["components"][0]["prerelease"])
         self.assertTrue(rel["tags"]["time"])
@@ -170,7 +175,7 @@ class PackageTests(unittest.TestCase):
         forced = plan(previous, catalog, previous, "[force-release]", [], "## [1.0.0]\n\n- Release\n<br> 发布\n")
         self.assertTrue(forced["should_build"])
         self.assertTrue(forced["should_release"])
-        self.assertEqual(len(forced["jobs"]), 5)
+        self.assertEqual(len(forced["jobs"]), 6)
 
     def test_no_merge_jars_splits_release_into_individual_targets(self):
         catalog = read_catalog(";lists/release.json5")
@@ -181,13 +186,13 @@ class PackageTests(unittest.TestCase):
         split = plan(current, catalog, prev, "[no-merge-jars]", [";lists/version.json5"], changelog)
         self.assertTrue(split["should_release"])
         targets = [j["target"] for j in split["jobs"]]
-        # 1.20 & 1.20.1: fabric, forge, bukkit (3*2=6); 1.21..26.3 (10 games): fabric, forge, neoforge, bukkit (4*10=40), plus 26.4 Bukkit
-        self.assertEqual(len(targets), 47)
+        self.assertEqual(len(targets), 50)
         self.assertIn("fabric1.20", targets)
         self.assertIn("forge1.20", targets)
         self.assertIn("bukkit1.20", targets)
         self.assertIn("neoforge26.3", targets)
-        self.assertIn("bukkit26.4", targets)
+        for loader in ("fabric", "forge", "neoforge", "bukkit"):
+            self.assertIn(f"{loader}26.4", targets)
         for job in split["jobs"]:
             self.assertEqual(len(job["games"]), 1)
             storefront_loaders(job)
@@ -195,5 +200,5 @@ class PackageTests(unittest.TestCase):
         narrow = plan(current, catalog, prev, "[force-release] [no-targets-bukkit]", [], changelog)
         self.assertEqual(
             [j["target"] for j in narrow["jobs"]],
-            ["universal1.20", "universal1.21", "universal1.21.9", "universal26.1"],
+            ["universal1.20", "universal1.21", "universal1.21.9", "universal26.1", "universal26.4"],
         )
