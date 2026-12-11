@@ -7,8 +7,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
@@ -81,6 +85,7 @@ final class ProfileLibrary {
         cards.add(new Card(USER, "[" + playerName + "]", "", ProfileIcon.DEFAULT));
         cards.add(new Card(DEFAULT, "Default", "", ProfileIcon.DEFAULT));
         if (!Files.isDirectory(config.profiles())) return cards;
+        var creationTimes = new HashMap<String, Instant>();
         try (var dirs = Files.newDirectoryStream(config.profiles())) {
             for (Path dir : dirs) {
                 String id = dir.getFileName().toString();
@@ -98,10 +103,12 @@ final class ProfileLibrary {
                     System.getLogger(ProfileLibrary.class.getName()).log(System.Logger.Level.WARNING,
                         "Invalid Erbium profile icon for " + name, e);
                 }
+                creationTimes.put(id, creationTime(dir, metadata));
                 cards.add(new Card(id, name, note, icon));
             }
         }
-        cards.subList(2, cards.size()).sort(Comparator.comparing(card -> card.name().toLowerCase(Locale.ROOT)));
+        cards.subList(2, cards.size()).sort(Comparator.comparing((Card card) -> creationTimes.get(card.id()))
+            .thenComparing(Card::id));
         return cards;
     }
 
@@ -148,7 +155,7 @@ final class ProfileLibrary {
             } else {
                 copyFiles(directory(copy.id()), target, true);
             }
-            writeMetadata(target, title, copy == null || copy.isBuiltIn() ? "" : copy.note());
+            writeMetadata(target, title, copy == null || copy.isBuiltIn() ? "" : copy.note(), Instant.now());
             return id;
         } catch (IOException | RuntimeException error) {
             removeFiles(target);
@@ -157,11 +164,13 @@ final class ProfileLibrary {
     }
 
     synchronized void rename(Card card, String name, String unnamed) throws IOException {
-        writeMetadata(editable(card.id()), uniqueName(name, unnamed, card.id()), card.note());
+        Path dir = editable(card.id());
+        writeMetadata(dir, uniqueName(name, unnamed, card.id()), card.note(), creationTime(dir, metadata(dir)));
     }
 
     synchronized void note(Card card, String note) throws IOException {
-        writeMetadata(editable(card.id()), card.name(), note);
+        Path dir = editable(card.id());
+        writeMetadata(dir, card.name(), note, creationTime(dir, metadata(dir)));
     }
 
     synchronized void setIcon(Card card, Path input) throws IOException {
@@ -254,8 +263,6 @@ final class ProfileLibrary {
             config.validateProfile(staging.resolve(MAIN));
             Path icon = icon(staging);
             if (icon != null) ProfileIcon.parse(readIcon(icon));
-            var data = metadata(staging);
-            writeMetadata(staging, name, data.getProperty("note", ""));
             return installProfile(source, staging, name, consume);
         } finally {
             if (Files.isDirectory(staging)) removeFiles(staging);
@@ -270,6 +277,7 @@ final class ProfileLibrary {
     private synchronized boolean installProfile(Path source, Path staging, String name, boolean consume) throws IOException {
         if (hasProfile(name)) return false;
         Path destination = directory(name);
+        writeMetadata(staging, name, metadata(staging).getProperty("note", ""), Instant.now());
         Files.move(staging, destination);
         if (consume) {
             try {
@@ -365,14 +373,27 @@ final class ProfileLibrary {
         return props;
     }
 
-    private static void writeMetadata(Path directory, String title, String note) throws IOException {
+    private static Instant creationTime(Path directory, Properties metadata) throws IOException {
+        String stored = metadata.getProperty("createdAt");
+        if (stored != null) {
+            try {
+                return Instant.parse(stored);
+            } catch (DateTimeParseException ignored) {
+                // Use the directory timestamp for legacy or malformed metadata.
+            }
+        }
+        return Files.readAttributes(directory, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
+            .creationTime().toInstant();
+    }
 
+    private static void writeMetadata(Path directory, String title, String note, Instant createdAt) throws IOException {
         if (note.length() > 256 || note.codePoints().anyMatch(Character::isISOControl)) {
             throw new IllegalArgumentException("Invalid profile description");
         }
         var props = new Properties();
         props.setProperty("name", title);
         props.setProperty("note", note);
+        props.setProperty("createdAt", createdAt.toString());
         ClientConfig.writeProperties(directory.resolve(METADATA), props);
     }
 
