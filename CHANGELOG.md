@@ -7,6 +7,8 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ### Fixed / 修复
 
+- Added conflict scopes for the Other Players and Repeat Recipe or Trade shortcuts in Minecraft 26.4, and recognized the modifier for Environment Attribute Options.
+<br> 补齐 Minecraft 26.4 的其他玩家、重复配方或交易快捷键的冲突检测范围，并识别环境属性选项的调试组合键。
 - Custom profiles are listed from oldest to newest and stay in place when renamed.
 <br> 自定义档案按创建时间从早到晚排列，重命名不会改变顺序。
   - [GitHub#12]

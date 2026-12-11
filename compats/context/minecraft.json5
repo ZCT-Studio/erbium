@@ -11,6 +11,7 @@
   "key.debug.debugOptions": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // 调试选项 | Debug Options
   "key.debug.dumpDynamicTextures": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // 转储动态纹理 | Dump Dynamic Textures
   "key.debug.dumpVersion": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // 转储版本信息 | Dump Version Info
+  "key.debug.environmentAttributeOptions": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // 环境属性选项 | Environment Attribute Options
   "key.debug.focusPause": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // 切换失去焦点时暂停 | Toggle Lost Focus Pause
   "key.debug.fpsCharts": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // FPS图表 | Fps Charts
   "key.debug.improvedTransparency": {"context": "UNKNOWN", "combineWith": ["minecraft:key.debug.modifier", "minecraft:key.debug.overlay"]}, // 切换改进透明显示 | Toggle Improved Transparency
@@ -44,9 +45,11 @@
   "key.jump": "IN_GAME", // 跳跃 | Jump
   "key.left": "IN_GAME", // 向左移动 | Strafe Left
   "key.loadToolbarActivator": {"context": ["in_game:minecraft/creative", "gui:minecraft/container/creative"], "combineWith": ["minecraft:key.hotbar.*"]}, // 加载快捷栏 | Load Hotbar Activator
+  "key.otherPlayers": ["IN_GAME", "gui:minecraft/social_interactions"], // 其他玩家 | Other Players
   "key.pickItem": ["in_game:minecraft/survival", "in_game:minecraft/creative", "in_game:minecraft/adventure"], // 选取方块 | Pick Block
   "key.playerlist": "IN_GAME", // 显示玩家列表 | List Players
   "key.quickActions": "IN_GAME", // 快捷操作 | Quick Actions
+  "key.repeatRecipeOrTrade": ["gui:minecraft/container/recipe_book", "gui:minecraft/container/merchant"], // 重复配方或交易 | Repeat Recipe or Trade
   "key.right": "IN_GAME", // 向右移动 | Strafe Right
   "key.saveToolbarActivator": {"context": ["in_game:minecraft/creative", "gui:minecraft/container/creative"], "combineWith": ["minecraft:key.hotbar.*"]}, // 保存快捷栏 | Save Hotbar Activator
   "key.screenshot": "UNIVERSAL", // 截图 | Take Screenshot
