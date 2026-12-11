@@ -74,10 +74,14 @@ The command runs as the player with that player's server permissions. The redire
 
 ## Development
 
+Pull requests that change the unreleased changelog must use fragments named after the PR number, such as `changelogs/unreleased/pr42.fixed.md` or `changelogs/unreleased/pr42.added.md`. Mod, Bukkit plugin, and public API entries share the same fragment directory. Mark plugin-only entries with `[#Bukkit]` and shared entries with `[#API]`. Use the same workflow for direct commits when a PR number is available. Direct commits without a PR number may edit Unreleased directly.
+
+Run `python changelogs/unreleased/0.merge_changelogs` to merge pending fragments and generate links for references such as `[Issue#1]` and `[PR#2]`. See the [changelog guide](CHANGELOG.README.md).
+
 Client mods can register shortcuts, choose default gestures, and query key state through the public API. Server mods and Bukkit plugins can register shortcuts and receive press and release events with the player's UUID.
 
 - [Gradle targets, builds, and CI](gradle/README.md)
-- [Mod changelog](CHANGELOG.md) · [API changelog](CHANGELOG.API.md)
+- [Changelog](CHANGELOG.md)
 - [License](LICENSE)
 
 When reporting a problem, include the Minecraft version, loader or server platform, Erbium JAR filename, and steps to reproduce it. For server bindings, include both the client and server environments.

@@ -26,6 +26,12 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
+      - name: Check PR changelog fragments
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: python changelogs/unreleased/0.merge_changelogs --check-pr "$BASE_SHA" "$PR_NUMBER"
       - run: python -B -m unittest discover -s .github/scripts -p 'test_*.py'
       - name: Plan build and release targets
         id: plan
