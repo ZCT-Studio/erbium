@@ -382,8 +382,16 @@ final class ProfileLibrary {
                 // Use the directory timestamp for legacy or malformed metadata.
             }
         }
-        return Files.readAttributes(directory, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
+        Instant createdAt = Files.readAttributes(directory, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
             .creationTime().toInstant();
+        metadata.setProperty("createdAt", createdAt.toString());
+        try {
+            ClientConfig.writeProperties(directory.resolve(METADATA), metadata);
+        } catch (IOException e) {
+            System.getLogger(ProfileLibrary.class.getName()).log(System.Logger.Level.WARNING,
+                "Could not save creation time for Erbium profile " + directory.getFileName(), e);
+        }
+        return createdAt;
     }
 
     private static void writeMetadata(Path directory, String title, String note, Instant createdAt) throws IOException {
