@@ -1,5 +1,5 @@
-name: "Key context compatibility request"
-description: "Suggest context rules for another project’s key bindings."
+name: "Key context compatibility request / 按键限定状态兼容性申请"
+description: "Suggest context rules for another project’s key bindings. / 建议为其他项目的按键绑定添加限定状态规则。"
 title: "[Key Context]: "
 labels: ["compatibility", "enhancement"]
 type: "Feature"
@@ -8,11 +8,12 @@ body:
     attributes:
       value: |
         Search existing issues before submitting. Give your issue a short, specific title. Include the binding ID and the screen or gameplay context where the binding is active.
+        提交前请检查已有 Issue，并使用简短、明确的标题。 请提供按键绑定 ID 及其生效的界面或游戏场景。
 
   - type: dropdown
     id: runtime
     attributes:
-      label: Client loader or server platform
+      label: "Client loader or server platform · 客户端加载器或服务端平台"
       options:
         - "Fabric"
         - "Quilt"
@@ -23,55 +24,55 @@ body:
         - "Paper"
         - "Purpur"
         - "Folia"
-        - "Other (specify below)"
+        - "Other (specify below) / 其他（请在下方说明）"
     validations:
       required: true
 
   - type: input
     id: minecraft-version
     attributes:
-      label: Minecraft version
-      description: Enter the exact version. If the client and server differ, list both.
-      placeholder: "e.g. 1.21.11"
+      label: "Minecraft version · 游戏版本"
+      description: "Enter the exact version. If the client and server differ, list both. / 请填写准确版本；客户端与服务端版本不同时，请分别列出。"
+      placeholder: "e.g. 1.21.11 / 例如 1.21.11"
     validations:
       required: true
 
   - type: textarea
     id: environment
     attributes:
-      label: "Erbium and runtime versions"
-      description: "List the Erbium JAR filename, loader or server version, and Java version. Include both ends for multiplayer."
+      label: "Erbium and runtime versions · Erbium 与运行环境版本"
+      description: "List the Erbium JAR filename, loader or server version, and Java version. Include both ends for multiplayer. / 请列出 Erbium JAR 文件名、加载器或服务端版本及 Java 版本。多人游戏请提供两端信息。"
     validations:
       required: true
 
   - type: textarea
     id: target
     attributes:
-      label: "Target project"
-      description: "Give the project name and version."
+      label: "Target project · 目标项目"
+      description: "Give the project name and version. / 提供项目名称及版本。"
     validations:
       required: true
 
   - type: textarea
     id: bindings
     attributes:
-      label: "Bindings and proposed contexts"
-      description: "List each key binding ID or pattern and when it should be active. For example, in a specific screen or only during gameplay."
+      label: "Bindings and proposed contexts · 按键绑定及建议的限定状态"
+      description: "List each key binding ID or pattern and when it should be active. For example, in a specific screen or only during gameplay. / 列出各按键绑定 ID 或匹配模式及其生效条件，例如特定界面内或仅在游戏过程中。"
     validations:
       required: true
 
   - type: textarea
     id: example
     attributes:
-      label: "Example conflict or use case"
-      description: "Describe the affected shortcuts and where the warning should or should not appear."
+      label: "Example conflict or use case · 冲突示例或使用场景"
+      description: "Describe the affected shortcuts and where the warning should or should not appear. / 描述受影响的快捷键及应当或不应当出现冲突警告的场景。"
     validations:
       required: true
 
   - type: textarea
     id: logs
     attributes:
-      label: "Logs or screenshots"
-      description: "Attach a relevant log excerpt, crash report, or screenshot. Remove credentials and private server addresses."
+      label: "Logs or screenshots · 日志或截图"
+      description: "Attach a relevant log excerpt, crash report, or screenshot. Remove credentials and private server addresses. / 附上相关日志片段、崩溃报告或截图，并移除凭据及私密服务器地址。"
     validations:
       required: false

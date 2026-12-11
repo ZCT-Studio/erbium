@@ -1,5 +1,5 @@
-name: "Other issue"
-description: "Raise a topic that does not fit the other forms."
+name: "Other issue / 其他问题"
+description: "Raise a topic that does not fit the other forms. / 提交不适用于其他模板的问题。"
 title: "[Other]: "
 labels: []
 body:
@@ -7,27 +7,28 @@ body:
     attributes:
       value: |
         Search existing issues before submitting. Give your issue a short, specific title.
+        提交前请检查已有 Issue，并使用简短、明确的标题。
 
   - type: textarea
     id: topic
     attributes:
-      label: "What is this about?"
-      description: "Describe the issue and include the context someone needs to understand it."
+      label: "What is this about? · 问题主题"
+      description: "Describe the issue and include the context someone needs to understand it. / 描述问题并提供理解该问题所需的背景。"
     validations:
       required: true
 
   - type: textarea
     id: outcome
     attributes:
-      label: "Desired outcome"
-      description: "Explain what you would like to happen or what feedback you need."
+      label: "Desired outcome · 期望结果"
+      description: "Explain what you would like to happen or what feedback you need. / 说明期望的结果或需要的反馈。"
     validations:
       required: true
 
   - type: textarea
     id: details
     attributes:
-      label: "Additional details"
-      description: "Add supporting details or links if useful."
+      label: "Additional details · 补充信息"
+      description: "Add supporting details or links if useful. / 如有必要，补充相关细节或链接。"
     validations:
       required: false

@@ -1,5 +1,5 @@
-name: "Compatibility request"
-description: "Suggest support for a mod, plugin, loader, or server platform."
+name: "Compatibility request / 兼容性支持申请"
+description: "Suggest support for a mod, plugin, loader, or server platform. / 建议支持某个模组、插件、加载器或服务端平台。"
 title: "[Compatibility]: "
 labels: ["compatibility", "feature request"]
 type: "Feature"
@@ -8,27 +8,28 @@ body:
     attributes:
       value: |
         Search existing issues before submitting. Give your issue a short, specific title.
+        提交前请检查已有 Issue，并使用简短、明确的标题。
 
   - type: textarea
     id: target
     attributes:
-      label: "Target project or platform"
-      description: "Give its name and a project link if available."
+      label: "Target project or platform · 目标项目或平台"
+      description: "Give its name and a project link if available. / 提供名称及项目链接（如有）。"
     validations:
       required: true
 
   - type: textarea
     id: versions
     attributes:
-      label: "Relevant versions"
-      description: "List the Minecraft, loader or server platform, and target project versions you need."
+      label: "Relevant versions · 相关版本"
+      description: "List the Minecraft, loader or server platform, and target project versions you need. / 列出所需的 Minecraft、加载器或服务端平台及目标项目版本。"
     validations:
       required: true
 
   - type: textarea
     id: integration
     attributes:
-      label: "Requested integration"
-      description: "Describe what should work together and how you would use it."
+      label: "Requested integration · 期望的兼容支持"
+      description: "Describe what should work together and how you would use it. / 描述需要兼容的功能及使用方式。"
     validations:
       required: true

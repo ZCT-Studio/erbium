@@ -1,5 +1,5 @@
-name: "Help request"
-description: "Ask for help installing, configuring, or using Erbium."
+name: "Help request / 使用求助"
+description: "Ask for help installing, configuring, or using Erbium. / 寻求 Erbium 安装、配置或使用方面的帮助。"
 title: "[Help]: "
 labels: ["question"]
 body:
@@ -7,27 +7,28 @@ body:
     attributes:
       value: |
         Search existing issues before submitting. Give your issue a short, specific title.
+        提交前请检查已有 Issue，并使用简短、明确的标题。
 
   - type: textarea
     id: question
     attributes:
-      label: "What do you need help with?"
-      description: "Describe your goal and where you are stuck."
+      label: "What do you need help with? · 需要什么帮助？"
+      description: "Describe your goal and where you are stuck. / 描述你的目标及遇到的困难。"
     validations:
       required: true
 
   - type: textarea
     id: tried
     attributes:
-      label: "Setup and what you tried"
-      description: "Include relevant versions, settings, and any steps you already tried."
+      label: "Setup and what you tried · 环境配置及已尝试的操作"
+      description: "Include relevant versions, settings, and any steps you already tried. / 提供相关版本、设置及已尝试的操作步骤。"
     validations:
       required: true
 
   - type: textarea
     id: logs
     attributes:
-      label: "Logs or screenshots"
-      description: "Attach a relevant log excerpt, crash report, or screenshot. Remove credentials and private server addresses."
+      label: "Logs or screenshots · 日志或截图"
+      description: "Attach a relevant log excerpt, crash report, or screenshot. Remove credentials and private server addresses. / 附上相关日志片段、崩溃报告或截图，并移除凭据及私密服务器地址。"
     validations:
       required: false
