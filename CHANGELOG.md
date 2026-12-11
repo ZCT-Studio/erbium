@@ -34,6 +34,9 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 - Profile ZIPs can be dropped into the import or profiles folder, and exports are saved to the game directory.
 <br> 档案 ZIP 可放到导入目录或档案目录自动导入，导出文件保存在游戏目录下。
 
+- [#API] Added Release and Change trigger options for registered keybindings.
+<br> 注册按键绑定时可指定释放或变化触发。
+
 ### Changed / 变更
 
 - Profile changes and bulk resets use Erbium-styled confirmation dialogs, and third-party bindings can be reset separately.
@@ -67,6 +70,9 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 - Unbound shortcuts no longer display fixed debug modifiers or cycling hotbar keys.
 <br> 未绑定的快捷键不再显示固定调试修饰键或轮换的快捷栏按键。
 
+- [#API] Server bindings with Release or Change triggers remain usable on older clients, where those triggers fall back to Single.
+<br> 旧客户端仍可接收带有释放或变化触发的服务端绑定，这两种触发会回退为单击。
+
 [GitHub#1]: https://github.com/ZCT-Studio/erbium/issues/1
 [GitHub#2]: https://github.com/ZCT-Studio/erbium/issues/2
 [GitHub#3]: https://github.com/ZCT-Studio/erbium/issues/3
@@ -84,3 +90,10 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 <br> 新增自定义聊天与指令快捷键，并支持重定向到其他按键或组合。
 - Added server-provided bindings that players can review, rebind or disable. Server owners can configure command and redirect mappings.
 <br> 新增服务器按键下发。玩家可以确认、改绑或禁用，服主可以配置指令和重定向映射。
+
+- [#API] Added a client API for mods to register shortcuts, choose default gestures and read press state.
+<br> 新增客户端 API，供模组注册快捷键、指定默认触发方式及读取按键状态。
+- [#API] Added a server API for mods and Bukkit plugins to register player shortcuts and receive press and release events with player UUIDs.
+<br> 新增服务端 API，供模组和 Bukkit 插件注册玩家快捷键，并接收带玩家 UUID 的按下和释放事件。
+- [#API] Added conflict context declarations for individual bindings and wildcard groups.
+<br> 新增按键冲突作用域声明，支持单个按键和通配符分组。

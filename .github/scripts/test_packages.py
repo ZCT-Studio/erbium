@@ -9,7 +9,7 @@ import unittest
 import zipfile
 
 from package_mod import BUKKIT_COMMON, COMMON, DESCRIPTORS, MANIFEST, entries, package
-from release_plan import make_plan, notes_for, plan
+from release_plan import component_notes, make_plan, notes_for, plan
 from publish_release import curseforge_versions, ordered_storefront, storefront_loaders
 
 
@@ -187,3 +187,34 @@ class PackageTests(unittest.TestCase):
             [j["target"] for j in narrow["jobs"]],
             ["universal26.1"],
         )
+
+
+class ChangelogScopeTest(unittest.TestCase):
+    def test_bilingual_entries_and_references_are_filtered_together(self):
+        notes = """### Added / 新增
+
+- Client shortcuts. [Issue#1]
+<br> 客户端快捷键。
+- [#API] Shared shortcuts. [PR#2]
+<br> 共用快捷键。
+
+### Fixed / 修复
+
+- [#Bukkit] Plugin synchronization. [Issue#3]
+<br> 插件同步。
+
+[Issue#1]: https://example.test/issues/1
+[PR#2]: https://example.test/pull/2
+[Issue#3]: https://example.test/issues/3
+"""
+        mod = component_notes(notes, plugin=False)
+        plugin = component_notes(notes, plugin=True)
+        for selected in (mod, plugin):
+            self.assertIn("<br> 共用快捷键。", selected)
+            self.assertIn("[PR#2]:", selected)
+        self.assertIn("<br> 客户端快捷键。", mod)
+        self.assertNotIn("### Fixed", mod)
+        self.assertNotIn("[Issue#3]", mod)
+        self.assertIn("<br> 插件同步。", plugin)
+        self.assertIn("[Issue#3]:", plugin)
+        self.assertNotIn("[Issue#1]", plugin)

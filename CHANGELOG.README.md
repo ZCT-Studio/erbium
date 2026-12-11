@@ -12,11 +12,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Older changelogs are archived by major and minor versions in the [Changelog Archives](changelogs/README.md).
 <br> 旧版本更新日志按主版本号和次版本号归档，详见[更新日志归档](changelogs/README.md)。
 
-Changes to the `Main MOD` are tracked separately in [CHANGELOG.md](CHANGELOG.md).
-<br> 模组本体的改动单独记录在 [CHANGELOG.md](CHANGELOG.md)。
+The mod, Bukkit plugin, and public API share [CHANGELOG.md](CHANGELOG.md).
+<br> 本体、Bukkit 插件和公共 API 共用 [CHANGELOG.md](CHANGELOG.md)。
 
-Changes to the `Public API` are tracked separately in [CHANGELOG.API.md](CHANGELOG.API.md).
-<br> 公共 API 的改动单独记录在 [CHANGELOG.API.md](CHANGELOG.API.md)。
+Put the scope marker on the English bullet line. Unmarked entries appear in mod release notes. Use `[#Bukkit]` for plugin-only entries and `[#API]` for entries shared by the plugin and mod. The plugin release notes include only `[#Bukkit]` and `[#API]` entries.
+<br> 在英文条目行标记范围。无标记条目仅进入本体发布说明；`[#Bukkit]` 仅进入插件发布说明；`[#API]` 进入两者的发布说明。
 
 Sections appear in this order when applicable: **Added / 新增**, **Changed / 变更**, **Deprecated / 弃用**, **Removed / 移除**, **Fixed / 修复**, **Security / 安全**. Performance improvements are listed under **Changed / 变更**.
 <br> 各分类按以上顺序排列，空分类省略；性能优化归入 **Changed / 变更**。
+## Unreleased fragments / 未发布片段
+
+A pull request that changes Unreleased must add or update a fragment named after its own PR number. For PR #42, use `changelogs/unreleased/pr42.fixed.md` for fixes and `changelogs/unreleased/pr42.added.md` for additions. Use one file per category. Valid suffixes are `added`, `changed`, `deprecated`, `removed`, `fixed`, and `security`. All entries use the same fragment directory.
+<br> PR 修改未发布日志时，必须按本 PR 的编号写片段，每个分类一个文件。本体、插件和 API 使用同一个片段目录。
+
+Use fragments for direct commits too when there is a PR number. Direct commits without one may edit the appropriate Unreleased section directly.
+<br> 有 PR 编号时，直接提交也建议用片段。没有 PR 编号时，可直接更新Unreleased。
+
+Write bilingual bullets without category headings or link definitions.
+<br> 片段只写双语条目，省略分类标题和链接定义。
+
+```markdown
+- [#API] Fixed server binding synchronization. [Issue#1] [PR#2]
+<br> 修复服务器按键同步。
+```
+
+Before releasing, run `python changelogs/unreleased/0.merge_changelogs` from the repository root and commit the results directly. It merges fragments into Unreleased and removes the merged files. References such as `[Issue#1]` and `[PR#2]` receive one link definition each at the end of their Unreleased section.
+<br> 发布前在仓库根目录执行上述命令，将结果直接提交。脚本会将片段合入Unreleased，移除已合并的片段，并在该节末尾为每个 Issue 或 PR 引用生成一条链接定义。
+
+CI checks fragment filenames against the PR number and rejects direct edits to Unreleased in a PR. The generated definitions look like this.
+<br> CI 会检查片段编号是否与 PR 一致，并拦截在 PR 中直接修改 Unreleased。生成的链接定义如下。
+
+```markdown
+[Issue#1]: https://github.com/ZCT-Studio/erbium/issues/1
+[PR#2]: https://github.com/ZCT-Studio/erbium/pull/2
+```

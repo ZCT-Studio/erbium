@@ -135,12 +135,47 @@ def notes_for(markdown, version, repository, sha):
     return notes + f"\n\n[Full changelog / 完整更新日志]({link})\n"
 
 
-def resolve_notes(notes_map, version, *, build_only, require_notes, flags):
+def component_notes(notes, *, plugin):
+    """Select whole bilingual entries and retain their reference definitions."""
+    definition = re.compile(r"(?m)^\[([^\]\n]+)\]:[^\n]*$")
+    references = {match[1]: match[0] for match in definition.finditer(notes)}
+    notes = definition.sub("", notes)
+    chunks = re.split(r"(?m)^### (.+)$", notes)
+    sections = []
+
+    def select(text):
+        entries = re.split(r"(?m)(?=^- )", text)
+        selected = []
+        for entry in entries:
+            if not entry.startswith("- "):
+                if not plugin and entry.strip():
+                    selected.append(entry.strip())
+                continue
+            title = entry.splitlines()[0]
+            shared = "[#API]" in title
+            bukkit = "[#Bukkit]" in title
+            if shared or plugin == bukkit:
+                selected.append(entry.strip())
+        return "\n".join(selected)
+
+    if intro := select(chunks[0]):
+        sections.append(intro)
+    for heading, text in zip(chunks[1::2], chunks[2::2]):
+        if entries := select(text):
+            sections.append(f"### {heading}\n\n{entries}")
+    body = "\n\n".join(sections)
+    used_references = [line for label, line in references.items() if f"[{label}]" in body]
+    return "\n\n".join(filter(None, (body, "\n".join(used_references))))
+
+
+def resolve_notes(notes_map, version, *, build_only, require_notes, flags, plugin=False):
     ver_channel = channel(version)
     asset_notes = unreleased_changelog(notes_map) if ver_channel == "snapshot" else notes_map.get(version, "").strip()
+    has_notes = bool(asset_notes)
+    asset_notes = component_notes(asset_notes, plugin=plugin)
     if not build_only:
         if not asset_notes:
-            if require_notes and "no-changelog" not in flags:
+            if not has_notes and require_notes and "no-changelog" not in flags:
                 if ver_channel == "snapshot":
                     raise SystemExit(
                         f"No Unreleased changelog entry for snapshot version {version} in CHANGELOG.md; "
@@ -267,7 +302,7 @@ def plan(current, catalog, previous, message, changed, markdown="", *, build_onl
 
     def make_job(games, platforms, loaders, loader, target, version, job_build_only, require_notes=False):
         asset_notes = resolve_notes(notes_map, current["mod"]["version"] if loader == "bukkit" else version, build_only=job_build_only,
-                                    require_notes=require_notes, flags=flags)
+                                    require_notes=require_notes, flags=flags, plugin=loader == "bukkit")
         return {
             "game": games[0],
             "games": games,
@@ -422,23 +457,14 @@ def main():
     )
     if result["should_release"]:
         server = os.environ.get("GITHUB_SERVER_URL", "https://github.com").rstrip("/")
-        repository = os.environ.get("GITHUB_REPOSITORY", "ZCT-Studio/UniversalKeybindingLibrary")
+        repository = os.environ.get("GITHUB_REPOSITORY", "ZCT-Studio/erbium")
         commit = (git("rev-parse", "HEAD", missing=True) or "").strip()
         footer = (
             "\n\n---\n\nFull changelog / 完整更新日志:\n\n"
             f"[CHANGELOG.md]({server}/{repository}/blob/{commit}/CHANGELOG.md)\n"
         )
-        api_map = changelogs(Path("CHANGELOG.API.md").read_text(encoding="utf-8"))
-        api_version = read_catalog(";lists/version.json5")["mod"]["version"]
-        api_notes = api_map.get(api_version, "").strip()
-        if not api_notes or "[TODO]" in api_notes:
-            raise ValueError(f"Missing or incomplete CHANGELOG.API.md entry for {api_version}")
-        api_footer = f"\n\n[CHANGELOG.API.md]({server}/{repository}/blob/{commit}/CHANGELOG.API.md)\n"
         for job in result["jobs"]:
             for asset in job["assets"]:
-                if job["loader"] == "bukkit":
-                    asset["curseforge_notes"] = api_notes + api_footer
-                asset["storefront_notes"] = asset["notes"] + "\n\n### API\n\n" + api_notes + footer + api_footer
                 asset["notes"] += footer
         for entry in result["tags"]["components"]:
             entry["notes"] += footer
