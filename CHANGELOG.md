@@ -5,6 +5,14 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ## [Unreleased / 未发布]
 
+### Fixed / 修复
+
+- Custom profiles are listed from oldest to newest and stay in place when renamed.
+<br> 自定义档案按创建时间从早到晚排列，重命名不会改变顺序。
+  - [GitHub#12]
+
+[GitHub#12]: https://github.com/ZCT-Studio/erbium/issues/12
+
 ## [1.1.0] - 2026-12-11
 
 ### Added / 新增
