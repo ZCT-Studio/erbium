@@ -1,5 +1,5 @@
-name: "Bug report"
-description: "Report behavior that does not work as expected."
+name: "Bug report / 缺陷报告"
+description: "Report behavior that does not work as expected. / 报告不符合预期的行为。"
 title: "[Bug]: "
 labels: ["bug"]
 type: "Bug"
@@ -8,11 +8,12 @@ body:
     attributes:
       value: |
         Search existing issues before submitting. Give your issue a short, specific title.
+        提交前请检查已有 Issue，并使用简短、明确的标题。
 
   - type: dropdown
     id: runtime
     attributes:
-      label: Client loader or server platform
+      label: "Client loader or server platform · 客户端加载器或服务端平台"
       options:
         - "Fabric"
         - "Quilt"
@@ -23,47 +24,47 @@ body:
         - "Paper"
         - "Purpur"
         - "Folia"
-        - "Other (specify below)"
+        - "Other (specify below) / 其他（请在下方说明）"
     validations:
       required: true
 
   - type: input
     id: minecraft-version
     attributes:
-      label: Minecraft version
-      description: Enter the exact version. If the client and server differ, list both.
-      placeholder: "e.g. 1.21.11"
+      label: "Minecraft version · 游戏版本"
+      description: "Enter the exact version. If the client and server differ, list both. / 请填写准确版本；客户端与服务端版本不同时，请分别列出。"
+      placeholder: "e.g. 1.21.11 / 例如 1.21.11"
     validations:
       required: true
 
   - type: textarea
     id: environment
     attributes:
-      label: "Erbium and runtime versions"
-      description: "List the Erbium JAR filename, loader or server version, and Java version. Include both ends for multiplayer."
+      label: "Erbium and runtime versions · Erbium 与运行环境版本"
+      description: "List the Erbium JAR filename, loader or server version, and Java version. Include both ends for multiplayer. / 请列出 Erbium JAR 文件名、加载器或服务端版本及 Java 版本。多人游戏请提供两端信息。"
     validations:
       required: true
 
   - type: textarea
     id: behavior
     attributes:
-      label: "Actual and expected behavior"
-      description: "Describe what happened and what you expected."
+      label: "Actual and expected behavior · 实际与预期行为"
+      description: "Describe what happened and what you expected. / 描述实际发生的情况及预期行为。"
     validations:
       required: true
 
   - type: textarea
     id: steps
     attributes:
-      label: "Steps to reproduce"
-      description: "List what to install, how to configure it, and which actions reproduce the issue."
+      label: "Steps to reproduce · 复现步骤"
+      description: "List what to install, how to configure it, and which actions reproduce the issue. / 列出需要安装的内容、配置方式及复现问题的操作步骤。"
     validations:
       required: true
 
   - type: textarea
     id: logs
     attributes:
-      label: "Logs or screenshots"
-      description: "Attach a relevant log excerpt, crash report, or screenshot. Remove credentials and private server addresses."
+      label: "Logs or screenshots · 日志或截图"
+      description: "Attach a relevant log excerpt, crash report, or screenshot. Remove credentials and private server addresses. / 附上相关日志片段、崩溃报告或截图，并移除凭据及私密服务器地址。"
     validations:
       required: false
