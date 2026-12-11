@@ -1,5 +1,5 @@
-name: "Feature request"
-description: "Suggest a new Erbium feature or improvement."
+name: "Feature request / 功能建议"
+description: "Suggest a new Erbium feature or improvement. / 建议 Erbium 的新功能或改进。"
 title: "[Feature]: "
 labels: ["feature request"]
 type: "Feature"
@@ -8,27 +8,28 @@ body:
     attributes:
       value: |
         Search existing issues before submitting. Give your issue a short, specific title.
+        提交前请检查已有 Issue，并使用简短、明确的标题。
 
   - type: textarea
     id: use_case
     attributes:
-      label: "Use case"
-      description: "What are you trying to do, and where does the current behavior fall short?"
+      label: "Use case · 使用场景"
+      description: "What are you trying to do, and where does the current behavior fall short? / 你想实现什么？当前行为有哪些不足？"
     validations:
       required: true
 
   - type: textarea
     id: proposal
     attributes:
-      label: "Proposed behavior"
-      description: "Describe how the feature should work."
+      label: "Proposed behavior · 期望行为"
+      description: "Describe how the feature should work. / 描述该功能应如何工作。"
     validations:
       required: true
 
   - type: textarea
     id: alternatives
     attributes:
-      label: "Alternatives"
-      description: "Describe any workarounds or other approaches you have considered."
+      label: "Alternatives · 备选方案"
+      description: "Describe any workarounds or other approaches you have considered. / 描述已考虑的临时解决办法或其他方案。"
     validations:
       required: false
