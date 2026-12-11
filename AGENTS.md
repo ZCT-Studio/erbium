@@ -39,7 +39,7 @@
 ## 测试存档
 
 - **必须**操作完成，若不需要复用请删除
-  
+
 - 这适用于所有测试场景：单元测试、集成测试、基准测试、手动验证
 
 
@@ -74,6 +74,7 @@
 - 两种语言完成后必须语义一致
 - **同一条目不得两语言都是 `[TODO]`**
 - 变更聚焦用户可见功能，不记内部实现细节
+- 若关联某个 issue 或 PR，需要附带上引用链接，如下
 
 ### 版本标题结构
 
@@ -89,6 +90,18 @@
 ```markdown
 - Added new teleport feature.
 <br> 新增传送功能。
+```
+
+**双语完整带链接：**
+```markdown
+- Added new teleport feature.
+<br> 新增传送功能。
+  - [GitHub#1]
+```
+
+**带链接版本底部声明：**
+```markdown
+- [GitHub#1]: https://github.com/ZCT-Studio/example/issues/1
 ```
 
 **仅英文：**
