@@ -16,7 +16,7 @@ loaders=fabric,forge,neoforge
 .\gradlew.bat '-PgameVersion=26.2,26.3' '-Ploaders=fabric,forge,neoforge' mergeJars
 ```
 
-单目标包位于 `build_product/mod`。合并包位于 `build_product/merged`，首轮产物为 `erbium-v0.1.0-alpha.1+universal26.1-26.1.2.jar` 与 `erbium-v0.1.0-alpha.1+universal26.2-26.3.jar`。合包工具需要 Python 3.11 或更新版本。版本集合不同或含有不同实现时，合包任务会明确指出差异。
+单目标包位于 `build_product/mod`，合并包位于 `build_product/merged`。版本与平台组合以 `;lists/release.json5` 和实际构建结果为准；合包工具需要 Python 3.11 或更新版本。版本集合不同或含有不同实现时，合包任务会明确指出差异。
 
 `-PgameVersion=26.3 -Ploaders=fabric activateTarget` 可切换编辑器里的条件分支，多个目标仍可在同一个 Gradle 构建中编译。Quilt 使用 Fabric 构建节点。
 
