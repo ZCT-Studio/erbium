@@ -2,14 +2,18 @@
 
 Erbium is a keyboard and mouse binding manager and keybinding API for Minecraft Java Edition. It supports local bindings and optional shortcuts offered by servers.
 
+## Supported versions
+
+Release targets cover Minecraft 1.20, 1.20.1, 1.21, 1.21.1, 1.21.9–1.21.11, and 26.1–26.4 (including 26.1.1 and 26.1.2). Fabric/Quilt and Forge are targeted across these versions; NeoForge targets start at 1.21. The Bukkit-compatible plugin targets the same game versions. Choose a release file by its version and platform labels; the exact release files may cover multiple versions or loaders.
+
 ## Quick start
 
 1. Install the mod JAR for your Minecraft version and loader in `mods`.
 2. Press **Left Ctrl + K** or open **Options → Controls → Key Binds**.
 3. Search for an action by name or category, select its binding, and enter a key or a combination of up to four inputs.
-4. Choose **Single**, **Double**, or **Hold**. Use the conflict indicators to find overlapping bindings and adjust the hold threshold in settings if needed.
+4. Choose **Single**, **Double**, **Hold**, **Release**, or **Change** where available. Change triggers on both press and release. Use the conflict indicators to find overlapping bindings; settings also let you adjust the hold threshold, chord and double-press intervals, and whether to prefer longer combinations. Preferring longer combinations can delay shorter bindings.
 
-Custom bindings can send chat messages, run commands, or redirect to another key combination. For example, bind **R** to send **Space**, or bind a shortcut to a command you use regularly.
+Custom bindings can send chat messages, run commands, or redirect to another key. For example, bind **R** to send **Space**, or bind a shortcut to a command you use regularly.
 
 ## Modpack defaults
 
@@ -64,7 +68,9 @@ For example, save the following as `config/erbium/server.json` in the server dir
 }
 ```
 
-The command runs as the player with that player's server permissions. The redirect sends a key input, so its effect depends on the client's active bindings.
+Erbium creates this file with empty mappings if it does not exist. IDs must be unique across both lists. Optional `category` and `trigger` fields customize the category and gesture; `trigger` defaults to `SINGLE` and can also be `DOUBLE`, `HOLD`, `RELEASE`, or `CHANGE`. `context` can be a named context or an array of context identifiers. `refreshCooldownSeconds` controls the server translation refresh cooldown and defaults to 900 seconds.
+
+The command runs as the player with that player's server permissions. The redirect sends key input, so its effect depends on the client's active bindings. Older clients fall back to Single for trigger types they do not support.
 
 ## Development
 
