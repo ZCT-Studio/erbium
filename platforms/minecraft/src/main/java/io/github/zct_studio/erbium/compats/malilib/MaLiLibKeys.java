@@ -201,6 +201,23 @@ public final class MaLiLibKeys {
         return "MaLiLib";
     }
 
+    private record ScreenAccess(Method name, Method id, Method supplier) {}
+
+    private static final ClassValue<ScreenAccess> SCREEN_ACCESS = new ClassValue<>() {
+        @Override
+        protected ScreenAccess computeValue(Class<?> type) {
+            return new ScreenAccess(
+                accessor(type, "modName", "getModName"),
+                accessor(type, "modId", "getModId"),
+                accessor(type, "configScreenSupplier", "getConfigScreenSupplier"));
+        }
+
+        private Method accessor(Class<?> type, String name, String legacy) {
+            Method method = optionalMethod(type, name);
+            return method != null ? method : optionalMethod(type, legacy);
+        }
+    };
+
     public static Screen createConfigScreen(String modName, Screen parent) {
         if (modName == null || modName.isBlank()) return null;
         try {
@@ -211,18 +228,24 @@ public final class MaLiLibKeys {
             if (!(rawMods instanceof List<?> mods)) return null;
             for (Object modInfo : mods) {
                 if (modInfo == null) continue;
-                String name = (String) modInfo.getClass().getMethod("modName").invoke(modInfo);
-                String id = (String) modInfo.getClass().getMethod("modId").invoke(modInfo);
-                if (!modName.equalsIgnoreCase(name) && !modName.equalsIgnoreCase(id)) continue;
-                Object supplier = modInfo.getClass().getMethod("configScreenSupplier").invoke(modInfo);
-                if (!(supplier instanceof Supplier<?> factory)) continue;
-                Object screenObj = factory.get();
-                if (screenObj instanceof Screen screen) {
-                    Method setParent = optionalMethod(screenObj.getClass(), "setParent", Screen.class);
-                    if (setParent != null) {
-                        try { setParent.invoke(screenObj, parent); } catch (ReflectiveOperationException ignored) {}
+                try {
+                    ScreenAccess access = SCREEN_ACCESS.get(modInfo.getClass());
+                    if (access.name() == null || access.id() == null || access.supplier() == null) continue;
+                    String name = (String) access.name().invoke(modInfo);
+                    String id = (String) access.id().invoke(modInfo);
+                    if (!modName.equalsIgnoreCase(name) && !modName.equalsIgnoreCase(id)) continue;
+                    Object supplier = access.supplier().invoke(modInfo);
+                    if (!(supplier instanceof Supplier<?> factory)) continue;
+                    Object screenObj = factory.get();
+                    if (screenObj instanceof Screen screen) {
+                        Method setParent = optionalMethod(screenObj.getClass(), "setParent", Screen.class);
+                        if (setParent != null) {
+                            try { setParent.invoke(screenObj, parent); } catch (ReflectiveOperationException ignored) {}
+                        }
+                        return screen;
                     }
-                    return screen;
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                    LOGGER.log(System.Logger.Level.WARNING, "Failed to read config screen from " + modInfo.getClass().getName(), e);
                 }
             }
         } catch (ClassNotFoundException ignored) {
