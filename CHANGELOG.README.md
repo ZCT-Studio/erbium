@@ -36,8 +36,11 @@ Write bilingual bullets without category headings or link definitions.
 <br> 修复服务器按键同步。
 ```
 
-Before releasing, run `python changelogs/unreleased/0.merge_changelogs` from the repository root and commit the results directly. It merges fragments into Unreleased and removes the merged files. References such as `[Issue#1]` and `[PR#2]` receive one link definition each at the end of their Unreleased section.
+Before releasing, run `./gradlew mergeChangelogs` from the repository root and commit the results directly. It merges fragments into Unreleased and removes the merged files. References such as `[Issue#1]` and `[PR#2]` receive one link definition each at the end of their Unreleased section.
 <br> 发布前在仓库根目录执行上述命令，将结果直接提交。脚本会将片段合入Unreleased，移除已合并的片段，并在该节末尾为每个 Issue 或 PR 引用生成一条链接定义。
+
+Use `./gradlew previewChangelogs` to preview without modifying files. The Gradle PR check is available as `./gradlew checkChangelogs -PbaseSha=<base> -PprNumber=<number>`.
+<br> 可使用 `./gradlew previewChangelogs` 预览合并结果，不修改文件。Gradle PR 检查任务可通过上述参数运行。
 
 CI checks fragment filenames against the PR number and rejects direct edits to Unreleased in a PR. The generated definitions look like this.
 <br> CI 会检查片段编号是否与 PR 一致，并拦截在 PR 中直接修改 Unreleased。生成的链接定义如下。
