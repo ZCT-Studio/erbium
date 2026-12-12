@@ -210,3 +210,5 @@ tasks.register<Copy>("buildBukkit") {
     from(bukkitJar.flatMap { it.archiveFile })
     into(layout.projectDirectory.dir("build_product/plugin"))
 }
+
+apply(from = "gradle/changelog.gradle")
