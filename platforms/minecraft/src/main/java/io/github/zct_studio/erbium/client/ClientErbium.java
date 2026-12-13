@@ -206,6 +206,7 @@ public final class ClientErbium {
     private final KeyContexts keyContexts;
     private final ExternalBindings external;
     private final InputDispatcher dispatcher = new InputDispatcher();
+    private final InputDispatcher.LatestPress profilePresses = dispatcher.latestPress(profileShortcuts::containsKey);
     private final InputDispatcher managerDispatcher = new InputDispatcher();
     private Set<String> redirectedDebugKeys;
     private final Map<KeyMapping, Integer> redirectedMappings = new HashMap<>();
@@ -649,8 +650,18 @@ public final class ClientErbium {
             if (remoteActive) addRemoteBindings(bindings);
             for (var binding : entries) {
                 String ref = "external:" + binding.id();
-                add(bindings, ref, liveShortcut(ref, binding.defaultShortcut()), binding.action(), binding.state(), null,
-                    isProfileShortcut(ref) ? Gesture.SINGLE : liveGesture(ref, binding.defaultGesture()));
+                var shortcut = liveShortcut(ref, binding.defaultShortcut());
+                if (shortcut == null) continue;
+                if (profileShortcuts.containsKey(ref)) {
+                    var state = binding.state();
+                    bindings.add(new InputDispatcher.Binding(ref, shortcut, Gesture.SINGLE, state::press, state::release,
+                        order -> {
+                            if (state.consumeClicks() > 0) profilePresses.offer(ref, order);
+                        }));
+                } else {
+                    add(bindings, ref, shortcut, binding.action(), binding.state(), null,
+                        liveGesture(ref, binding.defaultGesture()));
+                }
             }
             for (var user : values.users()) {
                 if (user.shortcut() != null && user.action() != null) {
@@ -1173,6 +1184,7 @@ public final class ClientErbium {
     public void resetBindings() {
         invalidateInputIndex();
         pendingEscape = false;
+        profilePresses.clear();
         managerDispatcher.reset();
         dispatcher.reset();
     }
@@ -1184,9 +1196,13 @@ public final class ClientErbium {
     }
 
     public boolean isCustomVanilla(KeyMapping mapping) {
+        return isCustomVanilla(mapping, config.liveValues());
+    }
+
+    private static boolean isCustomVanilla(KeyMapping mapping, ClientConfig.Values values) {
         String id = "minecraft:" + mapping.getName();
-        if (KumaKeys.isManaged(mapping)) return liveGesture(id) != Gesture.SINGLE;
-        return config.liveValues().overrides().containsKey(id) || liveGesture(id) != Gesture.SINGLE;
+        return values.gestures().getOrDefault(id, Gesture.SINGLE) != Gesture.SINGLE
+            || values.overrides().containsKey(id) && !KumaKeys.isManaged(mapping);
     }
 
     public boolean overrideVanillaDisplay() {
@@ -1610,17 +1626,20 @@ public final class ClientErbium {
                 "erbium.profiles.bind_shortcut", PROFILE_SHORTCUT_CATEGORY, null, Erbium.Trigger.SINGLE);
             if (registration.binding() != null) current.put(ref, new ProfileShortcut(card, registration.binding()));
         }
-        profileShortcuts.values().forEach(binding -> binding.handle().close());
+        profileShortcuts.forEach((ref, binding) -> {
+            profilePresses.cancel(ref);
+            binding.handle().close();
+        });
         profileShortcuts.clear();
         profileShortcuts.putAll(current);
     }
 
     private void handleProfileShortcuts() {
-        ProfileLibrary.Card target = null;
-        for (var profile : profileShortcuts.values()) {
-            if (profile.handle().consumeClicks() > 0 && target == null) target = profile.card();
-        }
-        if (target == null || !minecraft.isWindowActive()) return;
+        var ref = profilePresses.poll();
+        if (ref == null) return;
+        var profile = profileShortcuts.get(ref);
+        if (profile == null || !minecraft.isWindowActive()) return;
+        var target = profile.card();
         Screen active = currentScreen();
         if (active instanceof ErbiumScreen menu) {
             if (menu.acceptsProfileShortcuts()) menu.switchProfile(target);
@@ -1678,6 +1697,7 @@ public final class ClientErbium {
         if (card.id().equals(config.activeProfile())) return;
         snapshotProfile();
         String previous = config.activeProfile();
+        var previousBindings = config.liveValues();
         config.activateProfile(card.id());
         try {
             thirdParty.switchProfile(config.profileDirectory(false), rows(true));
@@ -1691,6 +1711,12 @@ public final class ClientErbium {
             throw failure;
         }
         applyLiveProfile();
+        // The new profile filters vanilla releases for mappings it takes over.
+        for (KeyMapping mapping : KeyMappingMixin.erbium$all().values()) {
+            if (isCustomVanilla(mapping) && !isCustomVanilla(mapping, previousBindings) && mapping.isDown()) {
+                mapping.setDown(false);
+            }
+        }
     }
 
     private void applyLiveProfile() {

@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.LongConsumer;
+import java.util.function.Predicate;
 
 public final class InputDispatcher {
     public enum Gesture { SINGLE, DOUBLE, HOLD, RELEASE, CHANGE }
@@ -34,9 +36,15 @@ public final class InputDispatcher {
         holdMs = milliseconds;
     }
 
-    public record Binding(String id, Shortcut shortcut, Gesture gesture, Runnable press, Runnable release) {
+    /** onActivation receives the input sequence number even when a gesture delays the press callback. */
+    public record Binding(String id, Shortcut shortcut, Gesture gesture, Runnable press, Runnable release,
+                          LongConsumer onActivation) {
         public Binding(String id, Shortcut shortcut, Runnable press, Runnable release) {
             this(id, shortcut, Gesture.SINGLE, press, release);
+        }
+
+        public Binding(String id, Shortcut shortcut, Gesture gesture, Runnable press, Runnable release) {
+            this(id, shortcut, gesture, press, release, order -> {});
         }
 
         public Binding {
@@ -45,28 +53,73 @@ public final class InputDispatcher {
             Objects.requireNonNull(gesture);
             Objects.requireNonNull(press);
             Objects.requireNonNull(release);
+            Objects.requireNonNull(onActivation);
         }
+    }
+
+    /** Keeps the latest shortcut by original input order. */
+    public final class LatestPress {
+        private final Predicate<String> matches;
+        private long lastOrder;
+        private String pending;
+
+        private LatestPress(Predicate<String> matches) { this.matches = matches; }
+
+        public void offer(String id, long order) {
+            if (order <= lastOrder) return;
+            lastOrder = order;
+            pending = id;
+        }
+
+        private boolean waitingForNewer(Activation action) {
+            return action.waitUntil != 0 && action.order > lastOrder && matches.test(action.binding.id());
+        }
+
+        public String poll() {
+            if (pending == null) return null;
+            // Applying a switch can reset the dispatcher. Let newer chord candidates resolve first.
+            if (active.values().stream().anyMatch(this::waitingForNewer)
+                    || releasedWaiting.stream().anyMatch(this::waitingForNewer)) return null;
+            // Keep lastOrder so a delayed, older chord cannot replay on a later tick.
+            String result = pending;
+            pending = null;
+            return result;
+        }
+
+        public void clear() { pending = null; }
+
+        public void cancel(String id) {
+            if (id.equals(pending)) pending = null;
+        }
+    }
+
+    public LatestPress latestPress(Predicate<String> matches) {
+        return new LatestPress(matches);
     }
 
     private static final class Activation {
         final Binding binding;
         final long start;
+        final long order;
         boolean fired;
         boolean firstTap;
         long waitUntil;
         Long releasedAt;
 
-        Activation(Binding binding, long start) {
+        Activation(Binding binding, long start, long order) {
             this.binding = binding;
             this.start = start;
+            this.order = order;
         }
 
         void fire() {
             fired = true;
             binding.press().run();
+            binding.onActivation().accept(order);
         }
     }
 
+    private long nextOrder;
     private final Map<String, Activation> active = new LinkedHashMap<>();
     private final List<Activation> releasedWaiting = new ArrayList<>();
     private final Map<String, Long> taps = new HashMap<>();
@@ -94,7 +147,7 @@ public final class InputDispatcher {
         for (Binding binding : matches) {
             if (binding.shortcut().size() != specificity) continue;
             if (active.containsKey(binding.id())) continue;
-            Activation action = new Activation(binding, timestamp);
+            Activation action = new Activation(binding, timestamp, ++nextOrder);
             active.put(binding.id(), action);
             active.values().removeIf(shorter -> shorter.waitUntil != 0 && shorter.releasedAt == null
                 && extendsShortcut(shorter.binding.shortcut(), binding.shortcut()));
@@ -127,7 +180,7 @@ public final class InputDispatcher {
         if (!action.fired && action.binding.gesture() == Gesture.HOLD && timestamp - action.start >= holdMs) action.fire();
         if (action.fired) action.binding.release().run();
         if (action.binding.gesture() == Gesture.RELEASE || action.binding.gesture() == Gesture.CHANGE) {
-            action.binding.press().run();
+            action.fire();
             action.binding.release().run();
         }
         if (action.firstTap && timestamp - action.start <= doubleMs) taps.put(action.binding.id(), timestamp);

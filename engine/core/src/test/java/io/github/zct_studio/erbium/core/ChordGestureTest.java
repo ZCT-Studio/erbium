@@ -17,6 +17,7 @@ class ChordGestureTest {
     private final InputDispatcher dispatcher = new InputDispatcher();
     private final Set<String> held = new HashSet<>();
     private final List<String> events = new ArrayList<>();
+    private final InputDispatcher.LatestPress latest = dispatcher.latestPress(Set.of("G", "U")::contains);
 
     @Test void distinguishesExactTimingAndPartialConflicts() {
         Shortcut k = Shortcut.parse("K");
@@ -264,6 +265,80 @@ class ChordGestureTest {
         assertEquals(List.of("down"), events);
     }
 
+    @Test void latestPressFollowsBothInputOrdersAndCanBeCancelled() {
+        var g = tracked("G");
+        var u = tracked("U");
+        press("G", 0, g);
+        press("U", 1, u);
+        assertEquals("U", latest.poll());
+        release("U", 2);
+        release("G", 3);
+        press("U", 4, u);
+        press("G", 5, g);
+        latest.cancel("U");
+        assertEquals("G", latest.poll());
+        release("U", 6);
+        press("U", 7, u);
+        latest.cancel("U");
+        assertNull(latest.poll());
+    }
+
+    @Test void latestPressUsesInputOrderWhenALongerChordDelaysTheFirstKey() {
+        dispatcher.setTiming(50, 250, true);
+        press("G", 0, tracked("G"), binding("G+J", Gesture.SINGLE));
+        press("U", 45, tracked("U"));
+        dispatcher.tick(50);
+
+        assertEquals(List.of("U", "G"), events);
+        assertEquals("U", latest.poll());
+        assertNull(latest.poll());
+    }
+
+    @Test void releasedChordCannotReplayAfterANewerPressInTheSameMillisecond() {
+        dispatcher.setTiming(50, 250, true);
+        press("G", 10, tracked("G"), binding("G+J", Gesture.SINGLE));
+        release("G", 10);
+        press("U", 10, tracked("U"));
+        assertEquals("U", latest.poll());
+
+        dispatcher.tick(60);
+        assertEquals(List.of("U", "G"), events);
+        assertNull(latest.poll());
+    }
+
+    @Test void laterShortKeyWinsOnlyIfTheLongerChordDoesNotComplete() {
+        dispatcher.setTiming(50, 250, true);
+        var longer = binding("G+J", Gesture.SINGLE);
+        press("U", 0, tracked("U"));
+        press("G", 5, tracked("G"), longer);
+        dispatcher.tick(50);
+        assertNull(latest.poll());
+        dispatcher.tick(55);
+        assertEquals("G", latest.poll());
+        release("U", 60);
+        release("G", 60);
+
+        press("U", 100, tracked("U"));
+        press("G", 105, tracked("G"), longer);
+        assertNull(latest.poll());
+        press("J", 110, longer);
+        dispatcher.tick(155);
+        assertEquals("U", latest.poll());
+    }
+
+    @Test void newerReleasedShortcutDefersTheSwitchButUnrelatedShortcutsDoNot() {
+        dispatcher.setTiming(50, 250, true);
+        press("U", 0, tracked("U"));
+        press("G", 10, tracked("G"), binding("G+J", Gesture.SINGLE));
+        release("G", 20);
+        dispatcher.tick(50);
+        assertNull(latest.poll());
+        var other = new Binding("other", Shortcut.parse("H"), () -> {}, () -> {});
+        press("H", 55, other, binding("H+K", Gesture.SINGLE));
+        dispatcher.tick(60);
+        assertEquals("G", latest.poll());
+    }
+
     @Test void repeatedShortChordDoesNotFlushThePreviousWait() {
         dispatcher.setTiming(80, 250, true);
         var shorter = binding("A", Gesture.SINGLE);
@@ -300,6 +375,11 @@ class ChordGestureTest {
         String input = Shortcut.parseKey(key);
         held.remove(input);
         dispatcher.release(input, held, Set.of(), timestamp);
+    }
+
+    private Binding tracked(String key) {
+        return new Binding(key, Shortcut.parse(key), Gesture.SINGLE, () -> events.add(key), () -> {},
+            order -> latest.offer(key, order));
     }
 
     private Binding binding(String keys, Gesture gesture) {
