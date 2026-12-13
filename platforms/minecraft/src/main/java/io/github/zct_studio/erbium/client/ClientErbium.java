@@ -202,11 +202,11 @@ public final class ClientErbium {
 
     final ProfileLibrary profiles;
     private final Map<String, ProfileShortcut> profileShortcuts = new LinkedHashMap<>();
-    private String pendingProfileShortcut;
     private final ClientRemoteBindings remote;
     private final KeyContexts keyContexts;
     private final ExternalBindings external;
     private final InputDispatcher dispatcher = new InputDispatcher();
+    private final InputDispatcher.LatestPress profilePresses = dispatcher.latestPress(profileShortcuts::containsKey);
     private final InputDispatcher managerDispatcher = new InputDispatcher();
     private Set<String> redirectedDebugKeys;
     private final Map<KeyMapping, Integer> redirectedMappings = new HashMap<>();
@@ -650,8 +650,18 @@ public final class ClientErbium {
             if (remoteActive) addRemoteBindings(bindings);
             for (var binding : entries) {
                 String ref = "external:" + binding.id();
-                add(bindings, ref, liveShortcut(ref, binding.defaultShortcut()), binding.action(), binding.state(), null,
-                    isProfileShortcut(ref) ? Gesture.SINGLE : liveGesture(ref, binding.defaultGesture()));
+                var shortcut = liveShortcut(ref, binding.defaultShortcut());
+                if (shortcut == null) continue;
+                if (profileShortcuts.containsKey(ref)) {
+                    var state = binding.state();
+                    bindings.add(new InputDispatcher.Binding(ref, shortcut, Gesture.SINGLE, state::press, state::release,
+                        order -> {
+                            if (state.consumeClicks() > 0) profilePresses.offer(ref, order);
+                        }));
+                } else {
+                    add(bindings, ref, shortcut, binding.action(), binding.state(), null,
+                        liveGesture(ref, binding.defaultGesture()));
+                }
             }
             for (var user : values.users()) {
                 if (user.shortcut() != null && user.action() != null) {
@@ -1174,7 +1184,7 @@ public final class ClientErbium {
     public void resetBindings() {
         invalidateInputIndex();
         pendingEscape = false;
-        pendingProfileShortcut = null;
+        profilePresses.clear();
         managerDispatcher.reset();
         dispatcher.reset();
     }
@@ -1614,27 +1624,20 @@ public final class ClientErbium {
             }
             var registration = Api.registerKey(this, PROFILE_SHORTCUT_OWNER, profileShortcutPath(card),
                 "erbium.profiles.bind_shortcut", PROFILE_SHORTCUT_CATEGORY, null, Erbium.Trigger.SINGLE);
-            var handle = registration.binding();
-            if (handle == null) continue;
-            // Remember dispatch order, but switch only after the dispatcher finishes the tick.
-            handle.onPress(() -> {
-                handle.consumeClicks();
-                pendingProfileShortcut = ref;
-            });
-            current.put(ref, new ProfileShortcut(card, handle));
+            if (registration.binding() != null) current.put(ref, new ProfileShortcut(card, registration.binding()));
         }
-        if (pendingProfileShortcut != null && !current.containsKey(pendingProfileShortcut)) {
-            pendingProfileShortcut = null;
-        }
-        profileShortcuts.values().forEach(binding -> binding.handle().close());
+        profileShortcuts.forEach((ref, binding) -> {
+            profilePresses.cancel(ref);
+            binding.handle().close();
+        });
         profileShortcuts.clear();
         profileShortcuts.putAll(current);
     }
 
     private void handleProfileShortcuts() {
-        if (pendingProfileShortcut == null) return;
-        var profile = profileShortcuts.get(pendingProfileShortcut);
-        pendingProfileShortcut = null;
+        var ref = profilePresses.poll();
+        if (ref == null) return;
+        var profile = profileShortcuts.get(ref);
         if (profile == null || !minecraft.isWindowActive()) return;
         var target = profile.card();
         Screen active = currentScreen();
