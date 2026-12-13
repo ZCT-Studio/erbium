@@ -57,7 +57,7 @@ public final class InputDispatcher {
         }
     }
 
-    /** Coalesces fired shortcuts from one dispatcher in original press order. */
+    /** Keeps the latest shortcut by original input order. */
     public final class LatestPress {
         private final Predicate<String> matches;
         private long lastOrder;
