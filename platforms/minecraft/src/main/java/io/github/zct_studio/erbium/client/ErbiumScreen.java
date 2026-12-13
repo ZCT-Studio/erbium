@@ -1663,14 +1663,20 @@ final class ErbiumScreen extends Screen {
     private void toggleSection(Section section) {
         commitDrafts();
         cancelCapture();
-        if (section.id().equals(autoExpandedCategory)) autoExpandedCategory = null;
-        collapsedCategories.put(section.id(), !section.collapsed());
-        rebuild(false);
+        update(() -> {
+            String id = section.id();
+            boolean collapsed = !section.collapsed();
+            client.saveCategoryCollapsed(id, collapsed);
+            if (id.equals(autoExpandedCategory)) autoExpandedCategory = null;
+            collapsedCategories.put(id, collapsed);
+            rebuild(false);
+        }, false);
     }
 
     private boolean isSectionCollapsed(String title, boolean external, boolean searching) {
         if (searching) return false;
-        return collapsedCategories.getOrDefault(title, external);
+        Boolean collapsed = collapsedCategories.get(title);
+        return collapsed != null ? collapsed : client.categoryCollapsed(title, external);
     }
 
     private void rebuild() { rebuild(true); }
@@ -1742,7 +1748,7 @@ final class ErbiumScreen extends Screen {
                 case CONFLICTS -> 192;
                 case PROFILES -> profileGridHeight();
                 case BINDINGS -> 14 + erbiumBindings().size() * ROW;
-                case PERSONALIZATION -> 114;
+                case PERSONALIZATION -> 140;
             };
         } else if (page == Page.ABOUT) {
             top = (creditsCollapsed ? 120 : 144) + 64;
@@ -2701,6 +2707,11 @@ final class ErbiumScreen extends Screen {
                         checkbox(label("show_trigger_hints"), left, top + 78, w, options.triggers().showHints(),
                             () -> saveTriggerOptions(current -> new ClientConfig.TriggerOptions(
                                 current.chordMs(), current.doubleMs(), current.preferLonger(), !current.showHints()), true));
+                    }
+                    if (visible(top + 104)) {
+                        checkbox(label("remember_category_collapse"), left, top + 104, w,
+                            client.rememberCategoryCollapse(),
+                            () -> update(() -> client.setRememberCategoryCollapse(!client.rememberCategoryCollapse())));
                     }
                 }
             }
