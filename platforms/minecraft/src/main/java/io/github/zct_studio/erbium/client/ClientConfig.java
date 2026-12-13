@@ -265,6 +265,7 @@ final class ClientConfig {
     }
 
     void saveProfileShortcut(String ref, Shortcut shortcut) throws IOException {
+        if (shortcut == null && !profileShortcuts.containsKey(ref)) return;
         var updated = new Properties();
         updated.putAll(profileShortcuts);
         if (shortcut == null) updated.remove(ref);

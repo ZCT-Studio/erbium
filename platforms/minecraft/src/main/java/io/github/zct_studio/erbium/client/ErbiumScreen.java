@@ -2524,7 +2524,7 @@ final class ErbiumScreen extends Screen {
                     Component.translatable("gui.yes"), Component.translatable("gui.cancel"), confirmed -> {
                         if (confirmed) editProfiles(() -> {
                             if (card.id().equals(client.activeProfile())) client.activateProfile(profileCards.get(0));
-                            client.profiles.delete(card);
+                            client.profiles.delete(card, ClientErbium.profileShortcutRef(card));
                         });
                     });
             });

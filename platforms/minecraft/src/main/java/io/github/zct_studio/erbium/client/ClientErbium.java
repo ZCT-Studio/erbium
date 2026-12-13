@@ -1824,6 +1824,7 @@ public final class ClientErbium {
         if (isProfileShortcut(row.ref())) {
             if (shortcut != null) shortcut.keys().forEach(ClientErbium::validateBindingKey);
             config.saveProfileShortcut(row.ref(), shortcut);
+            indexedConfig = null;
             resetBindings();
             return;
         }

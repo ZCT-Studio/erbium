@@ -187,7 +187,20 @@ final class ProfileLibrary {
         }
     }
 
-    synchronized void delete(Card card) throws IOException { removeFiles(editable(card.id())); }
+    synchronized void delete(Card card, String shortcutRef) throws IOException {
+        Path directory = editable(card.id());
+        var previous = config.profileShortcut(shortcutRef);
+        config.saveProfileShortcut(shortcutRef, null);
+        try {
+            removeFiles(directory);
+        } catch (IOException | RuntimeException failure) {
+            if (previous != null) {
+                try { config.saveProfileShortcut(shortcutRef, previous); }
+                catch (IOException | RuntimeException rollback) { failure.addSuppressed(rollback); }
+            }
+            throw failure;
+        }
+    }
 
     void export(Card card) throws IOException {
         Path folder = outputFolder();
