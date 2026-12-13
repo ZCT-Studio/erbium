@@ -732,7 +732,7 @@ public final class ClientErbium {
     }
 
     private boolean isDirectVanillaKey(KeyMapping mapping, Gesture gesture) {
-        if (mapping == null) return false;
+        if (mapping == null || MuoniumSearch.managed(mapping)) return false;
         if (mapping.getName().startsWith("key.debug.")) return true;
         return isGlobalKey(mapping) && gesture == Gesture.SINGLE;
     }
