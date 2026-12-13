@@ -88,7 +88,7 @@ final class ErbiumScreen extends Screen {
     private static final int SETTINGS_TAB_HEIGHT = 20;
     private static final int SETTINGS_TAB_BAR = SETTINGS_TAB_HEIGHT + 8;
     private static final int ABOUT_FOOTER = 18;
-    private static final int PROFILE_CARD_HEIGHT = 54;
+    private static final int PROFILE_CARD_HEIGHT = 62;
     private static final int PROFILE_CARD_GAP = 6;
     private static final int TITLE_X = 36;
     private static final int VERSION_Y = 27;
@@ -273,7 +273,7 @@ final class ErbiumScreen extends Screen {
                 if (remote) drawRemoteIcon(g, left + getWidth() - 18, top + 2, section, iconHovered);
                 else drawShareIcon(g, left + getWidth() - 18, top + 2, iconHovered ? INK : active ? ACCENT : MUTED);
                 clippedTexts.add(new ClippedText(clipArea, iconHitLeft, top, 20, getHeight(),
-                    label(remote ? "server_group_shift" : "external_open_hint")));
+                    label(remote ? "server_group_shift" : externalOpenHint(section == null ? getMessage().getString() : section.title()))));
             }
         }
 
@@ -373,7 +373,7 @@ final class ErbiumScreen extends Screen {
                     SidebarButton.drawShareIcon(g, right - 18, top + 2, iconHovered ? INK : selected ? ACCENT : MUTED);
                 }
                 clippedTexts.add(new ClippedText(clipArea, iconHitLeft, top, 20, 20, label("libIPN".equals(section.externalProvider())
-                    && ModMenuConfig.hasScreen("inventoryprofilesnext") ? "ipn.open_config" : "external_open_hint")));
+                    && ModMenuConfig.hasScreen("inventoryprofilesnext") ? "ipn.open_config" : externalOpenHint(section.title()))));
                 rightCursor = right - 22;
             } else if (section.badge() != null) {
                 drawSourceBadgeIcon(g, right - 18, top + 2, section.badge());
@@ -867,7 +867,7 @@ final class ErbiumScreen extends Screen {
         g.fill(right - 1, top + 1, right, bottom - 1, stroke);
     }
 
-    private enum ButtonStyle { STANDARD, ADD, LINK }
+    private enum ButtonStyle { STANDARD, ADD, LINK, PROFILE_SHORTCUT }
 
     private class OutlineButton extends ThemedButton {
         private final ButtonStyle style;
@@ -927,10 +927,22 @@ final class ErbiumScreen extends Screen {
                     int slot = (int) Math.floorMod(TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - hotbarCycleStart), hotbarLabels.size());
                     message = message.copy().append(" + ").append(fixedKeyLabel(hotbarLabels.get(slot)));
                 }
+                int inset = style == ButtonStyle.PROFILE_SHORTCUT ? 14 : 0;
+                if (inset != 0) {
+                    int iconX = left + 5;
+                    int iconY = top + 7;
+                    g.fill(iconX, iconY, iconX + 9, iconY + 1, color);
+                    g.fill(iconX, iconY + 5, iconX + 9, iconY + 6, color);
+                    g.fill(iconX, iconY, iconX + 1, iconY + 6, color);
+                    g.fill(iconX + 8, iconY, iconX + 9, iconY + 6, color);
+                    for (int key = 2; key <= 6; key += 2)
+                        g.fill(iconX + key, iconY + 2, iconX + key + 1, iconY + 3, color);
+                    g.fill(iconX + 3, iconY + 4, iconX + 6, iconY + 5, color);
+                }
 //? if mc >= 26
-                g.centeredText(font, fitComponent(this, message, getWidth() - 6), left + getWidth() / 2, top + 6, color);
+                g.centeredText(font, fitComponent(this, message, getWidth() - inset - 6), left + (getWidth() + inset) / 2, top + 6, color);
 //? else
-//?~                 g.drawCenteredString(font, fitComponent(this, message, getWidth() - 6), left + getWidth() / 2, top + 6, color);
+//?~                 g.drawCenteredString(font, fitComponent(this, message, getWidth() - inset - 6), left + (getWidth() + inset) / 2, top + 6, color);
 //? end
             }
         }
@@ -1627,11 +1639,16 @@ final class ErbiumScreen extends Screen {
     }
 //? end
 
+    private static String externalOpenHint(String category) {
+        return ClientErbium.PROFILE_SHORTCUT_CATEGORY.equals(category) ? "profiles.open_hint" : "external_open_hint";
+    }
+
     private boolean openExternalConfig(String modName, String provider) {
         commitDrafts();
         cancelCapture();
         if ("Erbium".equals(provider)) {
-            settingsTab = SettingsTab.BINDINGS;
+            settingsTab = ClientErbium.PROFILE_SHORTCUT_CATEGORY.equals(modName)
+                ? SettingsTab.PROFILES : SettingsTab.BINDINGS;
             openPage(Page.SETTINGS);
             return true;
         }
@@ -2169,14 +2186,13 @@ final class ErbiumScreen extends Screen {
     }
 
     void profileImportFinished(Component error) {
-        if (!onProfilesPage()) return;
-        if (error != null) showError(error);
+        if (onProfilesPage() && error != null) showError(error);
         profileCardsDirty = true;
     }
 
     private void reloadProfiles() {
         scanProfileImports();
-        rebuild(false);
+        rebuild();
     }
 
     private void openProfileFolder(boolean importing) {
@@ -2245,9 +2261,23 @@ final class ErbiumScreen extends Screen {
     private void refreshProfileCards() {
         try {
             profileCards = client.profiles.cards();
+            client.syncProfileShortcuts(profileCards);
         } catch (IOException | IllegalArgumentException failure) {
             showError(label("save_failed", failure.getMessage()));
         }
+    }
+
+    boolean acceptsProfileShortcuts() {
+        return !serverReview && !isCapturing() && !popupOpen()
+            && !(getFocused() instanceof EditBox box && box.canConsumeInput());
+    }
+
+    void switchProfile(ProfileLibrary.Card card) {
+        if (card.id().equals(client.activeProfile())) return;
+        finishProfileChanges(() -> editProfiles(() -> {
+            client.activateProfile(card);
+            sortMode = client.conflictOptions().sortMode();
+        }));
     }
 
     private void editProfiles(Edit edit) {
@@ -2282,6 +2312,14 @@ final class ErbiumScreen extends Screen {
             setThemedTooltip(menu, label("profiles.actions"));
             addWidget(menu);
             paneWidgets.add(0, menu);
+            String ref = ClientErbium.profileShortcutRef(card);
+            allRows.stream().filter(row -> row.ref().equals(ref)).findFirst().ifPresent(row -> {
+                int buttonWidth = Math.min(72, Math.min(cardWidth - 8, Math.max(48, cardWidth / 2)));
+                var shortcut = bindingButton(row, x + cardWidth - buttonWidth - 4, y + 38, buttonWidth,
+                    ButtonStyle.PROFILE_SHORTCUT);
+                paneWidgets.remove(shortcut);
+                paneWidgets.add(0, shortcut);
+            });
             if (card.id().equals(namingProfile)) {
                 var input = new SearchField(x + 26, y + 10, Math.max(16, cardWidth - 50), 18, label("profiles.name")) {
                     @Override public void setFocused(boolean focused) {
@@ -2305,10 +2343,7 @@ final class ErbiumScreen extends Screen {
             super(x, y, width, PROFILE_CARD_HEIGHT, Component.literal(card.name()), ignored -> {
                 pressedProfile = card.id();
                 ErbiumScreen.this.setFocused(null);
-                if (!card.id().equals(client.activeProfile())) finishProfileChanges(() -> editProfiles(() -> {
-                    client.activateProfile(card);
-                    sortMode = client.conflictOptions().sortMode();
-                }));
+                switchProfile(card);
             }, narration -> narration.get());
             this.card = card;
         }
@@ -2330,11 +2365,11 @@ final class ErbiumScreen extends Screen {
 //? if mc >= 26
             if (!card.id().equals(namingProfile)) g.text(font, fitText(this, getMessage(), nameWidth), textX, y + 10, INK);
             g.text(font, fitText(this, profileNote(card), getWidth() - 14), x + 7, y + 29, MUTED);
-            if (current) g.text(font, label("profiles.current"), x + 7, y + 42, ACCENT);
+            if (current) g.text(font, fitText(this, label("profiles.current"), Math.max(8, getWidth() / 2 - 8)), x + 7, y + 44, ACCENT);
 //? else
 //?~             if (!card.id().equals(namingProfile)) g.drawString(font, fitText(this, getMessage(), nameWidth), textX, y + 10, INK);
 //?~             g.drawString(font, fitText(this, profileNote(card), getWidth() - 14), x + 7, y + 29, MUTED);
-//?~             if (current) g.drawString(font, label("profiles.current"), x + 7, y + 42, ACCENT);
+//?~             if (current) g.drawString(font, fitText(this, label("profiles.current"), Math.max(8, getWidth() / 2 - 8)), x + 7, y + 44, ACCENT);
 //? end
         }
     }
@@ -2489,7 +2524,7 @@ final class ErbiumScreen extends Screen {
                     Component.translatable("gui.yes"), Component.translatable("gui.cancel"), confirmed -> {
                         if (confirmed) editProfiles(() -> {
                             if (card.id().equals(client.activeProfile())) client.activateProfile(profileCards.get(0));
-                            client.profiles.delete(card);
+                            client.profiles.delete(card, ClientErbium.profileShortcutRef(card));
                         });
                     });
             });
@@ -3473,7 +3508,7 @@ final class ErbiumScreen extends Screen {
         if (profileCardsDirty) {
             profileCardsDirty = false;
             refreshProfileCards();
-            if (page == Page.SETTINGS && settingsTab == SettingsTab.PROFILES) rebuild();
+            rebuild();
         }
         super.tick();
         if (isCapturing() && !captured.isEmpty()) {
@@ -3532,11 +3567,15 @@ final class ErbiumScreen extends Screen {
     }
 
     private OutlineButton bindingButton(ClientErbium.Row row, int x, int y, int width) {
+        return bindingButton(row, x, y, width, ButtonStyle.STANDARD);
+    }
+
+    private OutlineButton bindingButton(ClientErbium.Row row, int x, int y, int width, ButtonStyle style) {
         boolean selected = row.ref().equals(recording) && !redirectTarget;
         String editable = selected ? captureLabel().getString() : displayShortcut(row.shortcut());
         boolean hasKeys = selected ? hasCapturedKeys() : row.shortcut() != null;
         OutlineButton button = control(bindingText(row, editable, hasKeys),
-            x, y, width, () -> startCapture(row, false));
+            x, y, width, style, () -> startCapture(row, false));
         button.cycleHotbar = hasKeys && isToolbarActivator(row);
         if (selected) {
             recordingButton = button;

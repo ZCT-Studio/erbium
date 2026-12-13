@@ -14,6 +14,7 @@ import io.github.zct_studio.erbium.compats.amecs.AmecsKeys;
 import io.github.zct_studio.erbium.compats.ipn.IpnKeys;
 import io.github.zct_studio.erbium.api.Shortcut;
 import io.github.zct_studio.erbium.api.Shortcut.Modifier;
+import io.github.zct_studio.erbium.api.CBindingHandle;
 import io.github.zct_studio.erbium.api.Erbium;
 import io.github.zct_studio.erbium.client.ClientConfig.BindingKind;
 import io.github.zct_studio.erbium.core.Action;
@@ -37,6 +38,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.TitleScreen;
 //? if mc >= 1.21
 import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
@@ -57,6 +59,7 @@ public final class ClientErbium {
     static final String SCREEN_SCROLL_TOP = "erbium:scroll_top";
     static final String SCREEN_JUMP_CONFLICT = "erbium:jump_conflict";
     private static final KeyContext ERBIUM_SCREEN_CONTEXT = KeyContext.of("gui:erbium/general");
+    private static final KeyContext PROFILE_SHORTCUT_CONTEXT = KeyContext.of("IN_GAME", "gui:erbium/general");
     private static final Map<String, Shortcut> SCREEN_DEFAULTS = Map.of(
         SCREEN_VANILLA_CONTROLS, Shortcut.parse("SHIFT+P"),
         SCREEN_FOCUS_SEARCH, Shortcut.parse("key.keyboard.left.control+F"),
@@ -166,13 +169,13 @@ public final class ClientErbium {
         boolean isRei() { return rei != null; }
         boolean isExternalLibrary() { return malilib != null || rei != null || ref.startsWith("ipn:") || ref.startsWith("emi:"); }
         boolean isReadOnly() { return ref.equals(SCREEN_VANILLA_CONTROLS); }
-        boolean hasFixedTrigger() { return ref.startsWith("erbium:") || ref.startsWith("ipn:") || ref.startsWith("emi:"); }
+        boolean hasFixedTrigger() { return ref.startsWith(PROFILE_SHORTCUT_PREFIX) || ref.startsWith("erbium:") || ref.startsWith("ipn:") || ref.startsWith("emi:"); }
         String externalProvider() {
             if (malilib != null) return MaLiLibKeys.providerName();
             if (rei != null) return "REI";
             if (ref.startsWith("ipn:")) return "libIPN";
             if (ref.startsWith("emi:")) return EmiKeys.providerName();
-            if (ref.equals("manager") || ref.startsWith("erbium:")) return "Erbium";
+            if (isProfileShortcut(ref) || ref.equals("manager") || ref.startsWith("erbium:")) return "Erbium";
             return null;
         }
         boolean differsFromDefaults() {
@@ -187,7 +190,18 @@ public final class ClientErbium {
     private final Minecraft minecraft;
     private final ClientConfig config;
     final ThirdPartyProfiles thirdParty;
+//? if mc >= 1.20.3
+    private static final SystemToast.SystemToastId PROFILE_SWITCH_TOAST = new SystemToast.SystemToastId();
+//? else
+//?~     private static final SystemToast.SystemToastIds PROFILE_SWITCH_TOAST = SystemToast.SystemToastIds.PERIODIC_NOTIFICATION;
+//? end
+    static final String PROFILE_SHORTCUT_CATEGORY = "Erbium Profiles";
+    private static final String PROFILE_SHORTCUT_OWNER = "erbium-profiles";
+    private static final String PROFILE_SHORTCUT_PREFIX = "external:" + PROFILE_SHORTCUT_OWNER + ":switch/";
+    private record ProfileShortcut(ProfileLibrary.Card card, CBindingHandle handle) {}
+
     final ProfileLibrary profiles;
+    private final Map<String, ProfileShortcut> profileShortcuts = new LinkedHashMap<>();
     private final ClientRemoteBindings remote;
     private final KeyContexts keyContexts;
     private final ExternalBindings external;
@@ -209,6 +223,7 @@ public final class ClientErbium {
         config = new ClientConfig(minecraft.gameDirectory.toPath());
         thirdParty = new ThirdPartyProfiles(config);
         profiles = new ProfileLibrary(config, minecraft.gameDirectory.toPath(), minecraft.getUser().getName());
+        reloadProfileShortcuts();
         scanProfileImports();
         applyTiming(config.liveValues().conflicts());
     }
@@ -260,6 +275,7 @@ public final class ClientErbium {
     }
 
     private void profileImportFinished(Component error) {
+        reloadProfileShortcuts();
         if (currentScreen() instanceof ErbiumScreen screen) screen.profileImportFinished(error);
     }
 
@@ -290,7 +306,12 @@ public final class ClientErbium {
         }
 
         @Override public Registration registerKey(String owner, String id, String name, String category, Shortcut shortcut, Trigger defaultTrigger) {
-            return register(owner, id, name, category, shortcut, new Action.KeyState(),
+            return registerKey(getClient(), owner, id, name, category, shortcut, defaultTrigger);
+        }
+
+        private static Registration registerKey(ClientErbium client, String owner, String id, String name,
+                                                String category, Shortcut shortcut, Trigger defaultTrigger) {
+            return register(client, owner, id, name, category, shortcut, new Action.KeyState(),
                 Gesture.valueOf(defaultTrigger.name()));
         }
 
@@ -309,7 +330,11 @@ public final class ClientErbium {
         }
 
         private Registration register(String owner, String id, String name, String category, Shortcut shortcut, Action action, Gesture defaultGesture) {
-            ClientErbium client = getClient();
+            return register(getClient(), owner, id, name, category, shortcut, action, defaultGesture);
+        }
+
+        private static Registration register(ClientErbium client, String owner, String id, String name,
+                                             String category, Shortcut shortcut, Action action, Gesture defaultGesture) {
             if (shortcut != null) shortcut.keys().forEach(ClientErbium::validateBindingKey);
             return client.external.register(owner, id, name, category, shortcut, action, defaultGesture);
         }
@@ -367,7 +392,8 @@ public final class ClientErbium {
         if (horizontal == 0 && vertical == 0) return false;
         String key = Math.abs(vertical) >= Math.abs(horizontal)
             ? WHEEL_KEYS.get(vertical > 0 ? 0 : 1) : WHEEL_KEYS.get(horizontal < 0 ? 2 : 3);
-        if (currentScreen() instanceof ErbiumScreen menu && !menu.capturesWheel()) return false;
+        if (currentScreen() instanceof ErbiumScreen menu
+                && !menu.capturesWheel() && !menu.acceptsProfileShortcuts()) return false;
         boolean pressed = input(key, InputConstants.PRESS, currentModifiers());
         boolean released = input(key, InputConstants.RELEASE, currentModifiers());
         return pressed || released;
@@ -440,7 +466,18 @@ public final class ClientErbium {
                 return true;
             }
         }
-        if (active instanceof ErbiumScreen) return false;
+        if (active instanceof ErbiumScreen menu) {
+            if (!menu.acceptsProfileShortcuts()) return false;
+            var candidates = customCandidates(key).stream()
+                .filter(binding -> isProfileShortcut(binding.id()))
+                .filter(binding -> !binding.shortcut().keys().equals(List.of("key.mouse.left"))
+                    || !binding.shortcut().modifiers().isEmpty())
+                .toList();
+            if (candidates.isEmpty() || !dispatcher.press(key, physicalKeys, held, null, () -> {}, candidates, now))
+                return false;
+            consumedKeys.add(key);
+            return true;
+        }
         List<InputDispatcher.Binding> bindings = bindings(key, held, gameplay, active);
         if (!bindings.isEmpty() && dispatcher.press(key, physicalKeys, held, null, () -> {}, bindings, now)) {
             if (shouldConsumeKeyPress(gameplay, key, held, bindings)) {
@@ -613,7 +650,7 @@ public final class ClientErbium {
             for (var binding : entries) {
                 String ref = "external:" + binding.id();
                 add(bindings, ref, liveShortcut(ref, binding.defaultShortcut()), binding.action(), binding.state(), null,
-                    liveGesture(ref, binding.defaultGesture()));
+                    isProfileShortcut(ref) ? Gesture.SINGLE : liveGesture(ref, binding.defaultGesture()));
             }
             for (var user : values.users()) {
                 if (user.shortcut() != null && user.action() != null) {
@@ -1130,6 +1167,7 @@ public final class ClientErbium {
             managerDispatcher.tick(now);
             dispatcher.tick(now);
         }
+        handleProfileShortcuts();
     }
 
     public void resetBindings() {
@@ -1302,9 +1340,15 @@ public final class ClientErbium {
         }
         for (var binding : external.entries()) {
             String ref = "external:" + binding.id();
-            rows.add(new Row(ref, Component.translatable(binding.name()).getString(),
-                Component.translatable(binding.category()).getString(), shortcut(ref, binding.defaultShortcut()),
-                defaultShortcut(ref, binding.defaultShortcut()), null, null, gesture(ref, binding.defaultGesture()), defaultGesture(ref, binding.defaultGesture())));
+            var profile = profileShortcuts.get(ref);
+            if (profile != null) {
+                rows.add(new Row(ref, Translations.label("profiles.switch_to", profile.card().name()).getString(),
+                    PROFILE_SHORTCUT_CATEGORY, config.profileShortcut(ref), null, null, null, Gesture.SINGLE));
+            } else {
+                rows.add(new Row(ref, Component.translatable(binding.name()).getString(),
+                    Component.translatable(binding.category()).getString(), shortcut(ref, binding.defaultShortcut()),
+                    defaultShortcut(ref, binding.defaultShortcut()), null, null, gesture(ref, binding.defaultGesture()), defaultGesture(ref, binding.defaultGesture())));
+            }
         }
         rows.addAll(vanillaRows(displayAll, true));
         rows.addAll(kumaVirtualRows(displayAll));
@@ -1448,6 +1492,7 @@ public final class ClientErbium {
     void refreshContexts() { keyContexts.refresh(); }
 
     KeyContexts.Resolved context(Row row) {
+        if (isProfileShortcut(row.ref())) return new KeyContexts.Resolved(PROFILE_SHORTCUT_CONTEXT, null);
         if (row.ref().startsWith("erbium:")) return new KeyContexts.Resolved(ERBIUM_SCREEN_CONTEXT, null);
         if (row.ref().startsWith("remote:")) return keyContexts.resolveRemote(contextKey(row), row.remoteContext());
         if (row.malilib() != null) return new KeyContexts.Resolved(row.malilib().context(), null);
@@ -1490,7 +1535,7 @@ public final class ClientErbium {
     }
 
     private Shortcut liveShortcut(String id, Shortcut defaults) {
-        return shortcut(config.liveValues(), id, defaults);
+        return profileShortcuts.containsKey(id) ? config.profileShortcut(id) : shortcut(config.liveValues(), id, defaults);
     }
 
     private Shortcut shortcut(String id, Shortcut defaults) {
@@ -1531,6 +1576,74 @@ public final class ClientErbium {
         else gestures.put(row.ref(), next);
         config.save(new ClientConfig.Values(current.manager(), current.users(), current.overrides(), gestures, current.conflicts()));
         resetBindings();
+    }
+
+    private static String profileShortcutPath(ProfileLibrary.Card card) {
+        return "switch/" + java.util.HexFormat.of().formatHex(card.id().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    static String profileShortcutRef(ProfileLibrary.Card card) {
+        return "external:" + PROFILE_SHORTCUT_OWNER + ":" + profileShortcutPath(card);
+    }
+
+    static boolean isProfileShortcut(String ref) { return ref.startsWith(PROFILE_SHORTCUT_PREFIX); }
+
+    private void reloadProfileShortcuts() {
+        try {
+            syncProfileShortcuts(profiles.cards());
+        } catch (IOException | IllegalArgumentException failure) {
+            System.getLogger(ClientErbium.class.getName()).log(System.Logger.Level.WARNING,
+                "Could not load Erbium profile shortcuts", failure);
+        }
+    }
+
+    void syncProfileShortcuts(List<ProfileLibrary.Card> cards) {
+        var current = new LinkedHashMap<String, ProfileShortcut>();
+        for (var card : cards) {
+            String ref = profileShortcutRef(card);
+            var existing = profileShortcuts.remove(ref);
+            if (existing != null) {
+                current.put(ref, new ProfileShortcut(card, existing.handle()));
+                continue;
+            }
+            var registration = Api.registerKey(this, PROFILE_SHORTCUT_OWNER, profileShortcutPath(card),
+                "erbium.profiles.bind_shortcut", PROFILE_SHORTCUT_CATEGORY, null, Erbium.Trigger.SINGLE);
+            if (registration.binding() != null) current.put(ref, new ProfileShortcut(card, registration.binding()));
+        }
+        profileShortcuts.values().forEach(binding -> binding.handle().close());
+        profileShortcuts.clear();
+        profileShortcuts.putAll(current);
+    }
+
+    private void handleProfileShortcuts() {
+        ProfileLibrary.Card target = null;
+        for (var profile : profileShortcuts.values()) {
+            if (profile.handle().consumeClicks() > 0 && target == null) target = profile.card();
+        }
+        if (target == null || !minecraft.isWindowActive()) return;
+        Screen active = currentScreen();
+        if (active instanceof ErbiumScreen menu) {
+            if (menu.acceptsProfileShortcuts()) menu.switchProfile(target);
+            return;
+        }
+        if (active != null || minecraft.player == null) return;
+        Component name = Component.literal(target.name());
+        if (target.id().equals(activeProfile())) {
+            showProfileShortcutToast(Translations.label("profiles.already_active"), name);
+            return;
+        }
+        try {
+            activateProfile(target);
+            showProfileShortcutToast(Translations.label("profiles.switched_to"), name);
+        } catch (IOException | IllegalArgumentException failure) {
+            showProfileShortcutToast(Translations.label("profiles.switch_failed"), Component.literal(target.name()));
+            System.getLogger(ClientErbium.class.getName()).log(System.Logger.Level.WARNING,
+                "Could not switch Erbium profile to " + target.id(), failure);
+        }
+    }
+
+    private void showProfileShortcutToast(Component title, Component message) {
+        SystemToast.addOrUpdate(ClientGui.toasts(minecraft), PROFILE_SWITCH_TOAST, title, message);
     }
 
     String activeProfile() { return config.activeProfile(); }
@@ -1708,6 +1821,13 @@ public final class ClientErbium {
         var gestures = new LinkedHashMap<>(current.gestures());
         Shortcut manager = current.manager();
         if (row.isReadOnly()) return;
+        if (isProfileShortcut(row.ref())) {
+            if (shortcut != null) shortcut.keys().forEach(ClientErbium::validateBindingKey);
+            config.saveProfileShortcut(row.ref(), shortcut);
+            indexedConfig = null;
+            resetBindings();
+            return;
+        }
         if (ThirdPartyProfiles.handles(row)) {
             thirdParty.edit(row, shortcut, restoreDefault);
             resetBindings();
