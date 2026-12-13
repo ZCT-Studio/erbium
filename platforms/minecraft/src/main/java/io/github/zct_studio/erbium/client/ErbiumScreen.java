@@ -2267,6 +2267,19 @@ final class ErbiumScreen extends Screen {
         }
     }
 
+    boolean acceptsProfileShortcuts() {
+        return !serverReview && !isCapturing() && !popupOpen()
+            && !(getFocused() instanceof EditBox box && box.canConsumeInput());
+    }
+
+    void switchProfile(ProfileLibrary.Card card) {
+        if (card.id().equals(client.activeProfile())) return;
+        finishProfileChanges(() -> editProfiles(() -> {
+            client.activateProfile(card);
+            sortMode = client.conflictOptions().sortMode();
+        }));
+    }
+
     private void editProfiles(Edit edit) {
         update(() -> {
             edit.apply();
@@ -2330,10 +2343,7 @@ final class ErbiumScreen extends Screen {
             super(x, y, width, PROFILE_CARD_HEIGHT, Component.literal(card.name()), ignored -> {
                 pressedProfile = card.id();
                 ErbiumScreen.this.setFocused(null);
-                if (!card.id().equals(client.activeProfile())) finishProfileChanges(() -> editProfiles(() -> {
-                    client.activateProfile(card);
-                    sortMode = client.conflictOptions().sortMode();
-                }));
+                switchProfile(card);
             }, narration -> narration.get());
             this.card = card;
         }

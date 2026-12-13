@@ -38,6 +38,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.TitleScreen;
 //? if mc >= 1.21
 import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
@@ -58,6 +59,7 @@ public final class ClientErbium {
     static final String SCREEN_SCROLL_TOP = "erbium:scroll_top";
     static final String SCREEN_JUMP_CONFLICT = "erbium:jump_conflict";
     private static final KeyContext ERBIUM_SCREEN_CONTEXT = KeyContext.of("gui:erbium/general");
+    private static final KeyContext PROFILE_SHORTCUT_CONTEXT = KeyContext.of("IN_GAME", "gui:erbium/general");
     private static final Map<String, Shortcut> SCREEN_DEFAULTS = Map.of(
         SCREEN_VANILLA_CONTROLS, Shortcut.parse("SHIFT+P"),
         SCREEN_FOCUS_SEARCH, Shortcut.parse("key.keyboard.left.control+F"),
@@ -188,6 +190,11 @@ public final class ClientErbium {
     private final Minecraft minecraft;
     private final ClientConfig config;
     final ThirdPartyProfiles thirdParty;
+//? if mc >= 1.20.3
+    private static final SystemToast.SystemToastId PROFILE_SWITCH_TOAST = new SystemToast.SystemToastId();
+//? else
+//?~     private static final SystemToast.SystemToastIds PROFILE_SWITCH_TOAST = SystemToast.SystemToastIds.PERIODIC_NOTIFICATION;
+//? end
     static final String PROFILE_SHORTCUT_CATEGORY = "Erbium Profiles";
     private static final String PROFILE_SHORTCUT_OWNER = "erbium-profiles";
     private static final String PROFILE_SHORTCUT_PREFIX = "external:" + PROFILE_SHORTCUT_OWNER + ":switch/";
@@ -385,7 +392,8 @@ public final class ClientErbium {
         if (horizontal == 0 && vertical == 0) return false;
         String key = Math.abs(vertical) >= Math.abs(horizontal)
             ? WHEEL_KEYS.get(vertical > 0 ? 0 : 1) : WHEEL_KEYS.get(horizontal < 0 ? 2 : 3);
-        if (currentScreen() instanceof ErbiumScreen menu && !menu.capturesWheel()) return false;
+        if (currentScreen() instanceof ErbiumScreen menu
+                && !menu.capturesWheel() && !menu.acceptsProfileShortcuts()) return false;
         boolean pressed = input(key, InputConstants.PRESS, currentModifiers());
         boolean released = input(key, InputConstants.RELEASE, currentModifiers());
         return pressed || released;
@@ -458,7 +466,18 @@ public final class ClientErbium {
                 return true;
             }
         }
-        if (active instanceof ErbiumScreen) return false;
+        if (active instanceof ErbiumScreen menu) {
+            if (!menu.acceptsProfileShortcuts()) return false;
+            var candidates = customCandidates(key).stream()
+                .filter(binding -> isProfileShortcut(binding.id()))
+                .filter(binding -> !binding.shortcut().keys().equals(List.of("key.mouse.left"))
+                    || !binding.shortcut().modifiers().isEmpty())
+                .toList();
+            if (candidates.isEmpty() || !dispatcher.press(key, physicalKeys, held, null, () -> {}, candidates, now))
+                return false;
+            consumedKeys.add(key);
+            return true;
+        }
         List<InputDispatcher.Binding> bindings = bindings(key, held, gameplay, active);
         if (!bindings.isEmpty() && dispatcher.press(key, physicalKeys, held, null, () -> {}, bindings, now)) {
             if (shouldConsumeKeyPress(gameplay, key, held, bindings)) {
@@ -1473,7 +1492,7 @@ public final class ClientErbium {
     void refreshContexts() { keyContexts.refresh(); }
 
     KeyContexts.Resolved context(Row row) {
-        if (isProfileShortcut(row.ref())) return new KeyContexts.Resolved(KeyContext.IN_GAME, null);
+        if (isProfileShortcut(row.ref())) return new KeyContexts.Resolved(PROFILE_SHORTCUT_CONTEXT, null);
         if (row.ref().startsWith("erbium:")) return new KeyContexts.Resolved(ERBIUM_SCREEN_CONTEXT, null);
         if (row.ref().startsWith("remote:")) return keyContexts.resolveRemote(contextKey(row), row.remoteContext());
         if (row.malilib() != null) return new KeyContexts.Resolved(row.malilib().context(), null);
@@ -1601,22 +1620,30 @@ public final class ClientErbium {
         for (var profile : profileShortcuts.values()) {
             if (profile.handle().consumeClicks() > 0 && target == null) target = profile.card();
         }
-        if (target == null || minecraft.player == null || currentScreen() != null
-                || !minecraft.isWindowActive() || target.id().equals(activeProfile())) return;
+        if (target == null || !minecraft.isWindowActive()) return;
+        Screen active = currentScreen();
+        if (active instanceof ErbiumScreen menu) {
+            if (menu.acceptsProfileShortcuts()) menu.switchProfile(target);
+            return;
+        }
+        if (active != null || minecraft.player == null) return;
+        Component name = Component.literal(target.name());
+        if (target.id().equals(activeProfile())) {
+            showProfileShortcutToast(Translations.label("profiles.already_active"), name);
+            return;
+        }
         try {
             activateProfile(target);
-            showProfileShortcutMessage(Translations.label("profiles.switched_to", target.name()));
+            showProfileShortcutToast(Translations.label("profiles.switched_to"), name);
         } catch (IOException | IllegalArgumentException failure) {
-            showProfileShortcutMessage(Translations.label("save_failed", failure.getMessage()));
+            showProfileShortcutToast(Translations.label("profiles.switch_failed"), Component.literal(target.name()));
+            System.getLogger(ClientErbium.class.getName()).log(System.Logger.Level.WARNING,
+                "Could not switch Erbium profile to " + target.id(), failure);
         }
     }
 
-    private void showProfileShortcutMessage(Component message) {
-        //? if mc >= 26
-        minecraft.player.sendOverlayMessage(message);
-        //? else
-        //?~ minecraft.gui.setOverlayMessage(message, false);
-        //? end
+    private void showProfileShortcutToast(Component title, Component message) {
+        SystemToast.addOrUpdate(ClientGui.toasts(minecraft), PROFILE_SWITCH_TOAST, title, message);
     }
 
     String activeProfile() { return config.activeProfile(); }
