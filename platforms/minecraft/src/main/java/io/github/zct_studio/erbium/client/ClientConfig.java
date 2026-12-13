@@ -125,6 +125,8 @@ final class ClientConfig {
     private boolean defaultChangesPending;
     private final Path settingsFile;
     private Properties settings = new Properties();
+    private final Path profileShortcutsFile;
+    private Properties profileShortcuts = new Properties();
     private boolean initializeThirdParty;
     private final ConflictOptions defaultConflicts;
     private Values values;
@@ -133,6 +135,8 @@ final class ClientConfig {
         Path folder = game.resolve("config/erbium");
         profiles = folder.resolve("profiles");
         settingsFile = profiles.resolve("settings.properties");
+        profileShortcutsFile = profiles.resolve("shortcuts.properties");
+        loadProfileShortcuts();
         file = profiles.resolve("_user/_ProfileMain.properties");
         defaultFile = folder.resolve("profiles/_default/_ProfileMain.properties");
         defaultConflicts = new ConflictOptions(BindingConflict.TIMING, BindingConflict.TIMING, true, false, false, 400, SortMode.MOD_FIRST, true, true, true, ConflictOptions.DEFAULT_SEPARATOR, ConflictOptions.DEFAULT_SEPARATOR, TriggerOptions.DEFAULT);
@@ -239,6 +243,36 @@ final class ClientConfig {
         persist(values, ++nextWrite);
         initializeThirdParty = false;
     }
+    private void loadProfileShortcuts() {
+        if (!Files.isRegularFile(profileShortcutsFile)) return;
+        try (Reader reader = Files.newBufferedReader(profileShortcutsFile)) {
+            var properties = new Properties();
+            properties.load(reader);
+            profileShortcuts = properties;
+        } catch (IOException | IllegalArgumentException failure) {
+            LOGGER.log(System.Logger.Level.WARNING, "Could not load Erbium profile shortcuts", failure);
+        }
+    }
+
+    Shortcut profileShortcut(String ref) {
+        String stored = profileShortcuts.getProperty(ref);
+        if (stored == null) return null;
+        try {
+            return Shortcut.parse(stored);
+        } catch (IllegalArgumentException malformed) {
+            return null;
+        }
+    }
+
+    void saveProfileShortcut(String ref, Shortcut shortcut) throws IOException {
+        var updated = new Properties();
+        updated.putAll(profileShortcuts);
+        if (shortcut == null) updated.remove(ref);
+        else updated.setProperty(ref, shortcut.toString());
+        writeProperties(profileShortcutsFile, updated);
+        profileShortcuts = updated;
+    }
+
     boolean saveThirdParty() { return Boolean.parseBoolean(settings.getProperty("saveThirdParty", "true")); }
 
     void setSaveThirdParty(boolean value) throws IOException { saveSetting("saveThirdParty", value); }
