@@ -3,6 +3,7 @@
   "erbium.double_click_interval": "Double-press interval",
   "erbium.prefer_longer_chords": "Prefer longer combinations",
   "erbium.prefer_longer_chords_hint": "Waits for a longer combination before triggering its shorter binding. This may delay the shorter binding.",
+  "erbium.remember_category_collapse": "Remember category collapse state",
   "erbium.show_trigger_hints": "Show trigger tooltips",
   "erbium.gesture.release": "Release",
   "erbium.gesture.change": "Change",

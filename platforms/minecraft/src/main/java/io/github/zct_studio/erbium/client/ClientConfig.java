@@ -123,7 +123,8 @@ final class ClientConfig {
     private final Path defaultFile;
     private Values defaults;
     private boolean defaultChangesPending;
-    private boolean saveThirdParty;
+    private final Path settingsFile;
+    private Properties settings = new Properties();
     private boolean initializeThirdParty;
     private final ConflictOptions defaultConflicts;
     private Values values;
@@ -131,6 +132,7 @@ final class ClientConfig {
     ClientConfig(Path game) {
         Path folder = game.resolve("config/erbium");
         profiles = folder.resolve("profiles");
+        settingsFile = profiles.resolve("settings.properties");
         file = profiles.resolve("_user/_ProfileMain.properties");
         defaultFile = folder.resolve("profiles/_default/_ProfileMain.properties");
         defaultConflicts = new ConflictOptions(BindingConflict.TIMING, BindingConflict.TIMING, true, false, false, 400, SortMode.MOD_FIRST, true, true, true, ConflictOptions.DEFAULT_SEPARATOR, ConflictOptions.DEFAULT_SEPARATOR, TriggerOptions.DEFAULT);
@@ -237,13 +239,34 @@ final class ClientConfig {
         persist(values, ++nextWrite);
         initializeThirdParty = false;
     }
-    boolean saveThirdParty() { return saveThirdParty; }
+    boolean saveThirdParty() { return Boolean.parseBoolean(settings.getProperty("saveThirdParty", "true")); }
 
-    void setSaveThirdParty(boolean value) throws IOException {
-        var settings = new Properties();
-        settings.setProperty("saveThirdParty", Boolean.toString(value));
-        writeProperties(file.getParent().getParent().resolve("settings.properties"), settings);
-        saveThirdParty = value;
+    void setSaveThirdParty(boolean value) throws IOException { saveSetting("saveThirdParty", value); }
+
+    boolean rememberCategoryCollapse() {
+        return Boolean.parseBoolean(settings.getProperty("rememberCategoryCollapse", "false"));
+    }
+
+    void setRememberCategoryCollapse(boolean value) throws IOException {
+        saveSetting("rememberCategoryCollapse", value);
+    }
+
+    boolean categoryCollapsed(String id, boolean defaultValue) {
+        return rememberCategoryCollapse()
+            ? Boolean.parseBoolean(settings.getProperty("categoryCollapsed." + id, Boolean.toString(defaultValue)))
+            : defaultValue;
+    }
+
+    void saveCategoryCollapsed(String id, boolean collapsed) throws IOException {
+        if (rememberCategoryCollapse()) saveSetting("categoryCollapsed." + id, collapsed);
+    }
+
+    private void saveSetting(String key, boolean value) throws IOException {
+        var updated = new Properties();
+        updated.putAll(settings);
+        updated.setProperty(key, Boolean.toString(value));
+        writeProperties(settingsFile, updated);
+        settings = updated;
     }
 
     void save(Values updated) throws IOException {
@@ -346,17 +369,15 @@ final class ClientConfig {
     private Path prepareConfig(Path folder, Path older) {
         Path legacy = folder.resolve("erbium.properties");
         if (!Files.isRegularFile(legacy)) legacy = older;
-        saveThirdParty = true;
         try {
             Files.createDirectories(folder.resolve("servers"));
             Files.createDirectories(file.getParent());
             if (Files.notExists(file) && Files.isRegularFile(legacy)) Files.move(legacy, file);
-            Path settings = folder.resolve("profiles/settings.properties");
-            if (Files.isRegularFile(settings)) {
-                try (Reader reader = Files.newBufferedReader(settings)) {
+            if (Files.isRegularFile(settingsFile)) {
+                try (Reader reader = Files.newBufferedReader(settingsFile)) {
                     var properties = new Properties();
                     properties.load(reader);
-                    saveThirdParty = Boolean.parseBoolean(properties.getProperty("saveThirdParty", "true"));
+                    settings = properties;
                 }
             }
         } catch (IOException | IllegalArgumentException e) {

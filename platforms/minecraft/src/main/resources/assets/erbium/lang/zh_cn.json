@@ -3,6 +3,7 @@
   "erbium.double_click_interval": "双击间隔",
   "erbium.prefer_longer_chords": "组合键择长",
   "erbium.prefer_longer_chords_hint": "短绑定存在更长的组合时，会等候组合键间隔再触发，可能造成延迟。",
+  "erbium.remember_category_collapse": "记住分类折叠状态",
   "erbium.show_trigger_hints": "显示按键触发提示",
   "erbium.gesture.release": "释放",
   "erbium.gesture.change": "变化",
