@@ -202,6 +202,7 @@ public final class ClientErbium {
 
     final ProfileLibrary profiles;
     private final Map<String, ProfileShortcut> profileShortcuts = new LinkedHashMap<>();
+    private String pendingProfileShortcut;
     private final ClientRemoteBindings remote;
     private final KeyContexts keyContexts;
     private final ExternalBindings external;
@@ -1173,6 +1174,7 @@ public final class ClientErbium {
     public void resetBindings() {
         invalidateInputIndex();
         pendingEscape = false;
+        pendingProfileShortcut = null;
         managerDispatcher.reset();
         dispatcher.reset();
     }
@@ -1184,9 +1186,13 @@ public final class ClientErbium {
     }
 
     public boolean isCustomVanilla(KeyMapping mapping) {
+        return isCustomVanilla(mapping, config.liveValues());
+    }
+
+    private static boolean isCustomVanilla(KeyMapping mapping, ClientConfig.Values values) {
         String id = "minecraft:" + mapping.getName();
-        if (KumaKeys.isManaged(mapping)) return liveGesture(id) != Gesture.SINGLE;
-        return config.liveValues().overrides().containsKey(id) || liveGesture(id) != Gesture.SINGLE;
+        return values.gestures().getOrDefault(id, Gesture.SINGLE) != Gesture.SINGLE
+            || values.overrides().containsKey(id) && !KumaKeys.isManaged(mapping);
     }
 
     public boolean overrideVanillaDisplay() {
@@ -1608,7 +1614,17 @@ public final class ClientErbium {
             }
             var registration = Api.registerKey(this, PROFILE_SHORTCUT_OWNER, profileShortcutPath(card),
                 "erbium.profiles.bind_shortcut", PROFILE_SHORTCUT_CATEGORY, null, Erbium.Trigger.SINGLE);
-            if (registration.binding() != null) current.put(ref, new ProfileShortcut(card, registration.binding()));
+            var handle = registration.binding();
+            if (handle == null) continue;
+            // Remember dispatch order, but switch only after the dispatcher finishes the tick.
+            handle.onPress(() -> {
+                handle.consumeClicks();
+                pendingProfileShortcut = ref;
+            });
+            current.put(ref, new ProfileShortcut(card, handle));
+        }
+        if (pendingProfileShortcut != null && !current.containsKey(pendingProfileShortcut)) {
+            pendingProfileShortcut = null;
         }
         profileShortcuts.values().forEach(binding -> binding.handle().close());
         profileShortcuts.clear();
@@ -1616,11 +1632,11 @@ public final class ClientErbium {
     }
 
     private void handleProfileShortcuts() {
-        ProfileLibrary.Card target = null;
-        for (var profile : profileShortcuts.values()) {
-            if (profile.handle().consumeClicks() > 0 && target == null) target = profile.card();
-        }
-        if (target == null || !minecraft.isWindowActive()) return;
+        if (pendingProfileShortcut == null) return;
+        var profile = profileShortcuts.get(pendingProfileShortcut);
+        pendingProfileShortcut = null;
+        if (profile == null || !minecraft.isWindowActive()) return;
+        var target = profile.card();
         Screen active = currentScreen();
         if (active instanceof ErbiumScreen menu) {
             if (menu.acceptsProfileShortcuts()) menu.switchProfile(target);
@@ -1678,6 +1694,7 @@ public final class ClientErbium {
         if (card.id().equals(config.activeProfile())) return;
         snapshotProfile();
         String previous = config.activeProfile();
+        var previousBindings = config.liveValues();
         config.activateProfile(card.id());
         try {
             thirdParty.switchProfile(config.profileDirectory(false), rows(true));
@@ -1691,6 +1708,12 @@ public final class ClientErbium {
             throw failure;
         }
         applyLiveProfile();
+        // The new profile filters vanilla releases for mappings it takes over.
+        for (KeyMapping mapping : KeyMappingMixin.erbium$all().values()) {
+            if (isCustomVanilla(mapping) && !isCustomVanilla(mapping, previousBindings) && mapping.isDown()) {
+                mapping.setDown(false);
+            }
+        }
     }
 
     private void applyLiveProfile() {
