@@ -810,6 +810,7 @@ public final class ClientErbium {
     }
 
     private boolean isGlobalKey(KeyMapping mapping) {
+        if (MuoniumSearch.managed(mapping)) return MuoniumSearch.global(mapping);
         if (GLOBAL_KEY_HANDLER == null || mapping == null) return false;
         return switch (mapping.getName()) {
             case "key.friends", "key.fullscreen", "key.screenshot" -> true;
@@ -818,6 +819,11 @@ public final class ClientErbium {
     }
 
     private boolean canTriggerGlobal(KeyMapping mapping, Screen active) {
+        if (MuoniumSearch.managed(mapping)) {
+            return MuoniumSearch.global(mapping) && !(active instanceof ErbiumScreen)
+                && !(active instanceof net.minecraft.client.gui.screens.ChatScreen)
+                && !(active != null && active.getFocused() instanceof net.minecraft.client.gui.components.EditBox box && box.canConsumeInput());
+        }
         if (!isGlobalKey(mapping)) return false;
         if (!mapping.getName().equals("key.friends") || active == null) return true;
         if (active.getFocused() instanceof net.minecraft.client.gui.components.EditBox box && box.canConsumeInput()) return false;
@@ -877,8 +883,8 @@ public final class ClientErbium {
             if (state != null) {
                 press = state::press;
                 release = state::release;
-            } else if (MuoniumSearch.isSearch(mapping)) {
-                press = MuoniumSearch::toggle;
+            } else if (MuoniumSearch.isSearch(mapping) || MuoniumSearch.managed(mapping)) {
+                press = () -> MuoniumSearch.activate(mapping);
             } else if (isGlobalKey(mapping)) {
                 press = () -> triggerGlobal(mapping);
                 release = () -> {};

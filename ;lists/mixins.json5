@@ -2,7 +2,7 @@
   "template": "platforms/minecraft/src/mixin/erbium.mixins.json",
   "mixins": [
     "LegacyButtonRenderMixin", "KeyboardMixin", "DebugKeyHandler",
-    "MouseMixin", "MuoniumSearchMixin",
+    "MouseMixin", "MuoniumSearchMixin", "MuoniumDispatchMixin",
     "MinecraftMixin",
     "KeyMappingMixin", "InputIndexMixin", "MinecraftInputMixin", "KeyBindsParent", "ScreenSwitchMixin",
     "CreateKeysMixin", "PonderKeybindsMixin", "CreateLegacyPonderMixin",
