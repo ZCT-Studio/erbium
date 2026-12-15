@@ -8,6 +8,9 @@ import io.github.zct_studio.erbium.api.KeyContext;
 import io.github.zct_studio.erbium.api.Shortcut;
 import io.github.zct_studio.erbium.api.Shortcut.Modifier;
 import io.github.zct_studio.erbium.compats.Compats;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -58,7 +61,17 @@ public final class KumaKeys {
 
     private static volatile boolean initialized;
     private static Bridge bridge;
+    private static volatile boolean worldInputInitialized;
+    private static WorldInputBridge worldInputBridge;
     private static final Set<Object> DIRTY_MANAGED = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+
+    private record WorldInputBridge(
+        MethodHandle registryGetAll,
+        Class<?> vanillaManagedClass,
+        Field vanillaMappingField,
+        MethodHandle worldEventCtor,
+        MethodHandle handleWorldInput
+    ) {}
 
     static {
         Compats.register(KumaKeys::flush);
@@ -68,6 +81,86 @@ public final class KumaKeys {
 
     public static boolean isPresent() {
         return bridge() != null;
+    }
+
+    public static boolean canDispatchWorldInput() {
+        return worldInputBridge() != null;
+    }
+
+    /**
+     * Dispatches a Kuma {@code WorldInputEvent} directly for {@code mapping} if it is managed by Kuma.
+     * Returns {@code true} if {@code mapping} was matched to a Kuma {@code ManagedKeyMapping} (so callers
+     * can skip Balm's {@code KeyInputEvent} and prevent Balm+Kuma double-triggering).
+     */
+    public static boolean dispatchWorldInput(KeyMapping mapping) {
+        if (mapping == null) return false;
+        WorldInputBridge wb = worldInputBridge();
+        if (wb == null) return false;
+        try {
+            Object managed = findManaged(wb, mapping);
+            if (managed == null) return false;
+            Object event = wb.worldEventCtor().invoke(managed);
+            wb.handleWorldInput().invoke(managed, event);
+            return true;
+        } catch (Throwable failure) {
+            LOGGER.log(System.Logger.Level.WARNING, "Failed to dispatch Kuma WorldInputEvent for " + mapping.getName(), failure);
+            return false;
+        }
+    }
+
+    private static Object findManaged(WorldInputBridge wb, KeyMapping mapping) throws Throwable {
+        Bridge api = bridge();
+        if (api != null && isManaged(mapping)) {
+            Object managed = api.getManaged().invoke(mapping);
+            if (managed != null) return managed;
+        }
+        if (wb.registryGetAll() == null || wb.vanillaManagedClass() == null || wb.vanillaMappingField() == null) {
+            return null;
+        }
+        Object raw = wb.registryGetAll().invoke();
+        if (!(raw instanceof List<?> all)) return null;
+        for (Object item : all) {
+            if (wb.vanillaManagedClass().isInstance(item) && wb.vanillaMappingField().get(item) == mapping) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    private static WorldInputBridge worldInputBridge() {
+        if (worldInputInitialized) return worldInputBridge;
+        synchronized (KumaKeys.class) {
+            if (worldInputInitialized) return worldInputBridge;
+            try {
+                Class<?> managedClass = loadClass("net.blay09.mods.kuma.api.ManagedKeyMapping");
+                Class<?> worldEventClass = loadClass("net.blay09.mods.kuma.api.WorldInputEvent");
+                Constructor<?> worldEventCtor = worldEventClass.getConstructor(managedClass);
+                Method handleWorldInput = managedClass.getMethod("handleWorldInput", worldEventClass);
+                MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+
+                MethodHandle registryGetAll = null;
+                Class<?> vanillaManagedClass = null;
+                Field vanillaMappingField = null;
+                try {
+                    Class<?> registry = loadClass("net.blay09.mods.kuma.ManagedKeyMappingRegistry");
+                    registryGetAll = lookup.unreflect(registry.getMethod("getKeyMappings"));
+                    vanillaManagedClass = loadClass("net.blay09.mods.kuma.VanillaManagedKeyMapping");
+                    vanillaMappingField = optionalField(vanillaManagedClass, "mapping");
+                } catch (Throwable ignored) {}
+
+                worldInputBridge = new WorldInputBridge(
+                    registryGetAll,
+                    vanillaManagedClass,
+                    vanillaMappingField,
+                    lookup.unreflectConstructor(worldEventCtor),
+                    lookup.unreflect(handleWorldInput)
+                );
+            } catch (Throwable ignored) {
+                worldInputBridge = null;
+            }
+            worldInputInitialized = true;
+            return worldInputBridge;
+        }
     }
 
     public static boolean isManaged(KeyMapping mapping) {

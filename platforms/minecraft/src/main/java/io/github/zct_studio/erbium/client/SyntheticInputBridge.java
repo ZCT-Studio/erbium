@@ -3,6 +3,7 @@
 
 package io.github.zct_studio.erbium.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
@@ -23,6 +24,8 @@ public final class SyntheticInputBridge {
 
     public interface Bridge {
         boolean isAvailable();
+        /** {@code true} when backed by Forge/NeoForge InputEvent bus (which already feeds Kuma/Balm). */
+        default boolean isFmlBus() { return false; }
         void dispatchKey(int keyCode, int scanCode, int action, int modifiers);
         /** Returns {@code true} if the Pre event was canceled (in which case Post must not run). */
         boolean dispatchMousePre(int button, int action, int modifiers);
@@ -56,40 +59,84 @@ public final class SyntheticInputBridge {
         return bridge().isAvailable();
     }
 
+    public static boolean isFmlBus() {
+        return bridge().isFmlBus();
+    }
+
     public static Object noneKeyModifier() {
         return bridge().noneKeyModifier();
     }
 
     private static volatile boolean conflictContextResolved;
+    private static MethodHandle getKeyHandle;
     private static MethodHandle getConflictContextHandle;
     private static MethodHandle conflictContextActiveHandle;
+    private static MethodHandle getKeyModifierHandle;
+    private static MethodHandle keyModifierActiveHandle;
+
+    private static void ensureKeyExtensionHandles() {
+        if (conflictContextResolved) return;
+        synchronized (SyntheticInputBridge.class) {
+            if (conflictContextResolved) return;
+            MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+            try {
+                getKeyHandle = lookup.unreflect(KeyMapping.class.getMethod("getKey"));
+            } catch (ReflectiveOperationException ignored) {}
+            try {
+                Method getter = KeyMapping.class.getMethod("getKeyConflictContext");
+                Class<?> ctxType = getter.getReturnType();
+                Method active = ctxType.getMethod("isActive");
+                getConflictContextHandle = lookup.unreflect(getter);
+                conflictContextActiveHandle = lookup.unreflect(active);
+                try {
+                    Method modGetter = KeyMapping.class.getMethod("getKeyModifier");
+                    Method modActive = modGetter.getReturnType().getMethod("isActive", ctxType);
+                    getKeyModifierHandle = lookup.unreflect(modGetter);
+                    keyModifierActiveHandle = lookup.unreflect(modActive);
+                } catch (ReflectiveOperationException ignored) {}
+            } catch (ReflectiveOperationException ignored) {
+                getConflictContextHandle = null;
+                conflictContextActiveHandle = null;
+            }
+            conflictContextResolved = true;
+        }
+    }
 
     /** Checks Forge/NeoForge {@code mapping.getKeyConflictContext().isActive()}, defaulting to {@code true} if unavailable. */
     public static boolean isConflictContextActive(KeyMapping mapping) {
         if (mapping == null) return false;
-        if (!conflictContextResolved) {
-            synchronized (SyntheticInputBridge.class) {
-                if (!conflictContextResolved) {
-                    try {
-                        MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-                        Method getter = KeyMapping.class.getMethod("getKeyConflictContext");
-                        Method active = getter.getReturnType().getMethod("isActive");
-                        getConflictContextHandle = lookup.unreflect(getter);
-                        conflictContextActiveHandle = lookup.unreflect(active);
-                    } catch (ReflectiveOperationException ignored) {
-                        getConflictContextHandle = null;
-                        conflictContextActiveHandle = null;
-                    }
-                    conflictContextResolved = true;
-                }
-            }
-        }
+        ensureKeyExtensionHandles();
         if (getConflictContextHandle == null || conflictContextActiveHandle == null) return true;
         try {
             Object ctx = getConflictContextHandle.invoke(mapping);
             return ctx == null || Boolean.TRUE.equals(conflictContextActiveHandle.invoke(ctx));
         } catch (Throwable failure) {
             return true;
+        }
+    }
+
+    /**
+     * Exact equivalent of Forge {@code IForgeKeyMapping.isActiveAndMatches} /
+     * NeoForge {@code IKeyMappingExtension.isActiveAndMatches} using cached MethodHandles.
+     */
+    public static boolean defaultIsActiveAndMatches(KeyMapping mapping, InputConstants.Key keyCode) {
+        if (mapping == null || keyCode == null || keyCode.equals(InputConstants.UNKNOWN)) return false;
+        ensureKeyExtensionHandles();
+        try {
+            InputConstants.Key bound = getKeyHandle != null
+                ? (InputConstants.Key) getKeyHandle.invoke(mapping)
+                : InputConstants.getKey(mapping.saveString());
+            if (!keyCode.equals(bound)) return false;
+            if (getConflictContextHandle == null || conflictContextActiveHandle == null) return true;
+            Object ctx = getConflictContextHandle.invoke(mapping);
+            if (ctx != null && !Boolean.TRUE.equals(conflictContextActiveHandle.invoke(ctx))) return false;
+            if (getKeyModifierHandle != null && keyModifierActiveHandle != null) {
+                Object mod = getKeyModifierHandle.invoke(mapping);
+                if (mod != null && !Boolean.TRUE.equals(keyModifierActiveHandle.invoke(mod, ctx))) return false;
+            }
+            return true;
+        } catch (Throwable failure) {
+            return false;
         }
     }
 
@@ -101,13 +148,28 @@ public final class SyntheticInputBridge {
         if (!scanCodeResolved) {
             synchronized (SyntheticInputBridge.class) {
                 if (!scanCodeResolved) {
-                    Class<?> glfw = tryLoadClass("org.lwjgl.glfw.GLFW");
-                    Method method = glfw == null ? null : tryMethod(glfw, "glfwGetKeyScancode", int.class);
-                    if (method != null) {
+                    // Minecraft 26.x keyboard input uses SDL scancodes; the companion value of a KeyEvent is
+                    // the layout keycode. Older versions use GLFW key codes with a platform scancode.
+                    Class<?> sdl = tryLoadClass("org.lwjgl.sdl.SDLKeyboard");
+                    Method sdlMethod = sdl == null ? null
+                        : tryMethod(sdl, "SDL_GetKeyFromScancode", int.class, short.class, boolean.class);
+                    if (sdlMethod != null) {
                         try {
-                            scanCodeHandle = MethodHandles.publicLookup().unreflect(method);
+                            MethodHandle handle = MethodHandles.publicLookup().unreflect(sdlMethod);
+                            scanCodeHandle = MethodHandles.insertArguments(handle, 1, (short) 0, false);
                         } catch (IllegalAccessException ignored) {
                             scanCodeHandle = null;
+                        }
+                    }
+                    if (scanCodeHandle == null) {
+                        Class<?> glfw = tryLoadClass("org.lwjgl.glfw.GLFW");
+                        Method method = glfw == null ? null : tryMethod(glfw, "glfwGetKeyScancode", int.class);
+                        if (method != null) {
+                            try {
+                                scanCodeHandle = MethodHandles.publicLookup().unreflect(method);
+                            } catch (IllegalAccessException ignored) {
+                                scanCodeHandle = null;
+                            }
                         }
                     }
                     scanCodeResolved = true;
@@ -157,9 +219,40 @@ public final class SyntheticInputBridge {
                     "net.minecraftforge.client.settings.KeyModifier"
                 );
             }
+            if (detected == null) {
+                detected = detectFabricBalmBridge();
+            }
             active = detected != null ? detected : NOOP;
             initialized = true;
             return active;
+        }
+    }
+
+    /**
+     * Fabric/Quilt bridge for Balm's {@code KeyInputEvent}, resolved and cached once.
+     * Never replays {@code KeyboardHandler.keyPress}; gracefully degrades to {@code null} on any mismatch.
+     */
+    private static Bridge detectFabricBalmBridge() {
+        try {
+            Class<?> balmClass = tryLoadClass("net.blay09.mods.balm.api.Balm");
+            Class<?> eventsClass = tryLoadClass("net.blay09.mods.balm.api.event.BalmEvents");
+            Class<?> keyEventClass = tryLoadClass("net.blay09.mods.balm.api.event.client.KeyInputEvent");
+            if (balmClass == null || eventsClass == null || keyEventClass == null) return null;
+
+            Method getEvents = tryMethod(balmClass, "getEvents");
+            Method fireEvent = tryMethod(eventsClass, "fireEvent", Object.class);
+            Constructor<?> keyEventCtor = tryConstructor(keyEventClass, int.class, int.class, int.class, int.class);
+            if (getEvents == null || fireEvent == null || keyEventCtor == null) return null;
+
+            MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+            return new FabricBalmBridge(
+                lookup.unreflect(getEvents),
+                lookup.unreflect(fireEvent),
+                lookup.unreflectConstructor(keyEventCtor)
+            );
+        } catch (Throwable failure) {
+            LOGGER.log(System.Logger.Level.DEBUG, "Disabled Fabric Balm synthetic input bridge", failure);
+            return null;
         }
     }
 
@@ -308,6 +401,10 @@ public final class SyntheticInputBridge {
             return keyDispatcher != null || mouseDispatcher != null;
         }
 
+        @Override public boolean isFmlBus() {
+            return true;
+        }
+
         @Override public void dispatchKey(int keyCode, int scanCode, int action, int modifiers) {
             if (keyDispatcher == null) return;
             try {
@@ -335,5 +432,25 @@ public final class SyntheticInputBridge {
                 LOGGER.log(System.Logger.Level.WARNING, "Failed to dispatch synthetic mouse post event", failure);
             }
         }
+    }
+
+    private record FabricBalmBridge(MethodHandle getEvents, MethodHandle fireEvent, MethodHandle keyEventCtor)
+        implements Bridge {
+        @Override public boolean isAvailable() { return true; }
+
+        @Override public void dispatchKey(int keyCode, int scanCode, int action, int modifiers) {
+            try {
+                Object events = getEvents.invoke();
+                if (events == null) return;
+                Object event = keyEventCtor.invoke(keyCode, scanCode, action, modifiers);
+                fireEvent.invoke(events, event);
+            } catch (Throwable failure) {
+                LOGGER.log(System.Logger.Level.WARNING, "Failed to dispatch synthetic Fabric Balm KeyInputEvent", failure);
+            }
+        }
+
+        @Override public boolean dispatchMousePre(int button, int action, int modifiers) { return false; }
+        @Override public void dispatchMousePost(int button, int action, int modifiers) {}
+        @Override public Object noneKeyModifier() { return null; }
     }
 }

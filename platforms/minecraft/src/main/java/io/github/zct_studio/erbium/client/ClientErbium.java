@@ -218,6 +218,7 @@ public final class ClientErbium {
     private KeyMapping dispatchingSynthetic;
     private InputConstants.Key syntheticEventKey;
     private final Set<KeyMapping> activeSyntheticDispatch = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    private final Set<KeyMapping> kumaRoutedSynthetic = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private final Set<KeyMapping> deferredSyntheticReleases = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private int syntheticDispatchDepth;
     private static final int MAX_SYNTHETIC_DEPTH = 8;
@@ -1124,8 +1125,12 @@ public final class ClientErbium {
         syntheticRelease(mapping);
     }
 
+    private boolean hasSyntheticDispatch() {
+        return SyntheticInputBridge.isAvailable() || KumaKeys.canDispatchWorldInput();
+    }
+
     private void syntheticPress(KeyMapping target) {
-        if (target == null || !SyntheticInputBridge.isAvailable() || isVanillaMinecraftMapping(target)) return;
+        if (target == null || !hasSyntheticDispatch() || isVanillaMinecraftMapping(target)) return;
         Integer previous = syntheticPressed.put(target, syntheticPressed.getOrDefault(target, 0) + 1);
         if (previous == null || previous == 0) {
             dispatchSyntheticScoped(target, InputConstants.PRESS);
@@ -1154,7 +1159,7 @@ public final class ClientErbium {
     }
 
     private void dispatchSyntheticScoped(KeyMapping target, int action) {
-        if (target == null || !SyntheticInputBridge.isAvailable()) return;
+        if (target == null || !hasSyntheticDispatch()) return;
         if (syntheticDispatchDepth >= MAX_SYNTHETIC_DEPTH) return;
         if (!activeSyntheticDispatch.add(target)) {
             if (action == InputConstants.RELEASE) deferredSyntheticReleases.add(target);
@@ -1171,7 +1176,21 @@ public final class ClientErbium {
         syntheticEventKey = eventKey;
         syntheticDispatchDepth++;
         try {
-            dispatchSyntheticEvent(eventKey, action);
+            // On Fabric/Quilt (non-FML bus), dispatch Kuma WorldInputEvent directly for Kuma-managed
+            // mappings and skip Balm KeyInputEvent so Kuma and Balm never double-trigger.
+            // A press routed to Kuma must also have its release withheld from Balm, keeping pairs consistent.
+            boolean viaKuma;
+            if (action == InputConstants.PRESS) {
+                viaKuma = !SyntheticInputBridge.isFmlBus() && currentScreen() == null
+                    && KumaKeys.dispatchWorldInput(target);
+                if (viaKuma) kumaRoutedSynthetic.add(target);
+                else kumaRoutedSynthetic.remove(target);
+            } else {
+                viaKuma = kumaRoutedSynthetic.remove(target);
+            }
+            if (!viaKuma && SyntheticInputBridge.isAvailable()) {
+                dispatchSyntheticEvent(eventKey, action);
+            }
         } finally {
             syntheticDispatchDepth--;
             dispatchingSynthetic = previousTarget;
