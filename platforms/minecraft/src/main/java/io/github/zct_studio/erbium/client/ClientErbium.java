@@ -973,19 +973,19 @@ public final class ClientErbium {
             var targets = new ArrayList<KeyMapping>();
             press = () -> {
                 List<KeyMapping> resolved = List.copyOf(resolveMacroMappings(macro.shortcut()));
-                targets.addAll(resolved);
                 for (KeyMapping target : resolved) {
-                    // Stop if a listener synchronously triggered resetBindings() -> release.run()
-                    if (!targets.contains(target)) break;
+                    targets.add(target);
                     macroPress(target);
+                    // A listener can reset bindings and release this activation synchronously.
+                    if (targets.isEmpty()) return;
                 }
                 if (!targets.isEmpty()) {
                     dispatchRedirectedDebug(macroTargets(macro.shortcut()), List.copyOf(targets));
-                    if (state != null) state.press();
+                    if (targets.isEmpty()) return;
                 }
+                if (state != null) state.press();
             };
             release = () -> {
-                if (targets.isEmpty()) return;
                 List<KeyMapping> activeTargets = List.copyOf(targets);
                 targets.clear();
                 for (int i = activeTargets.size() - 1; i >= 0; i--) macroRelease(activeTargets.get(i));
