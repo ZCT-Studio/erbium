@@ -39,14 +39,16 @@
         "add": [
           "forge"
         ]
-      }
+      },
+      "mixin": { "add": ["SyntheticKeyExtensionMixin"] }
     },
     "loader == neoforge": {
       "source": {
         "add": [
           "neoforge"
         ]
-      }
+      },
+      "mixin": { "add": ["SyntheticKeyExtensionMixin"] }
     }
   }
 }

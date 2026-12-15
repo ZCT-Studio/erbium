@@ -123,8 +123,14 @@ abstract class MinecraftInputMixin implements ExplicitKeyContext {
     @Inject(method = "matches(Lnet/minecraft/client/input/KeyEvent;)Z", at = @At("HEAD"), cancellable = true)
     private void erbium$matchesKey(KeyEvent event, CallbackInfoReturnable<Boolean> callback) {
         ClientErbium client = ClientErbium.existing();
+        if (client == null) return;
         KeyMapping self = (KeyMapping) (Object) this;
-        if (client != null && client.isCustomVanilla(self)) {
+        KeyMapping synthetic = client.dispatchingSynthetic();
+        if (synthetic != null) {
+            callback.setReturnValue(self == synthetic);
+            return;
+        }
+        if (client.isCustomVanilla(self)) {
             callback.setReturnValue(client.matchesVanilla(self, InputConstants.getKey(event).getName(), event));
         }
     }
@@ -132,8 +138,14 @@ abstract class MinecraftInputMixin implements ExplicitKeyContext {
     @Inject(method = "matchesMouse(Lnet/minecraft/client/input/MouseButtonEvent;)Z", at = @At("HEAD"), cancellable = true)
     private void erbium$matchesMouse(MouseButtonEvent event, CallbackInfoReturnable<Boolean> callback) {
         ClientErbium client = ClientErbium.existing();
+        if (client == null) return;
         KeyMapping self = (KeyMapping) (Object) this;
-        if (client != null && client.isCustomVanilla(self)) {
+        KeyMapping synthetic = client.dispatchingSynthetic();
+        if (synthetic != null) {
+            callback.setReturnValue(self == synthetic);
+            return;
+        }
+        if (client.isCustomVanilla(self)) {
             callback.setReturnValue(client.matchesVanilla(self, InputConstants.Type.MOUSE.getOrCreate(event.button()).getName(), event));
         }
     }
@@ -141,8 +153,14 @@ abstract class MinecraftInputMixin implements ExplicitKeyContext {
 //?~     @Inject(method = "matches(II)Z", at = @At("HEAD"), cancellable = true)
 //?~     private void erbium$matchesKey(int keyCode, int scanCode, CallbackInfoReturnable<Boolean> callback) {
 //?~         ClientErbium client = ClientErbium.existing();
+//?~         if (client == null) return;
 //?~         KeyMapping self = (KeyMapping) (Object) this;
-//?~         if (client != null && client.isCustomVanilla(self)) {
+//?~         KeyMapping synthetic = client.dispatchingSynthetic();
+//?~         if (synthetic != null) {
+//?~             callback.setReturnValue(self == synthetic);
+//?~             return;
+//?~         }
+//?~         if (client.isCustomVanilla(self)) {
 //?~             callback.setReturnValue(client.matchesVanilla(self, InputConstants.getKey(keyCode, scanCode).getName(), -1));
 //?~         }
 //?~     }
@@ -150,8 +168,14 @@ abstract class MinecraftInputMixin implements ExplicitKeyContext {
 //?~     @Inject(method = "matchesMouse(I)Z", at = @At("HEAD"), cancellable = true)
 //?~     private void erbium$matchesMouse(int button, CallbackInfoReturnable<Boolean> callback) {
 //?~         ClientErbium client = ClientErbium.existing();
+//?~         if (client == null) return;
 //?~         KeyMapping self = (KeyMapping) (Object) this;
-//?~         if (client != null && client.isCustomVanilla(self)) {
+//?~         KeyMapping synthetic = client.dispatchingSynthetic();
+//?~         if (synthetic != null) {
+//?~             callback.setReturnValue(self == synthetic);
+//?~             return;
+//?~         }
+//?~         if (client.isCustomVanilla(self)) {
 //?~             callback.setReturnValue(client.matchesVanilla(self, InputConstants.Type.MOUSE.getOrCreate(button).getName(), -1));
 //?~         }
 //?~     }
@@ -161,8 +185,14 @@ abstract class MinecraftInputMixin implements ExplicitKeyContext {
     @Inject(method = "matches(Lcom/mojang/blaze3d/platform/InputConstants$Key;)Z", require = 0, at = @At("HEAD"), cancellable = true)
     private void erbium$matchesInputKey(InputConstants.Key key, CallbackInfoReturnable<Boolean> callback) {
         ClientErbium client = ClientErbium.existing();
+        if (client == null) return;
         KeyMapping self = (KeyMapping) (Object) this;
-        if (client != null && client.isCustomVanilla(self)) {
+        KeyMapping synthetic = client.dispatchingSynthetic();
+        if (synthetic != null) {
+            callback.setReturnValue(self == synthetic);
+            return;
+        }
+        if (client.isCustomVanilla(self)) {
             KeyMapping target = client.dispatchingGlobal();
             if (target != null) callback.setReturnValue(self == target);
             else callback.setReturnValue(client.matchesVanilla(self, key.getName(), null));
@@ -195,9 +225,37 @@ abstract class MinecraftInputMixin implements ExplicitKeyContext {
     //? end
     private void erbium$getKey(CallbackInfoReturnable<InputConstants.Key> callback) {
         ClientErbium client = ClientErbium.existing();
+        if (client == null) return;
         KeyMapping self = (KeyMapping) (Object) this;
-        if (client != null && client.hasVanillaOverride(self)) {
+        KeyMapping synthetic = client.dispatchingSynthetic();
+        if (synthetic != null) {
+            InputConstants.Key eventKey = client.syntheticEventKey();
+            callback.setReturnValue(self == synthetic && eventKey != null ? eventKey : InputConstants.UNKNOWN);
+            return;
+        }
+        if (client.hasVanillaOverride(self)) {
             callback.setReturnValue(client.vanillaOverrideKey(self));
+        }
+    }
+
+    //? if mc >= 26
+    @Inject(method = {
+            "getKeyModifier()Lnet/neoforged/neoforge/client/settings/KeyModifier;",
+            "getKeyModifier()Lnet/minecraftforge/client/settings/KeyModifier;"
+        }, at = @At("HEAD"), cancellable = true, require = 0)
+    //? else
+//?~     @Inject(method = {
+//?~             "getKeyModifier()Lnet/neoforged/neoforge/client/settings/KeyModifier;",
+//?~             "getKeyModifier()Lnet/minecraftforge/client/settings/KeyModifier;"
+//?~         }, at = @At("HEAD"), cancellable = true, require = 0, remap = false)
+    //? end
+    private void erbium$getKeyModifier(CallbackInfoReturnable<Object> callback) {
+        ClientErbium client = ClientErbium.existing();
+        if (client == null) return;
+        KeyMapping self = (KeyMapping) (Object) this;
+        if (client.dispatchingSynthetic() == self) {
+            Object none = io.github.zct_studio.erbium.client.SyntheticInputBridge.noneKeyModifier();
+            if (none != null) callback.setReturnValue(none);
         }
     }
 }

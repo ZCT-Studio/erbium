@@ -215,6 +215,14 @@ public final class ClientErbium {
     private Screen vanillaFallback;
     private boolean pendingEscape;
     private KeyMapping dispatchingGlobal;
+    private KeyMapping dispatchingSynthetic;
+    private InputConstants.Key syntheticEventKey;
+    private final Set<KeyMapping> activeSyntheticDispatch = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    private final Set<KeyMapping> deferredSyntheticReleases = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    private int syntheticDispatchDepth;
+    private static final int MAX_SYNTHETIC_DEPTH = 8;
+    private final Map<KeyMapping, Integer> syntheticPressed = new java.util.IdentityHashMap<>();
+    private List<KeyMapping> pendingSyntheticPresses;
 
     private ClientErbium(Minecraft minecraft) {
         this.minecraft = minecraft;
@@ -480,13 +488,25 @@ public final class ClientErbium {
             return true;
         }
         List<InputDispatcher.Binding> bindings = bindings(key, held, gameplay, active);
-        if (!bindings.isEmpty() && dispatcher.press(key, physicalKeys, held, null, () -> {}, bindings, now)) {
-            if (shouldConsumeKeyPress(gameplay, key, held, bindings)) {
-                consumedKeys.add(key);
-                if (physicalKeys.contains(Shortcut.ESCAPE)) pendingEscape = false;
-                return true;
+        if (!bindings.isEmpty()) {
+            List<KeyMapping> previousPending = pendingSyntheticPresses;
+            List<KeyMapping> collected = new ArrayList<>(2);
+            pendingSyntheticPresses = collected;
+            boolean handled;
+            try {
+                handled = dispatcher.press(key, physicalKeys, held, null, () -> {}, bindings, now);
+            } finally {
+                pendingSyntheticPresses = previousPending;
             }
-            return false;
+            if (handled) {
+                if (shouldConsumeKeyPress(gameplay, key, held, bindings)) {
+                    consumedKeys.add(key);
+                    if (physicalKeys.contains(Shortcut.ESCAPE)) pendingEscape = false;
+                    for (KeyMapping mapping : collected) syntheticPress(mapping);
+                    return true;
+                }
+                return false;
+            }
         }
         if (gameplay && key.equals(Shortcut.ESCAPE) && hasEscapeChord()) {
             pendingEscape = true;
@@ -700,6 +720,8 @@ public final class ClientErbium {
     }
 
     public KeyMapping dispatchingGlobal() { return dispatchingGlobal; }
+    public KeyMapping dispatchingSynthetic() { return dispatchingSynthetic; }
+    public InputConstants.Key syntheticEventKey() { return syntheticEventKey; }
 
     Shortcut screenShortcut(String ref) {
         Shortcut defaults = SCREEN_DEFAULTS.get(ref);
@@ -965,8 +987,13 @@ public final class ClientErbium {
                     mapping.setDown(true);
                     KeyMappingMixin access = (KeyMappingMixin) mapping;
                     if (access.erbium$clickCount() < Integer.MAX_VALUE) access.erbium$clickCount(access.erbium$clickCount() + 1);
+                    if (pendingSyntheticPresses != null) pendingSyntheticPresses.add(mapping);
+                    else syntheticPress(mapping);
                 };
-                release = () -> mapping.setDown(false);
+                release = () -> {
+                    mapping.setDown(false);
+                    syntheticRelease(mapping);
+                };
             }
         }
         result.add(new InputDispatcher.Binding(id, shortcut, trigger, press, release));
@@ -1081,6 +1108,7 @@ public final class ClientErbium {
         mapping.setDown(true);
         var access = (KeyMappingMixin) mapping;
         if (access.erbium$clickCount() < Integer.MAX_VALUE) access.erbium$clickCount(access.erbium$clickCount() + 1);
+        syntheticPress(mapping);
     }
 
     private void macroRelease(KeyMapping mapping) {
@@ -1092,6 +1120,87 @@ public final class ClientErbium {
             redirectedMappings.remove(mapping);
             String key = mapping.saveString();
             if (isCustomVanilla(mapping) || !physicalKeys.contains(key) || consumedKeys.contains(key)) mapping.setDown(false);
+        }
+        syntheticRelease(mapping);
+    }
+
+    private void syntheticPress(KeyMapping target) {
+        if (target == null || !SyntheticInputBridge.isAvailable() || isVanillaMinecraftMapping(target)) return;
+        Integer previous = syntheticPressed.put(target, syntheticPressed.getOrDefault(target, 0) + 1);
+        if (previous == null || previous == 0) {
+            dispatchSyntheticScoped(target, InputConstants.PRESS);
+        }
+    }
+
+    private void syntheticRelease(KeyMapping target) {
+        if (target == null) return;
+        Integer count = syntheticPressed.get(target);
+        if (count == null) return;
+        if (count > 1) {
+            syntheticPressed.put(target, count - 1);
+        } else {
+            syntheticPressed.remove(target);
+            dispatchSyntheticScoped(target, InputConstants.RELEASE);
+        }
+    }
+
+    private void releaseAllSynthetic() {
+        if (syntheticPressed.isEmpty()) return;
+        List<KeyMapping> open = List.copyOf(syntheticPressed.keySet());
+        syntheticPressed.clear();
+        for (KeyMapping target : open) {
+            dispatchSyntheticScoped(target, InputConstants.RELEASE);
+        }
+    }
+
+    private void dispatchSyntheticScoped(KeyMapping target, int action) {
+        if (target == null || !SyntheticInputBridge.isAvailable()) return;
+        if (syntheticDispatchDepth >= MAX_SYNTHETIC_DEPTH) return;
+        if (!activeSyntheticDispatch.add(target)) {
+            if (action == InputConstants.RELEASE) deferredSyntheticReleases.add(target);
+            return;
+        }
+        InputConstants.Key eventKey = resolveSyntheticEventKey(target);
+        if (eventKey == null || eventKey.equals(InputConstants.UNKNOWN)) {
+            activeSyntheticDispatch.remove(target);
+            return;
+        }
+        KeyMapping previousTarget = dispatchingSynthetic;
+        InputConstants.Key previousKey = syntheticEventKey;
+        dispatchingSynthetic = target;
+        syntheticEventKey = eventKey;
+        syntheticDispatchDepth++;
+        try {
+            dispatchSyntheticEvent(eventKey, action);
+        } finally {
+            syntheticDispatchDepth--;
+            dispatchingSynthetic = previousTarget;
+            syntheticEventKey = previousKey;
+            activeSyntheticDispatch.remove(target);
+        }
+        if (action == InputConstants.PRESS && deferredSyntheticReleases.remove(target) && !syntheticPressed.containsKey(target)) {
+            dispatchSyntheticScoped(target, InputConstants.RELEASE);
+        }
+    }
+
+    private InputConstants.Key resolveSyntheticEventKey(KeyMapping target) {
+        InputConstants.Key key = InputConstants.getKey(target.saveString());
+        if (!key.equals(InputConstants.UNKNOWN)) return key;
+        InputConstants.Key defaults = target.getDefaultKey();
+        if (defaults != null && !defaults.equals(InputConstants.UNKNOWN)) return defaults;
+        InputConstants.Key override = vanillaOverrideKey(target);
+        return override != null ? override : InputConstants.UNKNOWN;
+    }
+
+    private static void dispatchSyntheticEvent(InputConstants.Key eventKey, int action) {
+        if (eventKey.getType() == InputConstants.Type.MOUSE) {
+            SyntheticInputBridge.dispatchMouse(eventKey.getValue(), action, 0);
+        } else if (eventKey.getName().startsWith("scancode.")) {
+            SyntheticInputBridge.dispatchKey(-1, eventKey.getValue(), action, 0);
+        } else {
+            int keyCode = eventKey.getValue();
+            int scanCode = SyntheticInputBridge.keyScanCode(keyCode);
+            SyntheticInputBridge.dispatchKey(keyCode, scanCode, action, 0);
         }
     }
 
@@ -1187,6 +1296,7 @@ public final class ClientErbium {
         profilePresses.clear();
         managerDispatcher.reset();
         dispatcher.reset();
+        releaseAllSynthetic();
     }
 
     public void reset() {
