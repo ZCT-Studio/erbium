@@ -8,6 +8,10 @@ import io.github.zct_studio.erbium.api.KeyContext;
 import io.github.zct_studio.erbium.api.Shortcut;
 import io.github.zct_studio.erbium.api.Shortcut.Modifier;
 import io.github.zct_studio.erbium.compats.Compats;
+import io.github.zct_studio.erbium.core.SyntheticInputState;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -58,7 +62,18 @@ public final class KumaKeys {
 
     private static volatile boolean initialized;
     private static Bridge bridge;
+    private static volatile boolean worldInputInitialized;
+    private static WorldInputBridge worldInputBridge;
     private static final Set<Object> DIRTY_MANAGED = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+
+    private record WorldInputBridge(
+        MethodHandle registryGetAll,
+        Class<?> vanillaManagedClass,
+        Field vanillaMappingField,
+        MethodHandle worldEventCtor,
+        MethodHandle isContextActive,
+        MethodHandle handleWorldInput
+    ) {}
 
     static {
         Compats.register(KumaKeys::flush);
@@ -68,6 +83,101 @@ public final class KumaKeys {
 
     public static boolean isPresent() {
         return bridge() != null;
+    }
+
+    public static boolean canDispatchWorldInput() {
+        return worldInputBridge() != null;
+    }
+
+    /**
+     * Dispatches a Kuma {@code WorldInputEvent} directly for {@code mapping} if it is managed by Kuma.
+     * Distinguishes an unmatched mapping ({@link SyntheticInputState.KumaDispatch#UNMATCHED}) from a
+     * matched mapping whose callback threw ({@link SyntheticInputState.KumaDispatch#FAILED}) so callers
+     * never fall back to Balm and double-dispatch after partial handling.
+     */
+    public static SyntheticInputState.KumaDispatch dispatchWorldInput(KeyMapping mapping) {
+        if (mapping == null) return SyntheticInputState.KumaDispatch.UNMATCHED;
+        WorldInputBridge wb = worldInputBridge();
+        if (wb == null) return SyntheticInputState.KumaDispatch.UNMATCHED;
+        Object managed;
+        try {
+            managed = findManaged(wb, mapping);
+        } catch (Throwable failure) {
+            LOGGER.log(System.Logger.Level.WARNING, "Failed to resolve Kuma managed mapping for " + mapping.getName(), failure);
+            return isManaged(mapping) ? SyntheticInputState.KumaDispatch.FAILED : SyntheticInputState.KumaDispatch.UNMATCHED;
+        }
+        if (managed == null) return SyntheticInputState.KumaDispatch.UNMATCHED;
+        try {
+            if (!(boolean) wb.isContextActive().invoke(managed)) return SyntheticInputState.KumaDispatch.INACTIVE;
+            Object event = wb.worldEventCtor().invoke(managed);
+            wb.handleWorldInput().invoke(managed, event);
+            return SyntheticInputState.KumaDispatch.DISPATCHED;
+        } catch (Throwable failure) {
+            LOGGER.log(System.Logger.Level.WARNING, "Failed to dispatch Kuma WorldInputEvent for " + mapping.getName(), failure);
+            return SyntheticInputState.KumaDispatch.FAILED;
+        }
+    }
+
+    private static Object findManaged(WorldInputBridge wb, KeyMapping mapping) throws Throwable {
+        Bridge api = bridge();
+        if (api != null && isManaged(mapping)) {
+            Object managed = api.getManaged().invoke(mapping);
+            if (managed != null) return managed;
+        }
+        if (wb.registryGetAll() == null || wb.vanillaManagedClass() == null || wb.vanillaMappingField() == null) {
+            return null;
+        }
+        Object raw = wb.registryGetAll().invoke();
+        if (!(raw instanceof List<?> all)) return null;
+        for (Object item : all) {
+            if (wb.vanillaManagedClass().isInstance(item) && wb.vanillaMappingField().get(item) == mapping) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    private static WorldInputBridge worldInputBridge() {
+        if (worldInputInitialized) return worldInputBridge;
+        synchronized (KumaKeys.class) {
+            if (worldInputInitialized) return worldInputBridge;
+            try {
+                Class<?> managedClass = loadClass("net.blay09.mods.kuma.api.ManagedKeyMapping");
+                Class<?> worldEventClass = loadClass("net.blay09.mods.kuma.api.WorldInputEvent");
+                Constructor<?> worldEventCtor = worldEventClass.getConstructor(managedClass);
+                Method handleWorldInput = managedClass.getMethod("handleWorldInput", worldEventClass);
+                MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+
+                MethodHandle registryGetAll = null;
+                Class<?> vanillaManagedClass = null;
+                Field vanillaMappingField = null;
+                try {
+                    Class<?> registry = loadClass("net.blay09.mods.kuma.ManagedKeyMappingRegistry");
+                    registryGetAll = lookup.unreflect(registry.getMethod("getKeyMappings"));
+                    vanillaManagedClass = loadClass("net.blay09.mods.kuma.VanillaManagedKeyMapping");
+                    vanillaMappingField = optionalField(vanillaManagedClass, "mapping");
+                } catch (Throwable failure) {
+                    LOGGER.log(System.Logger.Level.DEBUG, "Optional Kuma VanillaManagedKeyMapping lookup unavailable", failure);
+                }
+
+                worldInputBridge = new WorldInputBridge(
+                    registryGetAll,
+                    vanillaManagedClass,
+                    vanillaMappingField,
+                    lookup.unreflectConstructor(worldEventCtor),
+                    lookup.unreflect(managedClass.getMethod("isContextActive")),
+                    lookup.unreflect(handleWorldInput)
+                );
+            } catch (ClassNotFoundException absent) {
+                LOGGER.log(System.Logger.Level.DEBUG, "Kuma API not present; WorldInputEvent bridge disabled", absent);
+                worldInputBridge = null;
+            } catch (Throwable failure) {
+                LOGGER.log(System.Logger.Level.DEBUG, "Failed to initialize Kuma WorldInputEvent bridge; disabling bridge", failure);
+                worldInputBridge = null;
+            }
+            worldInputInitialized = true;
+            return worldInputBridge;
+        }
     }
 
     public static boolean isManaged(KeyMapping mapping) {

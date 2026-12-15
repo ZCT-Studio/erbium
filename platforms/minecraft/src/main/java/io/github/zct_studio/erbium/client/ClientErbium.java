@@ -215,6 +215,24 @@ public final class ClientErbium {
     private Screen vanillaFallback;
     private boolean pendingEscape;
     private KeyMapping dispatchingGlobal;
+    private final io.github.zct_studio.erbium.core.SyntheticInputState<KeyMapping, InputConstants.Key> syntheticInput =
+        new io.github.zct_studio.erbium.core.SyntheticInputState<>();
+    private final io.github.zct_studio.erbium.core.SyntheticInputState.Dispatcher<KeyMapping, InputConstants.Key> syntheticDispatcher =
+        new io.github.zct_studio.erbium.core.SyntheticInputState.Dispatcher<>() {
+            @Override public boolean isBridgeAvailable() { return SyntheticInputBridge.isAvailable(); }
+            @Override public boolean isKumaAvailable() { return KumaKeys.canDispatchWorldInput(); }
+            @Override public boolean isFmlBus() { return SyntheticInputBridge.isFmlBus(); }
+            @Override public boolean isInWorld() { return currentScreen() == null; }
+            @Override public io.github.zct_studio.erbium.core.SyntheticInputState.KumaDispatch dispatchKumaPress(KeyMapping target) {
+                return KumaKeys.dispatchWorldInput(target);
+            }
+            @Override public boolean dispatchBridge(InputConstants.Key eventKey, boolean press) {
+                return dispatchSyntheticEvent(eventKey, press ? InputConstants.PRESS : InputConstants.RELEASE);
+            }
+        };
+    private record PendingSynthetic(KeyMapping mapping, boolean press) {}
+    private List<PendingSynthetic> pendingSyntheticEvents;
+    private long bindingResetCount;
 
     private ClientErbium(Minecraft minecraft) {
         this.minecraft = minecraft;
@@ -480,13 +498,28 @@ public final class ClientErbium {
             return true;
         }
         List<InputDispatcher.Binding> bindings = bindings(key, held, gameplay, active);
-        if (!bindings.isEmpty() && dispatcher.press(key, physicalKeys, held, null, () -> {}, bindings, now)) {
-            if (shouldConsumeKeyPress(gameplay, key, held, bindings)) {
-                consumedKeys.add(key);
-                if (physicalKeys.contains(Shortcut.ESCAPE)) pendingEscape = false;
-                return true;
+        if (!bindings.isEmpty()) {
+            long resetCount = bindingResetCount;
+            List<PendingSynthetic> previousPending = pendingSyntheticEvents;
+            List<PendingSynthetic> collected = new ArrayList<>(4);
+            pendingSyntheticEvents = collected;
+            boolean handled;
+            try {
+                handled = dispatcher.press(key, physicalKeys, held, null, () -> {}, bindings, now);
+            } finally {
+                pendingSyntheticEvents = previousPending;
             }
-            return false;
+            if (handled) {
+                if (shouldConsumeKeyPress(gameplay, key, held, bindings)) {
+                    consumedKeys.add(key);
+                    if (physicalKeys.contains(Shortcut.ESCAPE)) pendingEscape = false;
+                    flushPendingSynthetic(collected, null, resetCount);
+                    return true;
+                }
+                flushPendingSynthetic(collected, key, resetCount);
+                return false;
+            }
+            flushPendingSynthetic(collected, key, resetCount);
         }
         if (gameplay && key.equals(Shortcut.ESCAPE) && hasEscapeChord()) {
             pendingEscape = true;
@@ -508,13 +541,20 @@ public final class ClientErbium {
             if (!binding.shortcut().matches(key, physicalKeys, held)) continue;
             if (!binding.id().startsWith("minecraft:")) return true;
             if (binding.gesture() != Gesture.SINGLE) return true;
-            boolean createKey = binding.id().startsWith("minecraft:create.keyinfo.")
-                || binding.id().startsWith("minecraft:ponder.keyinfo.")
-                || binding.id().startsWith("minecraft:key.create.")
-                || binding.id().startsWith("minecraft:key.ponder.");
+            boolean createKey = isCreateKey(binding.id().substring("minecraft:".length()));
             if (!createKey && (binding.shortcut().size() != 1 || !binding.shortcut().modifiers().isEmpty())) return true;
+            KeyMapping mapping = KeyMappingMixin.erbium$all().get(binding.id().substring("minecraft:".length()));
+            // An event-driven mod can match both the synthetic event and the physical override.
+            if (!createKey && binding.shortcut().size() == 1 && binding.shortcut().modifiers().isEmpty()
+                    && hasVanillaOverride(mapping) && !isVanillaMinecraftMapping(mapping)
+                    && SyntheticInputBridge.supports(resolveSyntheticEventKey(mapping))) return true;
         }
         return false;
+    }
+
+    private static boolean isCreateKey(String name) {
+        return name.startsWith("create.keyinfo.") || name.startsWith("ponder.keyinfo.")
+            || name.startsWith("key.create.") || name.startsWith("key.ponder.");
     }
 
     private boolean hasEscapeChord() {
@@ -700,6 +740,14 @@ public final class ClientErbium {
     }
 
     public KeyMapping dispatchingGlobal() { return dispatchingGlobal; }
+    public KeyMapping dispatchingSynthetic() { return syntheticInput.dispatchingTarget(); }
+    public InputConstants.Key syntheticEventKey() { return syntheticInput.dispatchingKey(); }
+    public Boolean scopedSyntheticMatch(KeyMapping candidate, InputConstants.Key suppliedKey) {
+        return syntheticInput.scopedMatch(candidate, suppliedKey);
+    }
+    public InputConstants.Key scopedSyntheticKey(KeyMapping candidate, InputConstants.Key actualKey) {
+        return syntheticInput.scopedKey(candidate, actualKey, InputConstants.UNKNOWN);
+    }
 
     Shortcut screenShortcut(String ref) {
         Shortcut defaults = SCREEN_DEFAULTS.get(ref);
@@ -933,14 +981,27 @@ public final class ClientErbium {
         if (action instanceof Action.Macro macro) {
             var targets = new ArrayList<KeyMapping>();
             press = () -> {
-                targets.addAll(resolveMacroMappings(macro.shortcut()));
-                targets.forEach(this::macroPress);
-                dispatchRedirectedDebug(macroTargets(macro.shortcut()), targets);
+                List<KeyMapping> resolved = List.copyOf(resolveMacroMappings(macro.shortcut()));
+                for (KeyMapping target : resolved) {
+                    targets.add(target);
+                    boolean accepted = macroPress(target);
+                    // A listener can reset bindings and release this activation synchronously.
+                    if (targets.isEmpty()) return;
+                    if (!accepted) {
+                        targets.remove(target);
+                        macroRelease(target);
+                    }
+                }
+                if (!targets.isEmpty()) {
+                    dispatchRedirectedDebug(macroTargets(macro.shortcut()), List.copyOf(targets));
+                    if (targets.isEmpty()) return;
+                }
                 if (state != null) state.press();
             };
             release = () -> {
-                for (int i = targets.size() - 1; i >= 0; i--) macroRelease(targets.get(i));
+                List<KeyMapping> activeTargets = List.copyOf(targets);
                 targets.clear();
+                for (int i = activeTargets.size() - 1; i >= 0; i--) macroRelease(activeTargets.get(i));
                 if (state != null) state.release();
             };
         } else if (action instanceof Action.Command command) {
@@ -965,8 +1026,14 @@ public final class ClientErbium {
                     mapping.setDown(true);
                     KeyMappingMixin access = (KeyMappingMixin) mapping;
                     if (access.erbium$clickCount() < Integer.MAX_VALUE) access.erbium$clickCount(access.erbium$clickCount() + 1);
+                    if (pendingSyntheticEvents != null) pendingSyntheticEvents.add(new PendingSynthetic(mapping, true));
+                    else syntheticPress(mapping);
                 };
-                release = () -> mapping.setDown(false);
+                release = () -> {
+                    mapping.setDown(false);
+                    if (pendingSyntheticEvents != null) pendingSyntheticEvents.add(new PendingSynthetic(mapping, false));
+                    else syntheticRelease(mapping);
+                };
             }
         }
         result.add(new InputDispatcher.Binding(id, shortcut, trigger, press, release));
@@ -1072,15 +1139,16 @@ public final class ClientErbium {
         //? end
     }
 
-    private void macroPress(KeyMapping mapping) {
+    private boolean macroPress(KeyMapping mapping) {
         if (isGlobalKey(mapping)) {
             triggerGlobal(mapping);
-            return;
+            return true;
         }
         redirectedMappings.merge(mapping, 1, Integer::sum);
         mapping.setDown(true);
         var access = (KeyMappingMixin) mapping;
         if (access.erbium$clickCount() < Integer.MAX_VALUE) access.erbium$clickCount(access.erbium$clickCount() + 1);
+        return syntheticPress(mapping, true);
     }
 
     private void macroRelease(KeyMapping mapping) {
@@ -1092,6 +1160,100 @@ public final class ClientErbium {
             redirectedMappings.remove(mapping);
             String key = mapping.saveString();
             if (isCustomVanilla(mapping) || !physicalKeys.contains(key) || consumedKeys.contains(key)) mapping.setDown(false);
+        }
+        syntheticRelease(mapping);
+    }
+
+    /**
+     * Replays queued synthetic press/release events in their exact chronological order.
+     * When {@code passthroughKey} is non-null (the triggering key is not consumed and will pass
+     * through natively), an un-released press for that exact native key is skipped so native input
+     * does not double-fire, while any flushed delayed chords (including press+release pairs) still
+     * run in order.
+     */
+    private void flushPendingSynthetic(List<PendingSynthetic> events, String passthroughKey, long resetCount) {
+        // A listener can open a screen and reset the bindings while this batch is replaying.
+        for (int i = 0; i < events.size() && bindingResetCount == resetCount; i++) {
+            PendingSynthetic item = events.get(i);
+            if (item.press()) {
+                if (passthroughKey != null && matchesPassthroughKey(item.mapping(), passthroughKey)
+                        && !hasLaterRelease(events, i, item.mapping())) {
+                    continue;
+                }
+                syntheticPress(item.mapping());
+            } else {
+                syntheticRelease(item.mapping());
+            }
+        }
+    }
+
+    private boolean matchesPassthroughKey(KeyMapping mapping, String key) {
+        if (key.equals(mapping.saveString())) return true;
+        // Create/Ponder read the physical code through their own compatibility hooks.
+        return isCreateKey(mapping.getName()) && hasVanillaOverride(mapping)
+            && key.equals(vanillaOverrideKey(mapping).getName());
+    }
+
+    private static boolean hasLaterRelease(List<PendingSynthetic> events, int afterIndex, KeyMapping mapping) {
+        for (int i = afterIndex + 1; i < events.size(); i++) {
+            PendingSynthetic next = events.get(i);
+            if (!next.press() && next.mapping() == mapping) return true;
+        }
+        return false;
+    }
+
+    private void syntheticPress(KeyMapping target) {
+        syntheticPress(target, false);
+    }
+
+    /**
+     * Dispatches a synthetic press for non-vanilla mappings. If a mouse {@code Pre} listener cancels
+     * the press, {@code Post} is suppressed, no active synthetic press is recorded, and the mapping's
+     * {@code clickCount} increment is rolled back. The macro caller releases its own redirect
+     * reference on cancellation.
+     */
+    private boolean syntheticPress(KeyMapping target, boolean redirected) {
+        if (target == null || isVanillaMinecraftMapping(target)) return true;
+        var outcome = syntheticInput.press(target, this::resolveSyntheticEventKey, syntheticDispatcher);
+        if (outcome == io.github.zct_studio.erbium.core.SyntheticInputState.PressOutcome.CANCELED) {
+            KeyMappingMixin access = (KeyMappingMixin) target;
+            if (access.erbium$clickCount() > 0) access.erbium$clickCount(access.erbium$clickCount() - 1);
+            if (!redirected && !isRedirected(target)) {
+                target.setDown(false);
+            }
+            return false;
+        }
+        return true;
+    }
+
+    private void syntheticRelease(KeyMapping target) {
+        syntheticInput.release(target, syntheticDispatcher);
+    }
+
+    private void releaseAllSynthetic() {
+        syntheticInput.releaseAll(syntheticDispatcher);
+    }
+
+    private InputConstants.Key resolveSyntheticEventKey(KeyMapping target) {
+        InputConstants.Key key = InputConstants.getKey(target.saveString());
+        if (!key.equals(InputConstants.UNKNOWN)) return key;
+        InputConstants.Key defaults = target.getDefaultKey();
+        if (defaults != null && !defaults.equals(InputConstants.UNKNOWN)) return defaults;
+        InputConstants.Key override = vanillaOverrideKey(target);
+        return override != null && !override.equals(InputConstants.UNKNOWN) ? override : null;
+    }
+
+    private static boolean dispatchSyntheticEvent(InputConstants.Key eventKey, int action) {
+        if (eventKey.getType() == InputConstants.Type.MOUSE) {
+            return SyntheticInputBridge.dispatchMouse(eventKey.getValue(), action, 0);
+        } else if (eventKey.getName().startsWith("scancode.")) {
+            SyntheticInputBridge.dispatchKey(-1, eventKey.getValue(), action, 0);
+            return false;
+        } else {
+            int keyCode = eventKey.getValue();
+            int scanCode = SyntheticInputBridge.keyScanCode(keyCode);
+            SyntheticInputBridge.dispatchKey(keyCode, scanCode, action, 0);
+            return false;
         }
     }
 
@@ -1182,11 +1344,13 @@ public final class ClientErbium {
     }
 
     public void resetBindings() {
+        bindingResetCount++;
         invalidateInputIndex();
         pendingEscape = false;
         profilePresses.clear();
         managerDispatcher.reset();
         dispatcher.reset();
+        releaseAllSynthetic();
     }
 
     public void reset() {
