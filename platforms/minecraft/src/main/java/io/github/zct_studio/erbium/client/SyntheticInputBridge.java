@@ -6,6 +6,7 @@ package io.github.zct_studio.erbium.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import net.minecraft.client.KeyMapping;
@@ -68,74 +69,75 @@ public final class SyntheticInputBridge {
     }
 
     private static volatile boolean conflictContextResolved;
-    private static MethodHandle getKeyHandle;
     private static MethodHandle getConflictContextHandle;
     private static MethodHandle conflictContextActiveHandle;
-    private static MethodHandle getKeyModifierHandle;
-    private static MethodHandle keyModifierActiveHandle;
-
-    private static void ensureKeyExtensionHandles() {
-        if (conflictContextResolved) return;
-        synchronized (SyntheticInputBridge.class) {
-            if (conflictContextResolved) return;
-            MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-            try {
-                getKeyHandle = lookup.unreflect(KeyMapping.class.getMethod("getKey"));
-            } catch (ReflectiveOperationException ignored) {}
-            try {
-                Method getter = KeyMapping.class.getMethod("getKeyConflictContext");
-                Class<?> ctxType = getter.getReturnType();
-                Method active = ctxType.getMethod("isActive");
-                getConflictContextHandle = lookup.unreflect(getter);
-                conflictContextActiveHandle = lookup.unreflect(active);
-                try {
-                    Method modGetter = KeyMapping.class.getMethod("getKeyModifier");
-                    Method modActive = modGetter.getReturnType().getMethod("isActive", ctxType);
-                    getKeyModifierHandle = lookup.unreflect(modGetter);
-                    keyModifierActiveHandle = lookup.unreflect(modActive);
-                } catch (ReflectiveOperationException ignored) {}
-            } catch (ReflectiveOperationException ignored) {
-                getConflictContextHandle = null;
-                conflictContextActiveHandle = null;
-            }
-            conflictContextResolved = true;
-        }
-    }
 
     /** Checks Forge/NeoForge {@code mapping.getKeyConflictContext().isActive()}, defaulting to {@code true} if unavailable. */
     public static boolean isConflictContextActive(KeyMapping mapping) {
         if (mapping == null) return false;
-        ensureKeyExtensionHandles();
+        if (!conflictContextResolved) {
+            synchronized (SyntheticInputBridge.class) {
+                if (!conflictContextResolved) {
+                    try {
+                        Method getter = KeyMapping.class.getMethod("getKeyConflictContext");
+                        Method active = getter.getReturnType().getMethod("isActive");
+                        MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+                        getConflictContextHandle = lookup.unreflect(getter);
+                        conflictContextActiveHandle = lookup.unreflect(active);
+                    } catch (ReflectiveOperationException failure) {
+                        LOGGER.log(System.Logger.Level.DEBUG, "Conflict context handles unavailable", failure);
+                        getConflictContextHandle = null;
+                        conflictContextActiveHandle = null;
+                    }
+                    conflictContextResolved = true;
+                }
+            }
+        }
         if (getConflictContextHandle == null || conflictContextActiveHandle == null) return true;
         try {
             Object ctx = getConflictContextHandle.invoke(mapping);
             return ctx == null || Boolean.TRUE.equals(conflictContextActiveHandle.invoke(ctx));
         } catch (Throwable failure) {
+            LOGGER.log(System.Logger.Level.DEBUG, "Failed to query key conflict context", failure);
             return true;
         }
     }
 
+    private static volatile boolean nativeMatchResolved;
+    private static MethodHandle nativeIsActiveAndMatchesHandle;
+
     /**
-     * Exact equivalent of Forge {@code IForgeKeyMapping.isActiveAndMatches} /
-     * NeoForge {@code IKeyMappingExtension.isActiveAndMatches} using cached MethodHandles.
+     * Invokes the loader's native {@code IKeyMappingExtension.isActiveAndMatches} /
+     * {@code IForgeKeyMapping.isActiveAndMatches} default method directly via {@code findSpecial},
+     * preserving exact native modifier, conflict-context, and {@code UNKNOWN} semantics outside
+     * synthetic dispatch.
      */
-    public static boolean defaultIsActiveAndMatches(KeyMapping mapping, InputConstants.Key keyCode) {
-        if (mapping == null || keyCode == null || keyCode.equals(InputConstants.UNKNOWN)) return false;
-        ensureKeyExtensionHandles();
-        try {
-            InputConstants.Key bound = getKeyHandle != null
-                ? (InputConstants.Key) getKeyHandle.invoke(mapping)
-                : InputConstants.getKey(mapping.saveString());
-            if (!keyCode.equals(bound)) return false;
-            if (getConflictContextHandle == null || conflictContextActiveHandle == null) return true;
-            Object ctx = getConflictContextHandle.invoke(mapping);
-            if (ctx != null && !Boolean.TRUE.equals(conflictContextActiveHandle.invoke(ctx))) return false;
-            if (getKeyModifierHandle != null && keyModifierActiveHandle != null) {
-                Object mod = getKeyModifierHandle.invoke(mapping);
-                if (mod != null && !Boolean.TRUE.equals(keyModifierActiveHandle.invoke(mod, ctx))) return false;
+    public static boolean invokeNativeIsActiveAndMatches(
+            KeyMapping mapping, InputConstants.Key keyCode, MethodHandles.Lookup keyMappingLookup) {
+        if (mapping == null) return false;
+        if (!nativeMatchResolved) {
+            synchronized (SyntheticInputBridge.class) {
+                if (!nativeMatchResolved) {
+                    MethodType type = MethodType.methodType(boolean.class, InputConstants.Key.class);
+                    for (Class<?> iface : KeyMapping.class.getInterfaces()) {
+                        try {
+                            nativeIsActiveAndMatchesHandle =
+                                keyMappingLookup.findSpecial(iface, "isActiveAndMatches", type, KeyMapping.class);
+                            break;
+                        } catch (NoSuchMethodException | IllegalAccessException ignored) {}
+                    }
+                    if (nativeIsActiveAndMatchesHandle == null) {
+                        LOGGER.log(System.Logger.Level.WARNING, "Could not bind native isActiveAndMatches superinterface method");
+                    }
+                    nativeMatchResolved = true;
+                }
             }
-            return true;
+        }
+        if (nativeIsActiveAndMatchesHandle == null) return false;
+        try {
+            return (boolean) nativeIsActiveAndMatchesHandle.invoke(mapping, keyCode);
         } catch (Throwable failure) {
+            LOGGER.log(System.Logger.Level.WARNING, "Native isActiveAndMatches invocation failed", failure);
             return false;
         }
     }
@@ -191,12 +193,16 @@ public final class SyntheticInputBridge {
 
     /**
      * Dispatches mouse Pre first; only dispatches mouse Post if Pre was not canceled.
+     *
+     * @return {@code true} if Pre canceled the event (Post was suppressed and callers should roll back
+     *         key-state updates for a press), {@code false} otherwise
      */
-    public static void dispatchMouse(int button, int action, int modifiers) {
+    public static boolean dispatchMouse(int button, int action, int modifiers) {
         Bridge b = bridge();
-        if (!b.isAvailable()) return;
-        if (b.dispatchMousePre(button, action, modifiers)) return;
+        if (!b.isAvailable()) return false;
+        if (b.dispatchMousePre(button, action, modifiers)) return true;
         b.dispatchMousePost(button, action, modifiers);
+        return false;
     }
 
     private static Bridge bridge() {

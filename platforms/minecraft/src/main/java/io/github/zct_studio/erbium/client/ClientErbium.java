@@ -215,14 +215,21 @@ public final class ClientErbium {
     private Screen vanillaFallback;
     private boolean pendingEscape;
     private KeyMapping dispatchingGlobal;
-    private KeyMapping dispatchingSynthetic;
-    private InputConstants.Key syntheticEventKey;
-    private final Set<KeyMapping> activeSyntheticDispatch = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-    private final Set<KeyMapping> kumaRoutedSynthetic = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-    private final Set<KeyMapping> deferredSyntheticReleases = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-    private int syntheticDispatchDepth;
-    private static final int MAX_SYNTHETIC_DEPTH = 8;
-    private final Map<KeyMapping, Integer> syntheticPressed = new java.util.IdentityHashMap<>();
+    private final io.github.zct_studio.erbium.core.SyntheticInputState<KeyMapping, InputConstants.Key> syntheticInput =
+        new io.github.zct_studio.erbium.core.SyntheticInputState<>();
+    private final io.github.zct_studio.erbium.core.SyntheticInputState.Dispatcher<KeyMapping, InputConstants.Key> syntheticDispatcher =
+        new io.github.zct_studio.erbium.core.SyntheticInputState.Dispatcher<>() {
+            @Override public boolean isBridgeAvailable() { return SyntheticInputBridge.isAvailable(); }
+            @Override public boolean isKumaAvailable() { return KumaKeys.canDispatchWorldInput(); }
+            @Override public boolean isFmlBus() { return SyntheticInputBridge.isFmlBus(); }
+            @Override public boolean isInWorld() { return currentScreen() == null; }
+            @Override public io.github.zct_studio.erbium.core.SyntheticInputState.KumaDispatch dispatchKumaPress(KeyMapping target) {
+                return KumaKeys.dispatchWorldInput(target);
+            }
+            @Override public boolean dispatchBridge(InputConstants.Key eventKey, boolean press) {
+                return dispatchSyntheticEvent(eventKey, press ? InputConstants.PRESS : InputConstants.RELEASE);
+            }
+        };
     private List<KeyMapping> pendingSyntheticPresses;
 
     private ClientErbium(Minecraft minecraft) {
@@ -721,8 +728,14 @@ public final class ClientErbium {
     }
 
     public KeyMapping dispatchingGlobal() { return dispatchingGlobal; }
-    public KeyMapping dispatchingSynthetic() { return dispatchingSynthetic; }
-    public InputConstants.Key syntheticEventKey() { return syntheticEventKey; }
+    public KeyMapping dispatchingSynthetic() { return syntheticInput.dispatchingTarget(); }
+    public InputConstants.Key syntheticEventKey() { return syntheticInput.dispatchingKey(); }
+    public Boolean scopedSyntheticMatch(KeyMapping candidate, InputConstants.Key suppliedKey) {
+        return syntheticInput.scopedMatch(candidate, suppliedKey);
+    }
+    public InputConstants.Key scopedSyntheticKey(KeyMapping candidate, InputConstants.Key actualKey) {
+        return syntheticInput.scopedKey(candidate, actualKey, InputConstants.UNKNOWN);
+    }
 
     Shortcut screenShortcut(String ref) {
         Shortcut defaults = SCREEN_DEFAULTS.get(ref);
@@ -1109,7 +1122,7 @@ public final class ClientErbium {
         mapping.setDown(true);
         var access = (KeyMappingMixin) mapping;
         if (access.erbium$clickCount() < Integer.MAX_VALUE) access.erbium$clickCount(access.erbium$clickCount() + 1);
-        syntheticPress(mapping);
+        syntheticPress(mapping, true);
     }
 
     private void macroRelease(KeyMapping mapping) {
@@ -1125,81 +1138,42 @@ public final class ClientErbium {
         syntheticRelease(mapping);
     }
 
-    private boolean hasSyntheticDispatch() {
-        return SyntheticInputBridge.isAvailable() || KumaKeys.canDispatchWorldInput();
+    private void syntheticPress(KeyMapping target) {
+        syntheticPress(target, false);
     }
 
-    private void syntheticPress(KeyMapping target) {
-        if (target == null || !hasSyntheticDispatch() || isVanillaMinecraftMapping(target)) return;
-        Integer previous = syntheticPressed.put(target, syntheticPressed.getOrDefault(target, 0) + 1);
-        if (previous == null || previous == 0) {
-            dispatchSyntheticScoped(target, InputConstants.PRESS);
+    /**
+     * Dispatches a synthetic press for non-vanilla mappings. If a mouse {@code Pre} listener cancels
+     * the press, {@code Post} is suppressed, no active synthetic press is recorded, and the mapping's
+     * {@code down} state and {@code clickCount} increment from this press are rolled back to match
+     * native {@code MouseHandler.onPress} cancellation semantics.
+     */
+    private void syntheticPress(KeyMapping target, boolean redirected) {
+        if (target == null || isVanillaMinecraftMapping(target)) return;
+        var outcome = syntheticInput.press(target, this::resolveSyntheticEventKey, syntheticDispatcher);
+        if (outcome == io.github.zct_studio.erbium.core.SyntheticInputState.PressOutcome.CANCELED) {
+            KeyMappingMixin access = (KeyMappingMixin) target;
+            if (access.erbium$clickCount() > 0) access.erbium$clickCount(access.erbium$clickCount() - 1);
+            if (redirected) {
+                Integer count = redirectedMappings.get(target);
+                if (count != null && count > 1) {
+                    redirectedMappings.put(target, count - 1);
+                } else {
+                    redirectedMappings.remove(target);
+                    target.setDown(false);
+                }
+            } else if (!isRedirected(target)) {
+                target.setDown(false);
+            }
         }
     }
 
     private void syntheticRelease(KeyMapping target) {
-        if (target == null) return;
-        Integer count = syntheticPressed.get(target);
-        if (count == null) return;
-        if (count > 1) {
-            syntheticPressed.put(target, count - 1);
-        } else {
-            syntheticPressed.remove(target);
-            dispatchSyntheticScoped(target, InputConstants.RELEASE);
-        }
+        syntheticInput.release(target, syntheticDispatcher);
     }
 
     private void releaseAllSynthetic() {
-        if (syntheticPressed.isEmpty()) return;
-        List<KeyMapping> open = List.copyOf(syntheticPressed.keySet());
-        syntheticPressed.clear();
-        for (KeyMapping target : open) {
-            dispatchSyntheticScoped(target, InputConstants.RELEASE);
-        }
-    }
-
-    private void dispatchSyntheticScoped(KeyMapping target, int action) {
-        if (target == null || !hasSyntheticDispatch()) return;
-        if (syntheticDispatchDepth >= MAX_SYNTHETIC_DEPTH) return;
-        if (!activeSyntheticDispatch.add(target)) {
-            if (action == InputConstants.RELEASE) deferredSyntheticReleases.add(target);
-            return;
-        }
-        InputConstants.Key eventKey = resolveSyntheticEventKey(target);
-        if (eventKey == null || eventKey.equals(InputConstants.UNKNOWN)) {
-            activeSyntheticDispatch.remove(target);
-            return;
-        }
-        KeyMapping previousTarget = dispatchingSynthetic;
-        InputConstants.Key previousKey = syntheticEventKey;
-        dispatchingSynthetic = target;
-        syntheticEventKey = eventKey;
-        syntheticDispatchDepth++;
-        try {
-            // On Fabric/Quilt (non-FML bus), dispatch Kuma WorldInputEvent directly for Kuma-managed
-            // mappings and skip Balm KeyInputEvent so Kuma and Balm never double-trigger.
-            // A press routed to Kuma must also have its release withheld from Balm, keeping pairs consistent.
-            boolean viaKuma;
-            if (action == InputConstants.PRESS) {
-                viaKuma = !SyntheticInputBridge.isFmlBus() && currentScreen() == null
-                    && KumaKeys.dispatchWorldInput(target);
-                if (viaKuma) kumaRoutedSynthetic.add(target);
-                else kumaRoutedSynthetic.remove(target);
-            } else {
-                viaKuma = kumaRoutedSynthetic.remove(target);
-            }
-            if (!viaKuma && SyntheticInputBridge.isAvailable()) {
-                dispatchSyntheticEvent(eventKey, action);
-            }
-        } finally {
-            syntheticDispatchDepth--;
-            dispatchingSynthetic = previousTarget;
-            syntheticEventKey = previousKey;
-            activeSyntheticDispatch.remove(target);
-        }
-        if (action == InputConstants.PRESS && deferredSyntheticReleases.remove(target) && !syntheticPressed.containsKey(target)) {
-            dispatchSyntheticScoped(target, InputConstants.RELEASE);
-        }
+        syntheticInput.releaseAll(syntheticDispatcher);
     }
 
     private InputConstants.Key resolveSyntheticEventKey(KeyMapping target) {
@@ -1208,18 +1182,20 @@ public final class ClientErbium {
         InputConstants.Key defaults = target.getDefaultKey();
         if (defaults != null && !defaults.equals(InputConstants.UNKNOWN)) return defaults;
         InputConstants.Key override = vanillaOverrideKey(target);
-        return override != null ? override : InputConstants.UNKNOWN;
+        return override != null && !override.equals(InputConstants.UNKNOWN) ? override : null;
     }
 
-    private static void dispatchSyntheticEvent(InputConstants.Key eventKey, int action) {
+    private static boolean dispatchSyntheticEvent(InputConstants.Key eventKey, int action) {
         if (eventKey.getType() == InputConstants.Type.MOUSE) {
-            SyntheticInputBridge.dispatchMouse(eventKey.getValue(), action, 0);
+            return SyntheticInputBridge.dispatchMouse(eventKey.getValue(), action, 0);
         } else if (eventKey.getName().startsWith("scancode.")) {
             SyntheticInputBridge.dispatchKey(-1, eventKey.getValue(), action, 0);
+            return false;
         } else {
             int keyCode = eventKey.getValue();
             int scanCode = SyntheticInputBridge.keyScanCode(keyCode);
             SyntheticInputBridge.dispatchKey(keyCode, scanCode, action, 0);
+            return false;
         }
     }
 

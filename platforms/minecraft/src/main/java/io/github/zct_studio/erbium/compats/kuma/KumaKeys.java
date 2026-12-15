@@ -8,6 +8,7 @@ import io.github.zct_studio.erbium.api.KeyContext;
 import io.github.zct_studio.erbium.api.Shortcut;
 import io.github.zct_studio.erbium.api.Shortcut.Modifier;
 import io.github.zct_studio.erbium.compats.Compats;
+import io.github.zct_studio.erbium.core.SyntheticInputState;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
@@ -89,22 +90,29 @@ public final class KumaKeys {
 
     /**
      * Dispatches a Kuma {@code WorldInputEvent} directly for {@code mapping} if it is managed by Kuma.
-     * Returns {@code true} if {@code mapping} was matched to a Kuma {@code ManagedKeyMapping} (so callers
-     * can skip Balm's {@code KeyInputEvent} and prevent Balm+Kuma double-triggering).
+     * Distinguishes an unmatched mapping ({@link SyntheticInputState.KumaDispatch#UNMATCHED}) from a
+     * matched mapping whose callback threw ({@link SyntheticInputState.KumaDispatch#FAILED}) so callers
+     * never fall back to Balm and double-dispatch after partial handling.
      */
-    public static boolean dispatchWorldInput(KeyMapping mapping) {
-        if (mapping == null) return false;
+    public static SyntheticInputState.KumaDispatch dispatchWorldInput(KeyMapping mapping) {
+        if (mapping == null) return SyntheticInputState.KumaDispatch.UNMATCHED;
         WorldInputBridge wb = worldInputBridge();
-        if (wb == null) return false;
+        if (wb == null) return SyntheticInputState.KumaDispatch.UNMATCHED;
+        Object managed;
         try {
-            Object managed = findManaged(wb, mapping);
-            if (managed == null) return false;
+            managed = findManaged(wb, mapping);
+        } catch (Throwable failure) {
+            LOGGER.log(System.Logger.Level.WARNING, "Failed to resolve Kuma managed mapping for " + mapping.getName(), failure);
+            return isManaged(mapping) ? SyntheticInputState.KumaDispatch.FAILED : SyntheticInputState.KumaDispatch.UNMATCHED;
+        }
+        if (managed == null) return SyntheticInputState.KumaDispatch.UNMATCHED;
+        try {
             Object event = wb.worldEventCtor().invoke(managed);
             wb.handleWorldInput().invoke(managed, event);
-            return true;
+            return SyntheticInputState.KumaDispatch.DISPATCHED;
         } catch (Throwable failure) {
             LOGGER.log(System.Logger.Level.WARNING, "Failed to dispatch Kuma WorldInputEvent for " + mapping.getName(), failure);
-            return false;
+            return SyntheticInputState.KumaDispatch.FAILED;
         }
     }
 
@@ -146,7 +154,9 @@ public final class KumaKeys {
                     registryGetAll = lookup.unreflect(registry.getMethod("getKeyMappings"));
                     vanillaManagedClass = loadClass("net.blay09.mods.kuma.VanillaManagedKeyMapping");
                     vanillaMappingField = optionalField(vanillaManagedClass, "mapping");
-                } catch (Throwable ignored) {}
+                } catch (Throwable failure) {
+                    LOGGER.log(System.Logger.Level.DEBUG, "Optional Kuma VanillaManagedKeyMapping lookup unavailable", failure);
+                }
 
                 worldInputBridge = new WorldInputBridge(
                     registryGetAll,
@@ -155,7 +165,11 @@ public final class KumaKeys {
                     lookup.unreflectConstructor(worldEventCtor),
                     lookup.unreflect(handleWorldInput)
                 );
-            } catch (Throwable ignored) {
+            } catch (ClassNotFoundException absent) {
+                LOGGER.log(System.Logger.Level.DEBUG, "Kuma API not present; WorldInputEvent bridge disabled", absent);
+                worldInputBridge = null;
+            } catch (Throwable failure) {
+                LOGGER.log(System.Logger.Level.DEBUG, "Failed to initialize Kuma WorldInputEvent bridge; disabling bridge", failure);
                 worldInputBridge = null;
             }
             worldInputInitialized = true;
