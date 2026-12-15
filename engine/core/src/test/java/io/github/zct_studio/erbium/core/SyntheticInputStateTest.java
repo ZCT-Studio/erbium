@@ -203,6 +203,20 @@ class SyntheticInputStateTest {
         assertEquals(List.of("kuma:press:key.kuma.throwing:FAILED"), dispatcher.events);
     }
 
+    @Test void kumaInactiveContextSkipsInputWithoutFallingBackToBalm() {
+        var state = new SyntheticInputState<FakeMapping, String>();
+        var dispatcher = new RecordingDispatcher();
+        dispatcher.fmlBus = false;
+        dispatcher.kumaAvailable = true;
+        dispatcher.kumaResult = KumaDispatch.INACTIVE;
+        var mapping = new FakeMapping("key.kuma.screen_only");
+
+        assertEquals(PressOutcome.SKIPPED, state.press(mapping, m -> "key.keyboard.k", dispatcher));
+        assertFalse(state.isActive(mapping));
+        state.release(mapping, dispatcher);
+        assertEquals(List.of("kuma:press:key.kuma.screen_only:INACTIVE"), dispatcher.events);
+    }
+
     @Test void kumaUnmatchedFallsBackToBalmWithPairedPressAndRelease() {
         var state = new SyntheticInputState<FakeMapping, String>();
         var dispatcher = new RecordingDispatcher();

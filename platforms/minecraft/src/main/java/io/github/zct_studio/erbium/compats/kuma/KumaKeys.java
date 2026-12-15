@@ -71,6 +71,7 @@ public final class KumaKeys {
         Class<?> vanillaManagedClass,
         Field vanillaMappingField,
         MethodHandle worldEventCtor,
+        MethodHandle isContextActive,
         MethodHandle handleWorldInput
     ) {}
 
@@ -107,6 +108,7 @@ public final class KumaKeys {
         }
         if (managed == null) return SyntheticInputState.KumaDispatch.UNMATCHED;
         try {
+            if (!(boolean) wb.isContextActive().invoke(managed)) return SyntheticInputState.KumaDispatch.INACTIVE;
             Object event = wb.worldEventCtor().invoke(managed);
             wb.handleWorldInput().invoke(managed, event);
             return SyntheticInputState.KumaDispatch.DISPATCHED;
@@ -163,6 +165,7 @@ public final class KumaKeys {
                     vanillaManagedClass,
                     vanillaMappingField,
                     lookup.unreflectConstructor(worldEventCtor),
+                    lookup.unreflect(managedClass.getMethod("isContextActive")),
                     lookup.unreflect(handleWorldInput)
                 );
             } catch (ClassNotFoundException absent) {

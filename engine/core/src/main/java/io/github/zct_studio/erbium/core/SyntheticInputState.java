@@ -29,6 +29,8 @@ public final class SyntheticInputState<T, K> {
     public enum KumaDispatch {
         /** Mapping is not managed by Kuma; caller may fall back to the platform bridge. */
         UNMATCHED,
+        /** Mapping is managed by Kuma, but its input context is inactive. */
+        INACTIVE,
         /** Mapping was dispatched through Kuma; caller must not dispatch through Balm. */
         DISPATCHED,
         /** Mapping is managed by Kuma, but invoking its callback failed; do not fall back to Balm. */
@@ -156,6 +158,7 @@ public final class SyntheticInputState<T, K> {
             boolean tryKuma = !dispatcher.isFmlBus() && dispatcher.isInWorld() && dispatcher.isKumaAvailable();
             if (tryKuma) {
                 KumaDispatch result = dispatcher.dispatchKumaPress(target);
+                if (result == KumaDispatch.INACTIVE) return PressOutcome.SKIPPED;
                 if (result == KumaDispatch.DISPATCHED || result == KumaDispatch.FAILED) {
                     entry.route = Route.KUMA;
                     dispatched = true;

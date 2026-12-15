@@ -25,6 +25,8 @@ public final class SyntheticInputBridge {
 
     public interface Bridge {
         boolean isAvailable();
+        default boolean supportsKeyboard() { return isAvailable(); }
+        default boolean supportsMouse() { return isAvailable(); }
         /** {@code true} when backed by Forge/NeoForge InputEvent bus (which already feeds Kuma/Balm). */
         default boolean isFmlBus() { return false; }
         void dispatchKey(int keyCode, int scanCode, int action, int modifiers);
@@ -58,6 +60,12 @@ public final class SyntheticInputBridge {
 
     public static boolean isAvailable() {
         return bridge().isAvailable();
+    }
+
+    public static boolean supports(InputConstants.Key key) {
+        if (key == null) return false;
+        Bridge current = bridge();
+        return key.getType() == InputConstants.Type.MOUSE ? current.supportsMouse() : current.supportsKeyboard();
     }
 
     public static boolean isFmlBus() {
@@ -407,6 +415,9 @@ public final class SyntheticInputBridge {
             return keyDispatcher != null || mouseDispatcher != null;
         }
 
+        @Override public boolean supportsKeyboard() { return keyDispatcher != null; }
+        @Override public boolean supportsMouse() { return mouseDispatcher != null; }
+
         @Override public boolean isFmlBus() {
             return true;
         }
@@ -443,6 +454,7 @@ public final class SyntheticInputBridge {
     private record FabricBalmBridge(MethodHandle getEvents, MethodHandle fireEvent, MethodHandle keyEventCtor)
         implements Bridge {
         @Override public boolean isAvailable() { return true; }
+        @Override public boolean supportsMouse() { return false; }
 
         @Override public void dispatchKey(int keyCode, int scanCode, int action, int modifiers) {
             try {
