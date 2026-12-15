@@ -230,7 +230,8 @@ public final class ClientErbium {
                 return dispatchSyntheticEvent(eventKey, press ? InputConstants.PRESS : InputConstants.RELEASE);
             }
         };
-    private List<KeyMapping> pendingSyntheticPresses;
+    private record PendingSynthetic(KeyMapping mapping, boolean press) {}
+    private List<PendingSynthetic> pendingSyntheticEvents;
 
     private ClientErbium(Minecraft minecraft) {
         this.minecraft = minecraft;
@@ -497,24 +498,26 @@ public final class ClientErbium {
         }
         List<InputDispatcher.Binding> bindings = bindings(key, held, gameplay, active);
         if (!bindings.isEmpty()) {
-            List<KeyMapping> previousPending = pendingSyntheticPresses;
-            List<KeyMapping> collected = new ArrayList<>(2);
-            pendingSyntheticPresses = collected;
+            List<PendingSynthetic> previousPending = pendingSyntheticEvents;
+            List<PendingSynthetic> collected = new ArrayList<>(4);
+            pendingSyntheticEvents = collected;
             boolean handled;
             try {
                 handled = dispatcher.press(key, physicalKeys, held, null, () -> {}, bindings, now);
             } finally {
-                pendingSyntheticPresses = previousPending;
+                pendingSyntheticEvents = previousPending;
             }
             if (handled) {
                 if (shouldConsumeKeyPress(gameplay, key, held, bindings)) {
                     consumedKeys.add(key);
                     if (physicalKeys.contains(Shortcut.ESCAPE)) pendingEscape = false;
-                    for (KeyMapping mapping : collected) syntheticPress(mapping);
+                    flushPendingSynthetic(collected, null);
                     return true;
                 }
+                flushPendingSynthetic(collected, key);
                 return false;
             }
+            flushPendingSynthetic(collected, key);
         }
         if (gameplay && key.equals(Shortcut.ESCAPE) && hasEscapeChord()) {
             pendingEscape = true;
@@ -969,14 +972,23 @@ public final class ClientErbium {
         if (action instanceof Action.Macro macro) {
             var targets = new ArrayList<KeyMapping>();
             press = () -> {
-                targets.addAll(resolveMacroMappings(macro.shortcut()));
-                targets.forEach(this::macroPress);
-                dispatchRedirectedDebug(macroTargets(macro.shortcut()), targets);
-                if (state != null) state.press();
+                List<KeyMapping> resolved = List.copyOf(resolveMacroMappings(macro.shortcut()));
+                targets.addAll(resolved);
+                for (KeyMapping target : resolved) {
+                    // Stop if a listener synchronously triggered resetBindings() -> release.run()
+                    if (!targets.contains(target)) break;
+                    macroPress(target);
+                }
+                if (!targets.isEmpty()) {
+                    dispatchRedirectedDebug(macroTargets(macro.shortcut()), List.copyOf(targets));
+                    if (state != null) state.press();
+                }
             };
             release = () -> {
-                for (int i = targets.size() - 1; i >= 0; i--) macroRelease(targets.get(i));
+                if (targets.isEmpty()) return;
+                List<KeyMapping> activeTargets = List.copyOf(targets);
                 targets.clear();
+                for (int i = activeTargets.size() - 1; i >= 0; i--) macroRelease(activeTargets.get(i));
                 if (state != null) state.release();
             };
         } else if (action instanceof Action.Command command) {
@@ -1001,12 +1013,13 @@ public final class ClientErbium {
                     mapping.setDown(true);
                     KeyMappingMixin access = (KeyMappingMixin) mapping;
                     if (access.erbium$clickCount() < Integer.MAX_VALUE) access.erbium$clickCount(access.erbium$clickCount() + 1);
-                    if (pendingSyntheticPresses != null) pendingSyntheticPresses.add(mapping);
+                    if (pendingSyntheticEvents != null) pendingSyntheticEvents.add(new PendingSynthetic(mapping, true));
                     else syntheticPress(mapping);
                 };
                 release = () -> {
                     mapping.setDown(false);
-                    syntheticRelease(mapping);
+                    if (pendingSyntheticEvents != null) pendingSyntheticEvents.add(new PendingSynthetic(mapping, false));
+                    else syntheticRelease(mapping);
                 };
             }
         }
@@ -1136,6 +1149,37 @@ public final class ClientErbium {
             if (isCustomVanilla(mapping) || !physicalKeys.contains(key) || consumedKeys.contains(key)) mapping.setDown(false);
         }
         syntheticRelease(mapping);
+    }
+
+    /**
+     * Replays queued synthetic press/release events in their exact chronological order.
+     * When {@code passthroughKey} is non-null (the triggering key is not consumed and will pass
+     * through natively), an un-released press for that exact native key is skipped so native input
+     * does not double-fire, while any flushed delayed chords (including press+release pairs) still
+     * run in order.
+     */
+    private void flushPendingSynthetic(List<PendingSynthetic> events, String passthroughKey) {
+        if (events.isEmpty()) return;
+        for (int i = 0; i < events.size(); i++) {
+            PendingSynthetic item = events.get(i);
+            if (item.press()) {
+                if (passthroughKey != null && passthroughKey.equals(item.mapping().saveString())
+                        && !hasLaterRelease(events, i, item.mapping())) {
+                    continue;
+                }
+                syntheticPress(item.mapping());
+            } else {
+                syntheticRelease(item.mapping());
+            }
+        }
+    }
+
+    private static boolean hasLaterRelease(List<PendingSynthetic> events, int afterIndex, KeyMapping mapping) {
+        for (int i = afterIndex + 1; i < events.size(); i++) {
+            PendingSynthetic next = events.get(i);
+            if (!next.press() && next.mapping() == mapping) return true;
+        }
+        return false;
     }
 
     private void syntheticPress(KeyMapping target) {

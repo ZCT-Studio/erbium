@@ -250,4 +250,74 @@ class SyntheticInputStateTest {
         assertEquals(PressOutcome.SKIPPED, outcomes[SyntheticInputState.MAX_DEPTH]);
         assertFalse(state.isActive(chain.get(SyntheticInputState.MAX_DEPTH)));
     }
+
+    @Test void delayedChordFlushedDuringAnotherPressPreservesPressReleaseOrder() {
+        var inputDispatcher = new InputDispatcher();
+        inputDispatcher.setTiming(120, 250, true);
+        var state = new SyntheticInputState<FakeMapping, String>();
+        var bridge = new RecordingDispatcher();
+
+        var shortMapping = new FakeMapping("key.short.alt_j");
+        var otherMapping = new FakeMapping("key.other.f8");
+        record Queued(FakeMapping mapping, boolean press) {}
+        var queue = new ArrayList<Queued>();
+        var capturing = new boolean[] {false};
+
+        Runnable shortPress = () -> {
+            if (capturing[0]) queue.add(new Queued(shortMapping, true));
+            else state.press(shortMapping, m -> "key.keyboard.j", bridge);
+        };
+        Runnable shortRelease = () -> {
+            if (capturing[0]) queue.add(new Queued(shortMapping, false));
+            else state.release(shortMapping, bridge);
+        };
+        Runnable otherPress = () -> {
+            if (capturing[0]) queue.add(new Queued(otherMapping, true));
+            else state.press(otherMapping, m -> "key.keyboard.f8", bridge);
+        };
+        Runnable otherRelease = () -> {
+            if (capturing[0]) queue.add(new Queued(otherMapping, false));
+            else state.release(otherMapping, bridge);
+        };
+
+        var chordBindings = List.of(
+            new InputDispatcher.Binding("short", io.github.zct_studio.erbium.api.Shortcut.parse("alt+j"),
+                InputDispatcher.Gesture.SINGLE, shortPress, shortRelease),
+            new InputDispatcher.Binding("long", io.github.zct_studio.erbium.api.Shortcut.parse("alt+j+i"),
+                InputDispatcher.Gesture.SINGLE, () -> {}, () -> {})
+        );
+        var otherBindings = List.of(
+            new InputDispatcher.Binding("other", io.github.zct_studio.erbium.api.Shortcut.parse("f8"),
+                InputDispatcher.Gesture.SINGLE, otherPress, otherRelease)
+        );
+
+        // Press and release short chord Alt+J quickly while preferLongerChords is enabled.
+        assertTrue(inputDispatcher.press("key.keyboard.j", java.util.Set.of("key.keyboard.left.alt", "key.keyboard.j"),
+            java.util.Set.of(io.github.zct_studio.erbium.api.Shortcut.Modifier.ALT), null, () -> {}, chordBindings, 0L));
+        inputDispatcher.release("key.keyboard.j", java.util.Set.of("key.keyboard.left.alt"),
+            java.util.Set.of(io.github.zct_studio.erbium.api.Shortcut.Modifier.ALT), 10L);
+        inputDispatcher.release("key.keyboard.left.alt", java.util.Set.of(), java.util.Set.of(), 20L);
+
+        // Wait past the 120ms chord delay and press another binding BEFORE tick() runs.
+        capturing[0] = true;
+        try {
+            assertTrue(inputDispatcher.press("key.keyboard.f8", java.util.Set.of("key.keyboard.f8"),
+                java.util.Set.of(), null, () -> {}, otherBindings, 200L));
+        } finally {
+            capturing[0] = false;
+        }
+        for (Queued item : queue) {
+            if (item.press()) state.press(item.mapping(), m -> m == shortMapping ? "key.keyboard.j" : "key.keyboard.f8", bridge);
+            else state.release(item.mapping(), bridge);
+        }
+        inputDispatcher.release("key.keyboard.f8", java.util.Set.of(), java.util.Set.of(), 210L);
+
+        assertEquals(
+            List.of("bridge:press:key.keyboard.j", "bridge:release:key.keyboard.j",
+                "bridge:press:key.keyboard.f8", "bridge:release:key.keyboard.f8"),
+            bridge.events
+        );
+        assertFalse(state.isActive(shortMapping));
+        assertFalse(state.isActive(otherMapping));
+    }
 }
