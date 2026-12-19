@@ -8,11 +8,12 @@
         "client"
       ],
       "mixin": {
+        "plugin": "io.github.zct_studio.erbium.mixin.ErbiumMixinPlugin",
         "mixins": [
           "KeyboardMixin", "DebugKeyHandler",
           "MouseMixin",
           "MinecraftMixin",
-          "KeyMappingMixin", "InputIndexMixin", "MinecraftInputMixin", "KeyBindsParent", "ScreenSwitchMixin",
+          "KeyMappingMixin", "InputIndexMixin", "MinecraftInputMixin", "SyntheticKeyExtensionMixin", "KeyBindsParent", "ScreenSwitchMixin",
           "CreateKeysMixin", "PonderKeybindsMixin",
           "ClientBindingConnectionMixin"
         ]
@@ -39,16 +40,14 @@
         "add": [
           "forge"
         ]
-      },
-      "mixin": { "add": ["SyntheticKeyExtensionMixin"] }
+      }
     },
     "loader == neoforge": {
       "source": {
         "add": [
           "neoforge"
         ]
-      },
-      "mixin": { "add": ["SyntheticKeyExtensionMixin"] }
+      }
     }
   }
 }

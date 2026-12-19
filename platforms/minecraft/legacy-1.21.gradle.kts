@@ -52,6 +52,7 @@ dependencies {
         modImplementation("net.fabricmc:fabric-loader:${libs.versions.fabric.loader.get()}")
     } else {
         compileOnly("org.spongepowered:mixin:0.8.7") { isTransitive = false }
+        compileOnly("org.ow2.asm:asm-tree:9.7")
         compileOnly("net.fabricmc:fabric-loader:${libs.versions.fabric.loader.get()}")
         if (forge) {
             compileOnly("net.minecraftforge:javafmllanguage:$loaderVersion") { isTransitive = false }
