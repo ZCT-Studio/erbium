@@ -2076,40 +2076,46 @@ final class ErbiumScreen extends Screen {
     private static void addShortcutTokens(Set<String> tokens, Shortcut shortcut) {
         if (shortcut == null) return;
         for (var mod : shortcut.modifiers()) {
-            addModifierAliases(tokens, mod);
+Fix             addModifierAliases(tokens, mod, true);
         }
         for (String keyName : shortcut.keys()) {
             addKeyToken(tokens, keyName);
             addKeyToken(tokens, displayKey(keyName));
             switch (keyName) {
-                case "key.keyboard.left.control", "key.keyboard.right.control" -> addModifierAliases(tokens, Shortcut.Modifier.CTRL);
-                case "key.keyboard.left.shift", "key.keyboard.right.shift" -> addModifierAliases(tokens, Shortcut.Modifier.SHIFT);
-                case "key.keyboard.left.alt", "key.keyboard.right.alt" -> addModifierAliases(tokens, Shortcut.Modifier.ALT);
-                case "key.keyboard.left.win", "key.keyboard.right.win" -> addModifierAliases(tokens, Shortcut.Modifier.SUPER);
+                case "key.keyboard.left.control", "key.keyboard.right.control" -> addModifierAliases(tokens, Shortcut.Modifier.CTRL, false);
+                case "key.keyboard.left.shift", "key.keyboard.right.shift" -> addModifierAliases(tokens, Shortcut.Modifier.SHIFT, false);
+                case "key.keyboard.left.alt", "key.keyboard.right.alt" -> addModifierAliases(tokens, Shortcut.Modifier.ALT, false);
+                case "key.keyboard.left.win", "key.keyboard.right.win" -> addModifierAliases(tokens, Shortcut.Modifier.SUPER, false);
                 default -> {}
             }
         }
     }
 
-    private static void addModifierAliases(Set<String> tokens, Shortcut.Modifier mod) {
+    private static void addModifierAliases(Set<String> tokens, Shortcut.Modifier mod, boolean includePhysicalKeys) {
         switch (mod) {
             case CTRL -> {
                 tokens.add("ctrl");
                 tokens.add("control");
-                addKeyToken(tokens, displayKey("key.keyboard.left.control"));
-                addKeyToken(tokens, displayKey("key.keyboard.right.control"));
+                if (includePhysicalKeys) {
+                    addKeyToken(tokens, displayKey("key.keyboard.left.control"));
+                    addKeyToken(tokens, displayKey("key.keyboard.right.control"));
+                }
             }
             case SHIFT -> {
                 tokens.add("shift");
-                addKeyToken(tokens, displayKey("key.keyboard.left.shift"));
-                addKeyToken(tokens, displayKey("key.keyboard.right.shift"));
+                if (includePhysicalKeys) {
+                    addKeyToken(tokens, displayKey("key.keyboard.left.shift"));
+                    addKeyToken(tokens, displayKey("key.keyboard.right.shift"));
+                }
             }
             case ALT -> {
                 tokens.add("alt");
                 tokens.add("opt");
                 tokens.add("option");
-                addKeyToken(tokens, displayKey("key.keyboard.left.alt"));
-                addKeyToken(tokens, displayKey("key.keyboard.right.alt"));
+                if (includePhysicalKeys) {
+                    addKeyToken(tokens, displayKey("key.keyboard.left.alt"));
+                    addKeyToken(tokens, displayKey("key.keyboard.right.alt"));
+                }
             }
             case SUPER -> {
                 tokens.add("super");
@@ -2117,8 +2123,10 @@ final class ErbiumScreen extends Screen {
                 tokens.add("win");
                 tokens.add("cmd");
                 tokens.add("command");
-                addKeyToken(tokens, displayKey("key.keyboard.left.win"));
-                addKeyToken(tokens, displayKey("key.keyboard.right.win"));
+                if (includePhysicalKeys) {
+                    addKeyToken(tokens, displayKey("key.keyboard.left.win"));
+                    addKeyToken(tokens, displayKey("key.keyboard.right.win"));
+                }
             }
         }
     }
@@ -5978,22 +5986,32 @@ final class ErbiumScreen extends Screen {
         String cap = summary.spec().label();
         String trigger = displayKey(summary.spec().keyName());
         String keyTitle = cap.equalsIgnoreCase(trigger) ? trigger : cap + " (" + trigger + ")";
+        boolean selecting = conflictJumpWidget == widget;
+        int selectedIdx = selecting && !entries.isEmpty() ? Math.floorMod(conflictJumpIndex, entries.size()) : -1;
         var header = Component.literal(keyTitle).withStyle(s -> s.withColor(ACCENT & 0xffffff).withBold(true));
         if (!entries.isEmpty()) {
-            header.append(Component.literal(" · " + entries.size()).withStyle(s -> s.withColor(MUTED & 0xffffff).withBold(false)));
+            String countText = selecting ? (selectedIdx + 1) + "/" + entries.size() : String.valueOf(entries.size());
+            header.append(Component.literal(" · " + countText).withStyle(s -> s.withColor(MUTED & 0xffffff).withBold(false)));
         }
         lines.add(header);
         if (entries.isEmpty()) {
             lines.add(label("visual_keyboard.unbound_key").copy().withStyle(ChatFormatting.GRAY));
             return lines;
         }
-        boolean selecting = conflictJumpWidget == widget;
-        int selectedIdx = selecting ? Math.floorMod(conflictJumpIndex, entries.size()) : -1;
         if (selecting) {
             lines.add(label("conflict.jump_hint").copy().withStyle(ChatFormatting.GRAY));
         }
-        int limit = Math.min(entries.size(), 12);
-        for (int i = 0; i < limit; i++) {
+        int maxVisible = 12;
+        int start = 0;
+        int end = Math.min(entries.size(), maxVisible);
+        if (entries.size() > maxVisible && selectedIdx >= 0) {
+            start = Math.max(0, Math.min(selectedIdx - maxVisible / 2, entries.size() - maxVisible));
+            end = start + maxVisible;
+        }
+        if (start > 0) {
+            lines.add(Component.literal("↑ ").append(label("visual_keyboard.more", start)).withStyle(ChatFormatting.GRAY));
+        }
+        for (int i = start; i < end; i++) {
             var entry = entries.get(i);
             int rgb = (entry.severity() == BindingConflict.NONE ? INK : conflictColor(entry.severity())) & 0xffffff;
             boolean selected = i == selectedIdx;
@@ -6001,8 +6019,12 @@ final class ErbiumScreen extends Screen {
                 .withColor(selected ? (ACCENT & 0xffffff) : rgb)
                 .withBold(selected)));
         }
-        if (entries.size() > limit) {
-            lines.add(label("visual_keyboard.more", entries.size() - limit).copy().withStyle(ChatFormatting.GRAY));
+        if (end < entries.size()) {
+            int remaining = entries.size() - end;
+            var more = start > 0
+                ? Component.literal("↓ ").append(label("visual_keyboard.more", remaining))
+                : label("visual_keyboard.more", remaining).copy();
+            lines.add(more.withStyle(ChatFormatting.GRAY));
         }
         return lines;
     }
