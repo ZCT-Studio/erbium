@@ -919,7 +919,7 @@ final class ErbiumScreen extends Screen {
                     int arrow = right - 13 + column;
                     g.fill(arrow, top + 6 + column, arrow + 1, top + 15 - column, color);
                 }
-            } else if (!(this instanceof SortButton) && !(this instanceof FilterButton) && !(this instanceof ResetButton)
+            } else if (!(this instanceof SortButton) && !(this instanceof FilterButton) && !(this instanceof KeyboardButton) && !(this instanceof ResetButton)
                     && !(this instanceof AdvancedSettingsButton) && !(this instanceof PopupCloseButton)
                     && !(this instanceof PlusButton)) {
                 var message = getMessage();
@@ -1024,6 +1024,47 @@ final class ErbiumScreen extends Screen {
                     g.fill(left + 4, top + 5, left + 8, top + 6, ACCENT);
                 }
             }
+        }
+    }
+
+    private final class KeyboardButton extends OutlineButton {
+        KeyboardButton(int x) {
+            super(Component.empty(), x, 15, 22, ButtonStyle.STANDARD, ErbiumScreen.this::toggleVisualKeyboard);
+        }
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
+//? end
+//? if mc >= 26
+            super.extractContents(g, x, y, delta);
+//? else
+//?~             super.drawThemedContents(g, x, y, delta);
+//? end
+            if (visualKeyboardOpen) {
+                int l = getX(), t = getY(), r = l + getWidth(), b = t + getHeight();
+                g.fill(l + 1, t + 1, r - 1, b - 1, 0x6654334a);
+                g.fill(l, t, r, t + 1, ACCENT);
+                g.fill(l, b - 1, r, b, ACCENT);
+                g.fill(l, t + 1, l + 1, b - 1, ACCENT);
+                g.fill(r - 1, t + 1, r, b - 1, ACCENT);
+            }
+            int left = getX() + 5;
+            int top = getY() + 6;
+            // 12x8 keyboard frame
+            g.fill(left, top, left + 12, top + 1, ACCENT);
+            g.fill(left, top + 7, left + 12, top + 8, ACCENT);
+            g.fill(left, top + 1, left + 1, top + 7, ACCENT);
+            g.fill(left + 11, top + 1, left + 12, top + 7, ACCENT);
+            // Two rows of key dots
+            for (int col = 0; col < 4; col++) {
+                int kx = left + 2 + col * 2;
+                g.fill(kx, top + 2, kx + 1, top + 3, ACCENT);
+                g.fill(kx, top + 4, kx + 1, top + 5, ACCENT);
+            }
+            // Spacebar
+            g.fill(left + 3, top + 5, left + 9, top + 6, ACCENT);
         }
     }
 
@@ -1149,7 +1190,7 @@ final class ErbiumScreen extends Screen {
             if (popupOpen() ? clip.area() != ClipArea.POPUP : clip.area() == ClipArea.POPUP) continue;
             if (mouseX < clip.x() || mouseX >= clip.x() + clip.w() || mouseY < clip.y() || mouseY >= clip.y() + clip.h()) continue;
             switch (clip.area()) {
-                case PANE -> { if (mouseX < sidebar + 1 || mouseY < BODY_TOP || mouseY >= bodyBottom) continue; }
+                case PANE -> { if (mouseX < sidebar + 1 || mouseY < paneTop() || mouseY >= bodyBottom) continue; }
                 case NAV -> { if (mouseX >= sidebar || mouseY < BODY_TOP || mouseY >= navBottom) continue; }
                 default -> {}
             }
@@ -1174,6 +1215,8 @@ final class ErbiumScreen extends Screen {
             setHint(prompt.copy().withStyle(s -> s.withColor(MUTED & 0xffffff)));
             setTextColor(INK);
         }
+
+        void show(boolean shown) { visible = shown; }
 
         boolean canClear() { return !getValue().isEmpty(); }
 
@@ -1338,6 +1381,15 @@ final class ErbiumScreen extends Screen {
     private final List<AbstractWidget> popupWidgets = new ArrayList<>();
     private final Map<AbstractWidget, List<Component>> tooltips = new HashMap<>();
     private final Map<AbstractWidget, List<ConflictTarget>> conflictTargets = new HashMap<>();
+    private final Map<AbstractWidget, List<ConflictTarget>> visualKeyTargets = new HashMap<>();
+    private final Map<AbstractWidget, VisualKeySummary> visualKeySummaries = new HashMap<>();
+    private final List<AbstractWidget> visualWidgets = new ArrayList<>();
+    private VisualKeyboardLayout.Tab visualTab = VisualKeyboardLayout.Tab.LEFT;
+    private int visualX, visualY, visualW, visualH;
+    private int mouseBodyX, mouseBodyY, mouseBodyW, mouseBodyH;
+    private boolean visualKeyboardOpen;
+    private Button visualKeyboardButton;
+    private record VisualKeySummary(VisualKeyboardLayout.KeySpec spec, BindingConflict highest, List<ConflictTarget> entries) {}
     private AbstractWidget conflictJumpWidget;
     private int conflictJumpIndex;
     private String flashRowRef;
@@ -1353,6 +1405,8 @@ final class ErbiumScreen extends Screen {
     private boolean profileCardsDirty;
     private boolean profileWindowActive;
     private List<ProfileFooterButton> profileFooterButtons = List.of();
+    private SearchField profileSearch;
+    private String profileQuery = "";
     private boolean profileRefreshPending;
     private List<FormattedCharSequence> confirmationLines = List.of();
     private ClientErbium.Row popupRow;
@@ -1459,7 +1513,7 @@ final class ErbiumScreen extends Screen {
         bodyBottom = height - EDGE_MARGIN;
         bodyHeight = Math.max(1, bodyBottom - BODY_TOP);
         navBottom = Math.max(BODY_TOP, bodyBottom - 2 * NAV_ROW - 7);
-        search = new SearchField(sidebar + 12, 15, Math.max(40, width - sidebar - (serverReview ? 126 : 100)), 20);
+        search = new SearchField(sidebar + 12, 15, Math.max(40, width - sidebar - (serverReview ? 152 : 126)), 20);
         search.setValue(query);
         search.setResponder(value -> {
             query = value;
@@ -1486,6 +1540,8 @@ final class ErbiumScreen extends Screen {
         updateFilterButton();
         sortButton = addRenderableWidget(new SortButton(width - 86 - offset));
         updateSortButton();
+        visualKeyboardButton = addRenderableWidget(new KeyboardButton(width - 112 - offset));
+        setThemedTooltip(visualKeyboardButton, label("visual_keyboard"));
         String version = VERSION.startsWith("v") || VERSION.startsWith("V") ? VERSION.substring(1) : VERSION;
         versionText = fitText(Component.literal(version), Math.max(1, sidebar - TITLE_X - 4));
         int aboutX = sidebar - 17;
@@ -1559,14 +1615,31 @@ final class ErbiumScreen extends Screen {
         setThemedTooltip(aboutButton, label("tab.about"));
         profileWindowActive = minecraft.isWindowActive();
         profileFooterButtons = List.of(
-            addRenderableWidget(new ProfileFooterButton(width - 82, "profiles.new", ProfileFooterIcon.ADD, () -> newProfile(null))),
-            addRenderableWidget(new ProfileFooterButton(width - 58, "profiles.import", ProfileFooterIcon.IMPORT, () -> openProfileFolder(true))),
+            addRenderableWidget(new ProfileFooterButton(width - 106, "profiles.new", ProfileFooterIcon.ADD, () -> newProfile(null))),
+            addRenderableWidget(new ProfileFooterButton(width - 82, "profiles.import", ProfileFooterIcon.IMPORT, () -> openProfileFolder(true))),
+            addRenderableWidget(new ProfileFooterButton(width - 58, "profiles.locate", ProfileFooterIcon.LOCATE, this::locateActiveProfile)),
             addRenderableWidget(new ProfileFooterButton(width - 34, "profiles.refresh", ProfileFooterIcon.REFRESH, this::reloadProfiles)));
         profileFooterButtons.forEach(button -> setThemedTooltip(button, button.getMessage()));
+        int profileAvailable = width - sidebar - 26;
+        int profileCols = profileColumns(profileAvailable);
+        int profileCardW = Math.max(48, (profileAvailable - (profileCols - 1) * PROFILE_CARD_GAP) / profileCols);
+        int profileSearchW = Math.min(profileCardW, Math.max(48, width - 112 - (sidebar + 12)));
+        profileSearch = new SearchField(sidebar + 12, height - 28, profileSearchW, 20, label("profiles.search"));
+        profileSearch.setValue(profileQuery);
+        profileSearch.setResponder(value -> {
+            profileQuery = value;
+            scroll = 0;
+            rebuild(false);
+        });
+        profileSearch.show(onProfilesPage());
+        addRenderableWidget(profileSearch);
         navWidgets.clear();
         settingsTabWidgets.clear();
         paneWidgets.clear();
         popupWidgets.clear();
+        visualWidgets.clear();
+        visualKeyTargets.clear();
+        visualKeySummaries.clear();
         conflictTargets.clear();
         conflictJumpWidget = null;
         conflictJumpIndex = 0;
@@ -1770,11 +1843,16 @@ final class ErbiumScreen extends Screen {
         } else if (page == Page.ABOUT) {
             top = (creditsCollapsed ? 120 : 144) + 64;
         } else if (page == Page.DEBUG) {
-            top = 76;
+            top = 102;
         } else if (page != Page.BINDINGS && page != Page.SERVER) {
             top = 0;
         }
         contentEnd = top;
+        if (visualKeyboardOpen) buildVisualKeyboardDrawer();
+        else {
+            visualH = 0;
+            mouseBodyW = 0;
+        }
         scroll = clamp(scroll, maxScroll());
         navScroll = clamp(navScroll, maxNavScroll());
         buildPane();
@@ -1918,14 +1996,147 @@ final class ErbiumScreen extends Screen {
     private boolean matches(ClientErbium.Row row, String filter) {
         if (!matchesFilterMode(row)) return false;
         if (filter.isEmpty()) return true;
+        if (filter.startsWith("#")) {
+            String expr = extractRequiredKeysExpr(filter);
+            if (!expr.isEmpty() && row.shortcut() != null && matchesRequiredKeys(row, expr)) return true;
+        }
+        String binding = bindingText(row, displayShortcut(row.shortcut()), row.shortcut() != null).getString();
+        if (filter.startsWith("%")) {
+            String keyFilter = filter.substring(1).strip();
+            if (!keyFilter.isEmpty() && row.shortcut() != null && matchesBindingText(binding, keyFilter)) return true;
+        }
         Draft draft = drafts.get(row.ref());
         String name = draft == null ? row.name() : draft.name();
-        String value = row.category() + " " + name + " " + bindingText(row, displayShortcut(row.shortcut()), row.shortcut() != null).getString();
+        String value = row.category() + " " + name + " " + binding;
         if (row.malilib() != null) value += " " + row.malilib().subCategory() + " " + MaLiLibKeys.providerName();
         if (row.rei() != null) value += " rei";
         if (isToolbarActivator(row)) value += " " + String.join(" ", hotbarLabels);
         if (row.user() != null) value += " " + (draft == null ? row.user().expression() : draft.expression());
         return JechSearch.contains(value.toLowerCase(Locale.ROOT), filter);
+    }
+
+    private static String extractRequiredKeysExpr(String filter) {
+        if (filter.startsWith("#{")) {
+            String inner = filter.substring(2);
+            if (inner.endsWith("}")) inner = inner.substring(0, inner.length() - 1);
+            return inner.strip();
+        }
+        return filter.substring(1).strip();
+    }
+
+    private boolean matchesRequiredKeys(ClientErbium.Row row, String expr) {
+        List<String> required = splitRequiredKeyTokens(expr);
+        if (required.isEmpty()) return false;
+        Set<String> present = rowKeyTokens(row);
+        for (String token : required) {
+            if (!present.contains(token)) return false;
+        }
+        return true;
+    }
+
+    private static List<String> splitRequiredKeyTokens(String expr) {
+        if (expr.equals("+")) return List.of("+");
+        List<String> tokens = new ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        for (int i = 0; i < expr.length(); i++) {
+            char c = expr.charAt(i);
+            if (c == '+') {
+                String part = cur.toString().strip();
+                cur.setLength(0);
+                if (!part.isEmpty()) {
+                    tokens.add(part);
+                } else if (!tokens.isEmpty() && i == expr.length() - 1) {
+                    tokens.add("+");
+                }
+            } else {
+                cur.append(c);
+            }
+        }
+        String tail = cur.toString().strip();
+        if (!tail.isEmpty()) tokens.add(tail);
+        return tokens;
+    }
+
+    private Set<String> rowKeyTokens(ClientErbium.Row row) {
+        Set<String> tokens = new java.util.HashSet<>();
+        addShortcutTokens(tokens, row.shortcut());
+        String ref = row.ref();
+        if (ref.startsWith("minecraft:key.debug.") && !ref.equals("minecraft:key.debug.overlay")
+                && !ref.equals("minecraft:key.debug.modifier")) {
+            for (var candidate : allRows) {
+                if (candidate.ref().equals("minecraft:key.debug.modifier") && candidate.shortcut() != null) {
+                    addShortcutTokens(tokens, candidate.shortcut());
+                    break;
+                }
+            }
+        }
+        return tokens;
+    }
+
+    private static void addShortcutTokens(Set<String> tokens, Shortcut shortcut) {
+        if (shortcut == null) return;
+        for (var mod : shortcut.modifiers()) {
+            addModifierAliases(tokens, mod);
+        }
+        for (String keyName : shortcut.keys()) {
+            addKeyToken(tokens, keyName);
+            addKeyToken(tokens, displayKey(keyName));
+            switch (keyName) {
+                case "key.keyboard.left.control", "key.keyboard.right.control" -> addModifierAliases(tokens, Shortcut.Modifier.CTRL);
+                case "key.keyboard.left.shift", "key.keyboard.right.shift" -> addModifierAliases(tokens, Shortcut.Modifier.SHIFT);
+                case "key.keyboard.left.alt", "key.keyboard.right.alt" -> addModifierAliases(tokens, Shortcut.Modifier.ALT);
+                case "key.keyboard.left.win", "key.keyboard.right.win" -> addModifierAliases(tokens, Shortcut.Modifier.SUPER);
+                default -> {}
+            }
+        }
+    }
+
+    private static void addModifierAliases(Set<String> tokens, Shortcut.Modifier mod) {
+        switch (mod) {
+            case CTRL -> {
+                tokens.add("ctrl");
+                tokens.add("control");
+                addKeyToken(tokens, displayKey("key.keyboard.left.control"));
+                addKeyToken(tokens, displayKey("key.keyboard.right.control"));
+            }
+            case SHIFT -> {
+                tokens.add("shift");
+                addKeyToken(tokens, displayKey("key.keyboard.left.shift"));
+                addKeyToken(tokens, displayKey("key.keyboard.right.shift"));
+            }
+            case ALT -> {
+                tokens.add("alt");
+                tokens.add("opt");
+                tokens.add("option");
+                addKeyToken(tokens, displayKey("key.keyboard.left.alt"));
+                addKeyToken(tokens, displayKey("key.keyboard.right.alt"));
+            }
+            case SUPER -> {
+                tokens.add("super");
+                tokens.add("sup");
+                tokens.add("win");
+                tokens.add("cmd");
+                tokens.add("command");
+                addKeyToken(tokens, displayKey("key.keyboard.left.win"));
+                addKeyToken(tokens, displayKey("key.keyboard.right.win"));
+            }
+        }
+    }
+
+    private static void addKeyToken(Set<String> tokens, String raw) {
+        if (raw == null) return;
+        String lower = raw.strip().toLowerCase(Locale.ROOT);
+        if (!lower.isEmpty()) tokens.add(lower);
+    }
+
+    private static boolean matchesBindingText(String binding, String keyFilter) {
+        String lower = binding.toLowerCase(Locale.ROOT);
+        if (JechSearch.contains(lower, keyFilter)) return true;
+        if (keyFilter.indexOf('+') >= 0) {
+            String normalized = keyFilter.replaceAll("\\s*\\+\\s*", " + ");
+            return JechSearch.contains(lower, normalized);
+        }
+        return false;
     }
 
     private void buildNav() {
@@ -1986,8 +2197,12 @@ final class ErbiumScreen extends Screen {
         navWidgets.add(button);
     }
 
+    private int contentTop() {
+        return visualKeyboardOpen ? BODY_TOP + visualH : BODY_TOP;
+    }
+
     private int paneTop() {
-        return page == Page.SETTINGS ? BODY_TOP + SETTINGS_TAB_BAR : BODY_TOP;
+        return page == Page.SETTINGS ? contentTop() + SETTINGS_TAB_BAR : contentTop();
     }
 
     private int paneBottom() {
@@ -2203,7 +2418,35 @@ final class ErbiumScreen extends Screen {
         }
     }
 
-    private enum ProfileFooterIcon { ADD, IMPORT, REFRESH }
+    private void locateActiveProfile() {
+        String activeId = client.activeProfile();
+        List<ProfileLibrary.Card> shown = visibleProfileCards();
+        int idx = indexOfProfile(shown, activeId);
+        if (idx < 0 && !profileQuery.isBlank()) {
+            if (profileSearch != null) profileSearch.setValue("");
+            else {
+                profileQuery = "";
+                rebuild(false);
+            }
+            shown = visibleProfileCards();
+            idx = indexOfProfile(shown, activeId);
+        }
+        if (idx < 0) return;
+        int columns = profileColumns(width - sidebar - 26);
+        int row = idx / columns;
+        paneWheel.cancel();
+        scroll = clamp(row * (PROFILE_CARD_HEIGHT + PROFILE_CARD_GAP), maxScroll());
+        buildPane();
+    }
+
+    private static int indexOfProfile(List<ProfileLibrary.Card> cards, String id) {
+        for (int i = 0; i < cards.size(); i++) {
+            if (cards.get(i).id().equals(id)) return i;
+        }
+        return -1;
+    }
+
+    private enum ProfileFooterIcon { ADD, IMPORT, LOCATE, REFRESH }
 
     private final class ProfileFooterButton extends ThemedButton {
         private final ProfileFooterIcon icon;
@@ -2238,6 +2481,18 @@ final class ErbiumScreen extends Screen {
                 g.fill(x + 10, y + 8, x + 11, y + 10, color);
                 return;
             }
+            if (icon == ProfileFooterIcon.LOCATE) {
+                g.fill(x + 3, y + 2, x + 9, y + 3, color);
+                g.fill(x + 3, y + 9, x + 9, y + 10, color);
+                g.fill(x + 2, y + 3, x + 3, y + 9, color);
+                g.fill(x + 9, y + 3, x + 10, y + 9, color);
+                g.fill(x + 5, y, x + 7, y + 2, color);
+                g.fill(x + 5, y + 10, x + 7, y + 12, color);
+                g.fill(x, y + 5, x + 2, y + 7, color);
+                g.fill(x + 10, y + 5, x + 12, y + 7, color);
+                g.fill(x + 5, y + 5, x + 7, y + 7, color);
+                return;
+            }
             g.fill(x + 3, y + 1, x + 9, y + 2, color);
             g.fill(x + 9, y + 2, x + 10, y + 6, color);
             g.fill(x + 3, y + 10, x + 9, y + 11, color);
@@ -2253,9 +2508,32 @@ final class ErbiumScreen extends Screen {
         return Math.max(1, (available + PROFILE_CARD_GAP) / (118 + PROFILE_CARD_GAP));
     }
 
+    private List<ProfileLibrary.Card> visibleProfileCards() {
+        String filter = profileQuery.strip().toLowerCase(Locale.ROOT);
+        if (filter.isEmpty()) return profileCards;
+        List<ProfileLibrary.Card> result = new ArrayList<>();
+        for (var card : profileCards) {
+            if (card.id().equals(namingProfile)) {
+                result.add(card);
+                continue;
+            }
+            String text = card.name() + " " + profileNote(card).getString();
+            String ref = ClientErbium.profileShortcutRef(card);
+            var shortcutRow = allRows.stream().filter(row -> row.ref().equals(ref)).findFirst().orElse(null);
+            if (shortcutRow != null && shortcutRow.shortcut() != null) {
+                text += " " + displayShortcut(shortcutRow.shortcut());
+            }
+            if (JechSearch.contains(text.toLowerCase(Locale.ROOT), filter)) {
+                result.add(card);
+            }
+        }
+        return result;
+    }
+
     private int profileGridHeight() {
         int columns = profileColumns(width - sidebar - 26);
-        return 12 + ((profileCards.size() + columns - 1) / columns) * (PROFILE_CARD_HEIGHT + PROFILE_CARD_GAP);
+        int count = visibleProfileCards().size();
+        return 12 + ((count + columns - 1) / columns) * (PROFILE_CARD_HEIGHT + PROFILE_CARD_GAP);
     }
 
     private void refreshProfileCards() {
@@ -2297,11 +2575,12 @@ final class ErbiumScreen extends Screen {
         int columns = profileColumns(available);
         int cardWidth = Math.max(48, (available - (columns - 1) * PROFILE_CARD_GAP) / columns);
         int step = PROFILE_CARD_HEIGHT + PROFILE_CARD_GAP;
-        for (int i = 0; i < profileCards.size(); i++) {
+        List<ProfileLibrary.Card> shown = visibleProfileCards();
+        for (int i = 0; i < shown.size(); i++) {
             int x = left + i % columns * (cardWidth + PROFILE_CARD_GAP);
             int y = top + i / columns * step;
             if (!visible(y, PROFILE_CARD_HEIGHT)) continue;
-            var card = profileCards.get(i);
+            var card = shown.get(i);
             var tile = new ProfileTile(card, x, y, cardWidth);
             addWidget(tile);
             paneWidgets.add(tile);
@@ -2442,8 +2721,9 @@ final class ErbiumScreen extends Screen {
             if (source != null && source.id().equals(client.activeProfile())) client.snapshotProfile();
             namingProfile = client.profiles.create("", label("profiles.unnamed").getString(), source);
             refreshProfileCards();
-            for (int i = 0; i < profileCards.size(); i++) {
-                if (profileCards.get(i).id().equals(namingProfile)) {
+            List<ProfileLibrary.Card> shown = visibleProfileCards();
+            for (int i = 0; i < shown.size(); i++) {
+                if (shown.get(i).id().equals(namingProfile)) {
                     int row = i / profileColumns(width - sidebar - 26);
                     scroll = row * (PROFILE_CARD_HEIGHT + PROFILE_CARD_GAP);
                     break;
@@ -2593,24 +2873,45 @@ final class ErbiumScreen extends Screen {
         recordingButton = null;
         activeSection = null;
         profileFooterButtons.forEach(button -> button.show(onProfilesPage()));
+        if (profileSearch != null) {
+            boolean show = onProfilesPage();
+            profileSearch.show(show);
+            if (!show && getFocused() == profileSearch) setFocused(null);
+        }
         int left = sidebar + 12;
         int right = width - 14;
         if (serverReview && hasReviewableKeys(page)) buildServerControls(left, right);
         if (page == Page.DEBUG) {
-            int top = BODY_TOP - (int) scroll;
+            int top = contentTop() - (int) scroll;
             var options = client.conflictOptions();
             if (visible(top + 26)) checkbox(Component.literal("Display All Keymapping"),
                 left, top + 26, right - left, options.displayAll(),
                 () -> update(() -> client.saveConflictOptions(options.withDisplayAll(!options.displayAll()))));
             if (visible(top + 52)) control(Component.literal("Dump key context"), left, top + 52, right - left, ButtonStyle.LINK,
                 () -> update(() -> KeyContextDump.openFolder(KeyContextDump.write(minecraft, client))));
+            if (visible(top + 78)) {
+                var override = VisualKeyboardLayout.platformOverride();
+                String modeLabel = override == null
+                    ? "Auto (" + VisualKeyboardLayout.platformName(VisualKeyboardLayout.PLATFORM) + ")"
+                    : VisualKeyboardLayout.platformName(override);
+                control(Component.literal("Visual Keyboard Platform: " + modeLabel), left, top + 78, right - left,
+                    ButtonStyle.STANDARD, () -> {
+                        var current = VisualKeyboardLayout.platformOverride();
+                        var next = current == null ? VisualKeyboardLayout.Platform.WINDOWS
+                            : current == VisualKeyboardLayout.Platform.WINDOWS ? VisualKeyboardLayout.Platform.MACOS
+                            : current == VisualKeyboardLayout.Platform.MACOS ? VisualKeyboardLayout.Platform.LINUX
+                            : null;
+                        VisualKeyboardLayout.setPlatformOverride(next);
+                        rebuild(false);
+                    });
+            }
             return;
         }
         if (page == Page.SETTINGS) {
             int w = right - left;
             int tabX = left;
             for (var tab : SettingsTab.values()) {
-                var tabBtn = new SettingsTabButton(tab, tabX, BODY_TOP + 4);
+                var tabBtn = new SettingsTabButton(tab, tabX, contentTop() + 4);
                 setThemedTooltip(tabBtn, tabBtn.getMessage());
                 addWidget(tabBtn);
                 settingsTabWidgets.add(tabBtn);
@@ -2809,7 +3110,7 @@ final class ErbiumScreen extends Screen {
         }
         for (Section section : sections) {
             if (section.top() <= scroll || activeSection == null) activeSection = section.id();
-            int headerY = BODY_TOP + section.top() - (int) scroll;
+            int headerY = contentTop() + section.top() - (int) scroll;
             if ((page == Page.BINDINGS || page == Page.SERVER) && visible(headerY)) {
                 var header = new SectionHeaderButton(section, left, headerY, right - left);
                 addWidget(header);
@@ -2825,7 +3126,7 @@ final class ErbiumScreen extends Screen {
             }
         }
         if (page == Page.CUSTOM) {
-            int y = BODY_TOP + 23 + sections.get(0).rows().size() * ROW - (int) scroll;
+            int y = contentTop() + 23 + sections.get(0).rows().size() * ROW - (int) scroll;
             if (visible(y)) {
                 int half = (right - left - 4) / 2;
                 control(label("add_message"), left, y, half, ButtonStyle.ADD, () -> addCustom(BindingKind.MESSAGE));
@@ -3304,7 +3605,7 @@ final class ErbiumScreen extends Screen {
     }
 
     private void buildServerControls(int left, int right) {
-        int y = BODY_TOP + 3 - (int) scroll;
+        int y = contentTop() + 3 - (int) scroll;
         if (!visible(y)) return;
         var remote = client.remote();
         boolean ownerPage = page == Page.SERVER;
@@ -3618,8 +3919,19 @@ final class ErbiumScreen extends Screen {
         conflictTargets.put(button, ordered);
     }
 
+    private boolean isInVisualDrawer(double x, double y) {
+        return visualKeyboardOpen && x >= visualX && x < visualX + visualW && y >= visualY && y < visualY + visualH;
+    }
+
     private AbstractWidget hoveredConflictWidget(int mouseX, int mouseY) {
-        if (popupOpen() || isCapturing() || mouseX < sidebar || mouseY < paneTop() || mouseY >= paneBottom()) return null;
+        if (isCapturing() || popupOpen()) return null;
+        if (isInVisualDrawer(mouseX, mouseY)) {
+            for (var widget : visualWidgets) {
+                if (widget.isMouseOver(mouseX, mouseY) && visualKeyTargets.containsKey(widget)) return widget;
+            }
+            return null;
+        }
+        if (mouseX < sidebar || mouseY < paneTop() || mouseY >= paneBottom()) return null;
         for (var widget : paneWidgets) {
             if (widget.isMouseOver(mouseX, mouseY) && conflictTargets.containsKey(widget)) return widget;
         }
@@ -3635,27 +3947,35 @@ final class ErbiumScreen extends Screen {
         boolean held = client.isScreenShortcutHeld(ClientErbium.SCREEN_JUMP_CONFLICT);
         AbstractWidget hovered = hoveredConflictWidget(mouseX, mouseY);
         if (conflictJumpWidget != null) {
-            if (hovered != conflictJumpWidget) {
+            if (hovered != conflictJumpWidget || !held) {
                 conflictJumpWidget = null;
                 conflictJumpIndex = 0;
-                return;
-            }
-            if (!held) {
-                var targets = conflictTargets.get(conflictJumpWidget);
-                int idx = conflictJumpIndex;
-                conflictJumpWidget = null;
-                conflictJumpIndex = 0;
-                if (targets != null && !targets.isEmpty()) {
-                    jumpToBinding(targets.get(Math.floorMod(idx, targets.size())).ref());
-                }
             }
         } else if (held && hovered != null) {
-            var targets = conflictTargets.get(hovered);
+            var targets = visualKeyTargets.containsKey(hovered) ? visualKeyTargets.get(hovered) : conflictTargets.get(hovered);
             if (targets != null && !targets.isEmpty()) {
                 conflictJumpWidget = hovered;
                 conflictJumpIndex = 0;
             }
         }
+    }
+
+    private boolean handleConflictJumpClick(double mouseX, double mouseY, int button) {
+        if (popupOpen() || isCapturing()) return false;
+        if (!"key.mouse.left".equals(InputConstants.Type.MOUSE.getOrCreate(button).getName())) return false;
+        updateConflictJump((int) mouseX, (int) mouseY);
+        if (conflictJumpWidget == null || !client.isScreenShortcutHeld(ClientErbium.SCREEN_JUMP_CONFLICT)
+                || !conflictJumpWidget.isMouseOver(mouseX, mouseY)) return false;
+        var targets = visualKeyTargets.containsKey(conflictJumpWidget)
+            ? visualKeyTargets.get(conflictJumpWidget)
+            : conflictTargets.get(conflictJumpWidget);
+        int idx = conflictJumpIndex;
+        conflictJumpWidget = null;
+        conflictJumpIndex = 0;
+        if (targets != null && !targets.isEmpty()) {
+            jumpToBinding(targets.get(Math.floorMod(idx, targets.size())).ref());
+        }
+        return true;
     }
 
     private List<Component> buildConflictTooltip(AbstractWidget widget) {
@@ -3947,6 +4267,16 @@ final class ErbiumScreen extends Screen {
 
     private boolean handleScroll(double x, double y, double vertical) {
         if (popupOpen()) return true;
+        if (visualKeyboardOpen && conflictJumpWidget != null && visualKeyTargets.containsKey(conflictJumpWidget)
+                && client.isScreenShortcutHeld(ClientErbium.SCREEN_JUMP_CONFLICT)) {
+            var targets = visualKeyTargets.get(conflictJumpWidget);
+            if (targets != null && !targets.isEmpty()) {
+                int step = vertical < 0 ? 1 : -1;
+                conflictJumpIndex = Math.floorMod(conflictJumpIndex + step, targets.size());
+                return true;
+            }
+        }
+        if (isInVisualDrawer(x, y)) return true;
         if (conflictJumpWidget != null && client.isScreenShortcutHeld(ClientErbium.SCREEN_JUMP_CONFLICT)) {
             var targets = conflictTargets.get(conflictJumpWidget);
             if (targets != null && !targets.isEmpty()) {
@@ -4099,6 +4429,7 @@ final class ErbiumScreen extends Screen {
             }
             return true;
         }
+        if (handleConflictJumpClick(event.x(), event.y(), event.button())) return true;
         boolean titleModifiers = event.hasControlDown() && event.hasAltDown() && event.hasShiftDown();
         if (debugClick(event.x(), event.y(), event.button(), titleModifiers) || startScrollbarDrag(event)) return true;
         if (aboutButton.mouseClicked(event, doubleClick)) {
@@ -4120,10 +4451,26 @@ final class ErbiumScreen extends Screen {
             return clickWidget(event, doubleClick, navWidgets, categoriesHit ? BODY_TOP - NAV_ROW : navBottom + 5,
                 categoriesHit ? navBottom : height);
         }
-        if (onProfilesPage() && profileFooterButtons.stream().anyMatch(button -> button.mouseClicked(event, doubleClick))) return true;
+        if (onProfilesPage()) {
+            if (profileSearch != null && profileSearch.mouseClicked(event, doubleClick)) {
+                setFocused(profileSearch);
+                setDragging(true);
+                return true;
+            }
+            if (profileFooterButtons.stream().anyMatch(button -> button.mouseClicked(event, doubleClick))) return true;
+        }
         if (event.y() >= BODY_TOP) {
+            if (isInVisualDrawer(event.x(), event.y())) {
+                for (var widget : List.copyOf(visualWidgets)) {
+                    if (widget.active && widget.mouseClicked(event, doubleClick)) {
+                        if (visualWidgets.contains(widget)) setFocused(widget);
+                        return true;
+                    }
+                }
+                return true;
+            }
             if (page == Page.SETTINGS && event.y() < paneTop()) {
-                return clickWidget(event, doubleClick, settingsTabWidgets, BODY_TOP, paneTop());
+                return clickWidget(event, doubleClick, settingsTabWidgets, contentTop(), paneTop());
             }
             if (event.y() >= paneBottom()) return true;
             return clickWidget(event, doubleClick, paneWidgets, paneTop() - 40, paneBottom());
@@ -4132,6 +4479,10 @@ final class ErbiumScreen extends Screen {
         if (search.mouseClicked(event, doubleClick)) {
             setFocused(search);
             setDragging(true);
+            return true;
+        }
+        if (visualKeyboardButton.mouseClicked(event, doubleClick)) {
+            setFocused(visualKeyboardButton);
             return true;
         }
         if (sortButton.mouseClicked(event, doubleClick)) {
@@ -4183,6 +4534,7 @@ final class ErbiumScreen extends Screen {
 //?~             }
 //?~             return true;
 //?~         }
+//?~         if (handleConflictJumpClick(mouseX, mouseY, button)) return true;
 //?~         boolean titleModifiers = Screen.hasControlDown() && Screen.hasAltDown() && Screen.hasShiftDown();
 //?~         if (debugClick(mouseX, mouseY, button, titleModifiers) || startScrollbarDrag(mouseX, mouseY, button)) return true;
 //?~         if (aboutButton.mouseClicked(mouseX, mouseY, button)) {
@@ -4204,10 +4556,26 @@ final class ErbiumScreen extends Screen {
 //?~             return clickWidget(mouseX, mouseY, button, navWidgets, categoriesHit ? BODY_TOP - NAV_ROW : navBottom + 5,
 //?~                 categoriesHit ? navBottom : height);
 //?~         }
-//?~         if (onProfilesPage() && profileFooterButtons.stream().anyMatch(control -> control.mouseClicked(mouseX, mouseY, button))) return true;
+//?~         if (onProfilesPage()) {
+//?~             if (profileSearch != null && profileSearch.mouseClicked(mouseX, mouseY, button)) {
+//?~                 setFocused(profileSearch);
+//?~                 setDragging(true);
+//?~                 return true;
+//?~             }
+//?~             if (profileFooterButtons.stream().anyMatch(control -> control.mouseClicked(mouseX, mouseY, button))) return true;
+//?~         }
 //?~         if (mouseY >= BODY_TOP) {
+//?~             if (isInVisualDrawer(mouseX, mouseY)) {
+//?~                 for (var widget : List.copyOf(visualWidgets)) {
+//?~                     if (widget.active && widget.mouseClicked(mouseX, mouseY, button)) {
+//?~                         if (visualWidgets.contains(widget)) setFocused(widget);
+//?~                         return true;
+//?~                     }
+//?~                 }
+//?~                 return true;
+//?~             }
 //?~             if (page == Page.SETTINGS && mouseY < paneTop()) {
-//?~                 return clickWidget(mouseX, mouseY, button, settingsTabWidgets, BODY_TOP, paneTop());
+//?~                 return clickWidget(mouseX, mouseY, button, settingsTabWidgets, contentTop(), paneTop());
 //?~             }
 //?~             if (mouseY >= paneBottom()) return true;
 //?~             return clickWidget(mouseX, mouseY, button, paneWidgets, paneTop() - 40, paneBottom());
@@ -4216,6 +4584,10 @@ final class ErbiumScreen extends Screen {
 //?~         if (search.mouseClicked(mouseX, mouseY, button)) {
 //?~             setFocused(search);
 //?~             setDragging(true);
+//?~             return true;
+//?~         }
+//?~         if (visualKeyboardButton.mouseClicked(mouseX, mouseY, button)) {
+//?~             setFocused(visualKeyboardButton);
 //?~             return true;
 //?~         }
 //?~         if (sortButton.mouseClicked(mouseX, mouseY, button)) {
@@ -4298,8 +4670,12 @@ final class ErbiumScreen extends Screen {
             }
             return super.keyPressed(input);
         }
+        if (visualKeyboardOpen && key.equals(Shortcut.ESCAPE) && !(getFocused() instanceof EditBox)) {
+            closeVisualKeyboard();
+            return true;
+        }
         if (client.matchesScreenShortcut(ClientErbium.SCREEN_UNFOCUS_SEARCH, key, input)) {
-            if (getFocused() == search) {
+            if (getFocused() == search || getFocused() == profileSearch) {
                 setFocused(null);
                 return true;
             }
@@ -4308,7 +4684,7 @@ final class ErbiumScreen extends Screen {
         if (!(getFocused() instanceof CustomName name && name.editing)) {
             if ((!typingText || client.screenShortcutSafeWhileTyping(ClientErbium.SCREEN_FOCUS_SEARCH))
                     && client.matchesScreenShortcut(ClientErbium.SCREEN_FOCUS_SEARCH, key, input)) {
-                setFocused(search);
+                setFocused(onProfilesPage() && profileSearch != null ? profileSearch : search);
                 return true;
             }
             if ((!typingText || client.screenShortcutSafeWhileTyping(ClientErbium.SCREEN_PREV_CATEGORY))
@@ -4334,7 +4710,7 @@ final class ErbiumScreen extends Screen {
             openVanilla();
             return true;
         }
-        if (getFocused() instanceof EditBox field && field != search && key.equals("key.keyboard.enter")) {
+        if (getFocused() instanceof EditBox field && field != search && field != profileSearch && key.equals("key.keyboard.enter")) {
             if (commitDrafts()) rebuild();
             return true;
         }
@@ -4360,8 +4736,12 @@ final class ErbiumScreen extends Screen {
 //?~             }
 //?~             return super.keyPressed(keyCode, scanCode, modifiers);
 //?~         }
+//?~         if (visualKeyboardOpen && key.equals(Shortcut.ESCAPE) && !(getFocused() instanceof EditBox)) {
+//?~             closeVisualKeyboard();
+//?~             return true;
+//?~         }
 //?~         if (client.matchesScreenShortcut(ClientErbium.SCREEN_UNFOCUS_SEARCH, key, modifiers)) {
-//?~             if (getFocused() == search) {
+//?~             if (getFocused() == search || getFocused() == profileSearch) {
 //?~                 setFocused(null);
 //?~                 return true;
 //?~             }
@@ -4370,7 +4750,7 @@ final class ErbiumScreen extends Screen {
 //?~         if (!(getFocused() instanceof CustomName name && name.editing)) {
 //?~             if ((!typingText || client.screenShortcutSafeWhileTyping(ClientErbium.SCREEN_FOCUS_SEARCH))
 //?~                     && client.matchesScreenShortcut(ClientErbium.SCREEN_FOCUS_SEARCH, key, modifiers)) {
-//?~                 setFocused(search);
+//?~                 setFocused(onProfilesPage() && profileSearch != null ? profileSearch : search);
 //?~                 return true;
 //?~             }
 //?~             if ((!typingText || client.screenShortcutSafeWhileTyping(ClientErbium.SCREEN_PREV_CATEGORY))
@@ -4396,7 +4776,7 @@ final class ErbiumScreen extends Screen {
 //?~             openVanilla();
 //?~             return true;
 //?~         }
-//?~         if (getFocused() instanceof EditBox field && field != search && key.equals("key.keyboard.enter")) {
+//?~         if (getFocused() instanceof EditBox field && field != search && field != profileSearch && key.equals("key.keyboard.enter")) {
 //?~             if (commitDrafts()) rebuild();
 //?~             return true;
 //?~         }
@@ -4482,12 +4862,13 @@ final class ErbiumScreen extends Screen {
         graphicsLine(graphics, 0, sidebar, BODY_TOP - 1);
         int bgMouseX = popupOpen() ? -1 : mouseX;
         int bgMouseY = popupOpen() ? -1 : mouseY;
+        boolean overVisual = !popupOpen() && isInVisualDrawer(mouseX, mouseY);
         renderNav(graphics, bgMouseX, bgMouseY, delta);
         int curPaneTop = paneTop();
         int curPaneBottom = paneBottom();
         if (page == Page.SETTINGS) {
             clipArea = ClipArea.FREE;
-            int tabMouseY = bgMouseY >= BODY_TOP && bgMouseY < curPaneTop ? bgMouseY : -1;
+            int tabMouseY = !overVisual && bgMouseY >= contentTop() && bgMouseY < curPaneTop ? bgMouseY : -1;
             for (var widget : settingsTabWidgets) {
 //? if mc >= 26
                 extractWidget26(widget, graphics, bgMouseX, tabMouseY, delta);
@@ -4500,7 +4881,7 @@ final class ErbiumScreen extends Screen {
         clipArea = ClipArea.PANE;
         graphics.enableScissor(sidebar + 1, curPaneTop, width, curPaneBottom);
         renderPane(graphics);
-        int paneMouseY = bgMouseY >= curPaneTop && bgMouseY < curPaneBottom ? bgMouseY : -1;
+        int paneMouseY = !overVisual && bgMouseY >= curPaneTop && bgMouseY < curPaneBottom ? bgMouseY : -1;
         for (int i = paneWidgets.size() - 1; i >= 0; i--) {
             var widget = paneWidgets.get(i);
 //? if mc >= 26
@@ -4535,6 +4916,10 @@ final class ErbiumScreen extends Screen {
 //? else
 //?~         super.render(graphics, bgMouseX, bgMouseY, delta);
 //? end
+        clipArea = ClipArea.FREE;
+        if (visualKeyboardOpen) {
+            renderVisualKeyboardDrawer(graphics, bgMouseX, bgMouseY, delta);
+        }
         clipArea = ClipArea.POPUP;
         renderPopup(graphics, mouseX, mouseY, delta);
         clipArea = ClipArea.FREE;
@@ -4932,7 +5317,7 @@ final class ErbiumScreen extends Screen {
 
     private List<Component> hoveredTooltip(int mouseX, int mouseY) {
         if (!client.conflictOptions().showTooltips()) return null;
-        if (!popupOpen() && page == Page.SETTINGS && mouseY >= BODY_TOP && mouseY < paneTop()) {
+        if (!popupOpen() && page == Page.SETTINGS && mouseY >= contentTop() && mouseY < paneTop()) {
             for (var tab : settingsTabWidgets) {
                 if (mouseX >= tab.getX() && mouseX < tab.getX() + tab.getWidth()
                         && mouseY >= tab.getY() && mouseY < tab.getY() + tab.getHeight()) return tooltips.get(tab);
@@ -4961,6 +5346,14 @@ final class ErbiumScreen extends Screen {
             }
             return null;
         }
+        if (isInVisualDrawer(mouseX, mouseY)) {
+            for (var widget : visualWidgets) {
+                if (!widget.isMouseOver(mouseX, mouseY)) continue;
+                if (visualKeySummaries.containsKey(widget)) return buildVisualKeyTooltip(widget);
+                if (tooltips.containsKey(widget)) return tooltips.get(widget);
+            }
+            return null;
+        }
         if (onProfilesPage()) {
             for (var button : profileFooterButtons) {
                 if (button.isMouseOver(mouseX, mouseY)) return tooltips.get(button);
@@ -4969,7 +5362,7 @@ final class ErbiumScreen extends Screen {
         if (leaveServer != null && leaveServer.isMouseOver(mouseX, mouseY) && tooltips.containsKey(leaveServer)) {
             return tooltips.get(leaveServer);
         }
-        for (AbstractWidget top : List.of(done, conflictFilter, sortButton, settingsButton, logoButton, aboutButton)) {
+        for (AbstractWidget top : List.of(done, conflictFilter, sortButton, visualKeyboardButton, settingsButton, logoButton, aboutButton)) {
             if (top != null && top.isMouseOver(mouseX, mouseY) && tooltips.containsKey(top)) return tooltips.get(top);
         }
         if (mouseX >= sidebar && mouseY >= paneTop() && mouseY < paneBottom()) {
@@ -5071,7 +5464,7 @@ final class ErbiumScreen extends Screen {
         int left = sidebar + 12;
         int right = width - 14;
         if (page == Page.DEBUG) {
-            int top = BODY_TOP - (int) scroll;
+            int top = contentTop() - (int) scroll;
 //? if mc >= 26
             g.text(font, Component.literal("Debug"), left, top + 8, INK);
 //? else
@@ -5158,12 +5551,12 @@ final class ErbiumScreen extends Screen {
             return;
         }
 //? if mc >= 26
-        if (sections.isEmpty()) g.text(font, label("no_results"), left, BODY_TOP + (page == Page.SERVER ? 38 : 14), MUTED);
+        if (sections.isEmpty()) g.text(font, label("no_results"), left, contentTop() + (page == Page.SERVER ? 38 : 14), MUTED);
 //? else
-//?~         if (sections.isEmpty()) g.drawString(font, label("no_results"), left, BODY_TOP + (page == Page.SERVER ? 38 : 14), MUTED);
+//?~         if (sections.isEmpty()) g.drawString(font, label("no_results"), left, contentTop() + (page == Page.SERVER ? 38 : 14), MUTED);
 //? end
         for (var section : sections) {
-            int y = BODY_TOP + section.top() - (int) scroll;
+            int y = contentTop() + section.top() - (int) scroll;
             if (page == Page.CUSTOM) {
                 Component titleComp = Component.literal(section.title());
                 int titleW = Math.max(8, right - left);
@@ -5287,6 +5680,558 @@ final class ErbiumScreen extends Screen {
                     showError(label("save_failed", failure.getMessage()));
                 }
             });
+    }
+
+    private void toggleVisualKeyboard() {
+        if (visualKeyboardOpen) {
+            closeVisualKeyboard();
+            return;
+        }
+        commitDrafts();
+        cancelCapture();
+        visualKeyboardOpen = true;
+        rebuild(false);
+    }
+
+    private void closeVisualKeyboard() {
+        if (conflictJumpWidget != null && visualKeyTargets.containsKey(conflictJumpWidget)) {
+            conflictJumpWidget = null;
+            conflictJumpIndex = 0;
+        }
+        visualKeyboardOpen = false;
+        visualH = 0;
+        mouseBodyW = 0;
+        clearVisualWidgets();
+        rebuild(false);
+    }
+
+    private void clearVisualWidgets() {
+        if (visualWidgets.contains(getFocused())) setFocused(null);
+        visualWidgets.forEach(w -> { tooltips.remove(w); removeWidget(w); });
+        visualWidgets.clear();
+        visualKeyTargets.clear();
+        visualKeySummaries.clear();
+    }
+
+    private void buildVisualKeyboardDrawer() {
+        clearVisualWidgets();
+        mouseBodyW = 0;
+        visualX = sidebar + 1;
+        visualY = BODY_TOP;
+        visualW = Math.max(120, width - sidebar - 1);
+
+        int tx = visualX + 6;
+        var tabs = new VisualKeyboardLayout.Tab[] {
+            VisualKeyboardLayout.Tab.LEFT, VisualKeyboardLayout.Tab.RIGHT,
+            VisualKeyboardLayout.Tab.MOUSE, VisualKeyboardLayout.Tab.VIRTUAL
+        };
+        for (var tab : tabs) {
+            Component text = label("visual_keyboard.tab." + tab.name().toLowerCase(Locale.ROOT));
+            int tw = Math.max(26, font.width(text) + 10);
+            var tabBtn = new VisualTabButton(tab, text, tx, visualY + 2, tw, 14);
+            addWidget(tabBtn);
+            visualWidgets.add(tabBtn);
+            tx += tw + 3;
+        }
+
+        var help = new VisualHelpButton(visualX + visualW - 39, visualY + 2, 16, 14);
+        setThemedTooltip(help, label("visual_keyboard.hint"));
+        addWidget(help);
+        visualWidgets.add(help);
+
+        int[] legendColors = {
+            0xff6a5262, ACCENT, conflictColor(BindingConflict.UNKNOWN_SCOPE),
+            conflictColor(BindingConflict.PARTIAL),
+            conflictColor(BindingConflict.TIMING), conflictColor(BindingConflict.EXACT)
+        };
+        Component[] legendLabels = {
+            label("visual_keyboard.unbound_key"), label("visual_keyboard.bound"),
+            label("conflict.level.unknown_scope"),
+            label("conflict.level.partial"), label("conflict.level.timing"), label("conflict.level.exact")
+        };
+        int swatchSize = 9;
+        int swatchGap = 3;
+        int legendW = legendColors.length * swatchSize + (legendColors.length - 1) * swatchGap;
+        int startX = visualX + visualW - 44 - legendW;
+        if (startX >= tx + 4) {
+            for (int i = 0; i < legendColors.length; i++) {
+                var swatch = new VisualLegendSwatch(legendColors[i], startX + i * (swatchSize + swatchGap),
+                    visualY + 4, swatchSize, swatchSize);
+                setThemedTooltip(swatch, legendLabels[i]);
+                addWidget(swatch);
+                visualWidgets.add(swatch);
+            }
+        }
+
+        var close = new VisualCloseButton(visualX + visualW - 20, visualY + 2, 16, 14, this::closeVisualKeyboard);
+        addWidget(close);
+        visualWidgets.add(close);
+
+        Map<String, List<ConflictTarget>> byKey = new HashMap<>();
+        var bindingThreshold = client.conflictOptions().binding();
+        boolean showCategory = client.conflictOptions().conflictShowCategory();
+        for (var row : allRows) {
+            Shortcut sc = row.shortcut();
+            if (sc == null) continue;
+            BindingConflict highest = BindingConflict.NONE;
+            for (var item : conflicts.getOrDefault(row.ref(), List.of())) {
+                if (bindingThreshold.shows(item.severity())) {
+                    highest = higher(highest, item.severity());
+                }
+            }
+            String text = showCategory ? row.category() + ":" + row.name() : row.name();
+            var target = new ConflictTarget(highest, row.ref(), text);
+            for (String keyName : sc.keys()) {
+                byKey.computeIfAbsent(keyName, ignored -> new ArrayList<>()).add(target);
+            }
+            for (var mod : sc.modifiers()) {
+                switch (mod) {
+                    case CTRL -> {
+                        byKey.computeIfAbsent("key.keyboard.left.control", ignored -> new ArrayList<>()).add(target);
+                        byKey.computeIfAbsent("key.keyboard.right.control", ignored -> new ArrayList<>()).add(target);
+                    }
+                    case SHIFT -> {
+                        byKey.computeIfAbsent("key.keyboard.left.shift", ignored -> new ArrayList<>()).add(target);
+                        byKey.computeIfAbsent("key.keyboard.right.shift", ignored -> new ArrayList<>()).add(target);
+                    }
+                    case ALT -> {
+                        byKey.computeIfAbsent("key.keyboard.left.alt", ignored -> new ArrayList<>()).add(target);
+                        byKey.computeIfAbsent("key.keyboard.right.alt", ignored -> new ArrayList<>()).add(target);
+                    }
+                    case SUPER -> {
+                        byKey.computeIfAbsent("key.keyboard.left.win", ignored -> new ArrayList<>()).add(target);
+                        byKey.computeIfAbsent("key.keyboard.right.win", ignored -> new ArrayList<>()).add(target);
+                    }
+                }
+            }
+        }
+
+        int maxDrawerH = Math.max(70, (height - BODY_TOP) * 3 / 5);
+        float maxKeyAreaH = Math.max(36f, maxDrawerH - 22f);
+
+        List<VisualKeyboardLayout.KeySpec> specs;
+        float colUnit;
+        float rowUnit;
+        float cols;
+        float rows;
+        switch (visualTab) {
+            case LEFT -> {
+                specs = VisualKeyboardLayout.leftKeys();
+                cols = VisualKeyboardLayout.LEFT_COLS;
+                rows = VisualKeyboardLayout.PHYSICAL_ROWS;
+                colUnit = Math.max(11f, Math.min(24f, (visualW - 14f) / cols));
+                rowUnit = Math.max(13f, Math.min(15f, Math.min(maxKeyAreaH / rows, colUnit * 0.72f)));
+            }
+            case RIGHT -> {
+                specs = VisualKeyboardLayout.rightKeys();
+                cols = VisualKeyboardLayout.RIGHT_COLS;
+                rows = VisualKeyboardLayout.PHYSICAL_ROWS;
+                colUnit = Math.max(14f, Math.min(24f, (visualW - 14f) / cols));
+                rowUnit = Math.max(13f, Math.min(15f, Math.min(maxKeyAreaH / rows, colUnit * 0.72f)));
+            }
+            case MOUSE -> {
+                specs = VisualKeyboardLayout.MOUSE_KEYS;
+                cols = VisualKeyboardLayout.MOUSE_COLS;
+                rows = VisualKeyboardLayout.MOUSE_ROWS;
+                float unit = Math.max(13f, Math.min(16f, Math.min((visualW - 16f) / cols, maxKeyAreaH / rows)));
+                colUnit = unit;
+                rowUnit = unit;
+            }
+            case VIRTUAL -> {
+                List<String> extras = new ArrayList<>();
+                for (String key : byKey.keySet()) {
+                    if (!VisualKeyboardLayout.isCoveredKey(key)) extras.add(key);
+                }
+                int gridCols = Math.max(6, Math.min(12, (visualW - 16) / 34));
+                specs = VisualKeyboardLayout.buildVirtualKeys(extras, gridCols);
+                cols = gridCols;
+                rows = Math.max(1f, (float) specs.stream().mapToDouble(s -> s.row() + s.height()).max().orElse(1.0));
+                colUnit = Math.max(24f, Math.min(44f, (visualW - 16f) / cols));
+                rowUnit = Math.max(13f, Math.min(14f, maxKeyAreaH / rows));
+            }
+            default -> throw new IllegalStateException();
+        }
+
+        int boardW = Math.round(cols * colUnit);
+        int boardH = Math.round(rows * rowUnit);
+        visualH = Math.min(maxDrawerH, boardH + 22);
+        int gridLeft = visualX + (visualW - boardW) / 2;
+        int gridTop = visualY + 20;
+
+        if (visualTab == VisualKeyboardLayout.Tab.MOUSE) {
+            mouseBodyX = gridLeft + Math.round(VisualKeyboardLayout.MOUSE_BODY_COL * colUnit);
+            mouseBodyY = gridTop + Math.round(VisualKeyboardLayout.MOUSE_BODY_ROW * rowUnit);
+            mouseBodyW = Math.round(VisualKeyboardLayout.MOUSE_BODY_WIDTH * colUnit);
+            mouseBodyH = Math.round(VisualKeyboardLayout.MOUSE_BODY_HEIGHT * rowUnit);
+        }
+
+        Comparator<ConflictTarget> order = Comparator
+            .<ConflictTarget>comparingInt(t -> t.severity().ordinal()).reversed()
+            .thenComparing(ConflictTarget::label, String.CASE_INSENSITIVE_ORDER);
+
+        for (var spec : specs) {
+            List<ConflictTarget> raw = byKey.get(spec.keyName());
+            List<ConflictTarget> entries;
+            BindingConflict highest = BindingConflict.NONE;
+            if (raw == null || raw.isEmpty()) {
+                entries = List.of();
+            } else {
+                entries = new ArrayList<>(raw);
+                entries.sort(order);
+                for (var entry : entries) highest = higher(highest, entry.severity());
+                entries = List.copyOf(entries);
+            }
+            int x1 = gridLeft + Math.round(spec.col() * colUnit);
+            int x2 = gridLeft + Math.round((spec.col() + spec.width()) * colUnit);
+            int y1 = gridTop + Math.round(spec.row() * rowUnit);
+            int y2 = gridTop + Math.round((spec.row() + spec.height()) * rowUnit);
+            int w = Math.max(9, x2 - x1 - 1);
+            int h = Math.max(10, y2 - y1 - 1);
+            if (y1 + h > visualY + visualH - 1) continue;
+            var summary = new VisualKeySummary(spec, highest, entries);
+            var button = new VisualKeyButton(summary, x1, y1, w, h);
+            addWidget(button);
+            visualWidgets.add(button);
+            visualKeySummaries.put(button, summary);
+            if (!entries.isEmpty()) visualKeyTargets.put(button, entries);
+        }
+    }
+
+//? if mc >= 26
+    private void renderVisualKeyboardDrawer(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+//? else
+//?~     private void renderVisualKeyboardDrawer(GuiGraphics g, int mouseX, int mouseY, float delta) {
+//? end
+        if (!visualKeyboardOpen) return;
+        g.fill(visualX, visualY, visualX + visualW, visualY + visualH, 0xff160f15);
+        graphicsLine(g, visualX + 6, visualX + visualW - 6, visualY + 18);
+        g.fill(visualX, visualY + visualH - 1, visualX + visualW, visualY + visualH, TOOLTIP_BORDER);
+        if (visualTab == VisualKeyboardLayout.Tab.MOUSE && mouseBodyW > 12 && mouseBodyH > 16) {
+            renderMouseSilhouette(g, mouseBodyX, mouseBodyY, mouseBodyW, mouseBodyH);
+        }
+        int mx = isInVisualDrawer(mouseX, mouseY) ? mouseX : -1;
+        int my = isInVisualDrawer(mouseX, mouseY) ? mouseY : -1;
+        for (var widget : visualWidgets) {
+//? if mc >= 26
+            extractWidget26(widget, g, mx, my, delta);
+//? else
+//?~             widget.render(g, mx, my, delta);
+//? end
+        }
+    }
+
+//? if mc >= 26
+    private static void renderMouseSilhouette(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+//? else
+//?~     private static void renderMouseSilhouette(GuiGraphics g, int x, int y, int w, int h) {
+//? end
+        int fill = 0xff211622;
+        int r = x + w;
+        int b = y + h;
+        // Rounded/chamfered mouse body (3px top corners, 5px bottom corners)
+        g.fill(x + 3, y, r - 3, y + 1, BORDER);
+        g.fill(x + 2, y + 1, r - 2, y + 2, fill);
+        g.fill(x + 1, y + 2, r - 1, y + 3, fill);
+        g.fill(x, y + 3, r, b - 5, fill);
+        g.fill(x + 1, b - 5, r - 1, b - 4, fill);
+        g.fill(x + 2, b - 4, r - 2, b - 2, fill);
+        g.fill(x + 3, b - 2, r - 3, b - 1, fill);
+        g.fill(x + 5, b - 1, r - 5, b, BORDER);
+        // Side outlines
+        g.fill(x, y + 3, x + 1, b - 5, BORDER);
+        g.fill(r - 1, y + 3, r, b - 5, BORDER);
+        g.fill(x + 1, y + 1, x + 3, y + 2, BORDER);
+        g.fill(r - 3, y + 1, r - 1, y + 2, BORDER);
+        g.fill(x + 1, b - 5, x + 2, b - 3, BORDER);
+        g.fill(r - 2, b - 5, r - 1, b - 3, BORDER);
+        g.fill(x + 2, b - 3, x + 4, b - 2, BORDER);
+        g.fill(r - 4, b - 3, r - 2, b - 2, BORDER);
+        g.fill(x + 4, b - 2, x + 5, b - 1, BORDER);
+        g.fill(r - 5, b - 2, r - 4, b - 1, BORDER);
+        // Subtle divider separating button area from palm rest
+        int divY = y + Math.round(h * 0.57f);
+        g.fill(x + 2, divY, r - 2, divY + 1, BORDER);
+    }
+
+    private void filterByVisualKey(VisualKeyboardLayout.KeySpec spec) {
+        String keyQuery = "#{" + displayKey(spec.keyName()) + "}";
+        if (filterMode != FilterMode.ALL) {
+            filterMode = FilterMode.ALL;
+            updateFilterButton();
+        }
+        if (page == Page.SETTINGS || page == Page.ABOUT || page == Page.DEBUG) {
+            page = Page.BINDINGS;
+        }
+        scroll = navScroll = 0;
+        if (search != null) search.setValue(keyQuery);
+        else {
+            query = keyQuery;
+            rebuild(false);
+        }
+    }
+
+    private List<Component> buildVisualKeyTooltip(AbstractWidget widget) {
+        var summary = visualKeySummaries.get(widget);
+        if (summary == null) return List.of();
+        var entries = summary.entries();
+        var lines = new ArrayList<Component>();
+        String cap = summary.spec().label();
+        String trigger = displayKey(summary.spec().keyName());
+        String keyTitle = cap.equalsIgnoreCase(trigger) ? trigger : cap + " (" + trigger + ")";
+        var header = Component.literal(keyTitle).withStyle(s -> s.withColor(ACCENT & 0xffffff).withBold(true));
+        if (!entries.isEmpty()) {
+            header.append(Component.literal(" · " + entries.size()).withStyle(s -> s.withColor(MUTED & 0xffffff).withBold(false)));
+        }
+        lines.add(header);
+        if (entries.isEmpty()) {
+            lines.add(label("visual_keyboard.unbound_key").copy().withStyle(ChatFormatting.GRAY));
+            return lines;
+        }
+        boolean selecting = conflictJumpWidget == widget;
+        int selectedIdx = selecting ? Math.floorMod(conflictJumpIndex, entries.size()) : -1;
+        if (selecting) {
+            lines.add(label("conflict.jump_hint").copy().withStyle(ChatFormatting.GRAY));
+        }
+        int limit = Math.min(entries.size(), 12);
+        for (int i = 0; i < limit; i++) {
+            var entry = entries.get(i);
+            int rgb = (entry.severity() == BindingConflict.NONE ? INK : conflictColor(entry.severity())) & 0xffffff;
+            boolean selected = i == selectedIdx;
+            lines.add(Component.literal(entry.label()).withStyle(s -> s
+                .withColor(selected ? (ACCENT & 0xffffff) : rgb)
+                .withBold(selected)));
+        }
+        if (entries.size() > limit) {
+            lines.add(label("visual_keyboard.more", entries.size() - limit).copy().withStyle(ChatFormatting.GRAY));
+        }
+        return lines;
+    }
+
+    private final class VisualLegendSwatch extends ThemedButton {
+        private final int color;
+
+        VisualLegendSwatch(int color, int x, int y, int width, int height) {
+            super(x, y, width, height, Component.empty(), ignored -> {}, DEFAULT_NARRATION);
+            this.color = color;
+        }
+
+//? if mc >= 1.21.9
+        @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) { return false; }
+//? else
+//?~         @Override public boolean mouseClicked(double mouseX, double mouseY, int button) { return false; }
+//? end
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
+//? end
+            int left = getX(), top = getY(), right = left + getWidth(), bottom = top + getHeight();
+            int stroke = (isHovered() || isFocused()) ? 0xffffffff : BORDER;
+            g.fill(left, top, right, bottom, color);
+            g.fill(left, top, right, top + 1, stroke);
+            g.fill(left, bottom - 1, right, bottom, stroke);
+            g.fill(left, top + 1, left + 1, bottom - 1, stroke);
+            g.fill(right - 1, top + 1, right, bottom - 1, stroke);
+        }
+    }
+
+    private final class VisualHelpButton extends ThemedButton {
+        VisualHelpButton(int x, int y, int width, int height) {
+            super(x, y, width, height, Component.literal("?"), ignored -> {}, DEFAULT_NARRATION);
+        }
+
+//? if mc >= 1.21.9
+        @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) { return false; }
+//? else
+//?~         @Override public boolean mouseClicked(double mouseX, double mouseY, int button) { return false; }
+//? end
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
+//? end
+            boolean hover = isHovered() || isFocused();
+            int left = getX(), top = getY(), right = left + getWidth(), bottom = top + getHeight();
+            int stroke = hover ? 0xa0fff1f8 : BORDER;
+            g.fill(left, top, right, bottom, hover ? BUTTON_HOVER : BUTTON_SURFACE);
+            g.fill(left, top, right, top + 1, stroke);
+            g.fill(left, bottom - 1, right, bottom, stroke);
+            g.fill(left, top + 1, left + 1, bottom - 1, stroke);
+            g.fill(right - 1, top + 1, right, bottom - 1, stroke);
+            int tx = left + (getWidth() - font.width(getMessage()) + 1) / 2;
+            int ty = top + Math.max(1, (getHeight() - 7) / 2);
+//? if mc >= 26
+            g.text(font, getMessage(), tx, ty, hover ? ACCENT : MUTED);
+//? else
+//?~             g.drawString(font, getMessage(), tx, ty, hover ? ACCENT : MUTED);
+//? end
+        }
+    }
+
+    private final class VisualCloseButton extends ThemedButton {
+        VisualCloseButton(int x, int y, int width, int height, Runnable click) {
+            super(x, y, width, height, Component.empty(), ignored -> click.run(), DEFAULT_NARRATION);
+        }
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
+//? end
+            boolean hover = isHovered() || isFocused();
+            int left = getX(), top = getY(), right = left + getWidth(), bottom = top + getHeight();
+            int stroke = hover ? 0xa0fff1f8 : BORDER;
+            g.fill(left, top, right, bottom, hover ? BUTTON_HOVER : BUTTON_SURFACE);
+            g.fill(left, top, right, top + 1, stroke);
+            g.fill(left, bottom - 1, right, bottom, stroke);
+            g.fill(left, top + 1, left + 1, bottom - 1, stroke);
+            g.fill(right - 1, top + 1, right, bottom - 1, stroke);
+            int cx = left + getWidth() / 2;
+            int cy = top + getHeight() / 2;
+            int c = hover ? ACCENT : MUTED;
+            for (int i = -2; i <= 2; i++) {
+                g.fill(cx + i, cy + i, cx + i + 1, cy + i + 1, c);
+                g.fill(cx + i, cy - i, cx + i + 1, cy - i + 1, c);
+            }
+        }
+    }
+
+    private final class VisualTabButton extends ThemedButton {
+        private final VisualKeyboardLayout.Tab tab;
+
+        VisualTabButton(VisualKeyboardLayout.Tab tab, Component text, int x, int y, int width, int height) {
+            super(x, y, width, height, text, ignored -> {
+                if (visualTab != tab) {
+                    visualTab = tab;
+                    rebuild(false);
+                }
+            }, DEFAULT_NARRATION);
+            this.tab = tab;
+        }
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
+//? end
+            boolean on = visualTab == tab;
+            boolean hover = isHovered() || isFocused();
+            int left = getX(), top = getY(), right = left + getWidth(), bottom = top + getHeight();
+            int fill = on ? 0xcc5a3048 : hover ? BUTTON_HOVER : BUTTON_SURFACE;
+            int stroke = on ? ACCENT : hover ? 0xa0fff1f8 : BORDER;
+            g.fill(left, top, right, bottom, fill);
+            g.fill(left, top, right, top + 1, stroke);
+            g.fill(left, bottom - 1, right, bottom, stroke);
+            g.fill(left, top + 1, left + 1, bottom - 1, stroke);
+            g.fill(right - 1, top + 1, right, bottom - 1, stroke);
+            int textColor = on ? ACCENT : hover ? INK : MUTED;
+            int tx = left + (getWidth() - font.width(getMessage()) + 1) / 2;
+            int ty = top + Math.max(1, (getHeight() - 7) / 2);
+//? if mc >= 26
+            g.text(font, getMessage(), tx, ty, textColor);
+//? else
+//?~             g.drawString(font, getMessage(), tx, ty, textColor);
+//? end
+        }
+    }
+
+    private final class VisualKeyButton extends ThemedButton {
+        private final VisualKeySummary summary;
+
+        VisualKeyButton(VisualKeySummary summary, int x, int y, int width, int height) {
+            super(x, y, width, height, Component.literal(summary.spec().label()),
+                ignored -> filterByVisualKey(summary.spec()), DEFAULT_NARRATION);
+            this.summary = summary;
+        }
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
+//? end
+            boolean bound = !summary.entries().isEmpty();
+            BindingConflict highest = summary.highest();
+            boolean hover = isHovered() || isFocused();
+            boolean jumpTarget = conflictJumpWidget == this;
+            int left = getX(), top = getY(), right = left + getWidth(), bottom = top + getHeight();
+            int fill;
+            int stroke;
+            int textColor;
+            if (!bound) {
+                fill = 0x661a121a;
+                stroke = 0x804a3444;
+                textColor = 0xff8f7484;
+            } else if (highest == BindingConflict.NONE) {
+                fill = 0x993e2438;
+                stroke = ACCENT;
+                textColor = INK;
+            } else {
+                int c = conflictColor(highest);
+                fill = (c & 0x00ffffff) | 0x40000000;
+                stroke = c;
+                textColor = c;
+            }
+            if (hover || jumpTarget) {
+                stroke = jumpTarget ? ACCENT : 0xffffffff;
+            }
+            g.fill(left, top, right, bottom, fill);
+            if (hover || jumpTarget) g.fill(left, top, right, bottom, 0x28ffffff);
+            g.fill(left, top, right, top + 1, stroke);
+            g.fill(left, bottom - 1, right, bottom, stroke);
+            g.fill(left, top + 1, left + 1, bottom - 1, stroke);
+            g.fill(right - 1, top + 1, right, bottom - 1, stroke);
+
+            int cx = left + getWidth() / 2;
+            int cy = top + getHeight() / 2;
+            var icon = summary.spec().icon();
+            if (icon == VisualKeyboardLayout.Icon.WIN11) {
+                int ix = cx - 3;
+                int iy = cy - 3;
+                g.fill(ix, iy, ix + 3, iy + 3, textColor);
+                g.fill(ix + 4, iy, ix + 7, iy + 3, textColor);
+                g.fill(ix, iy + 4, ix + 3, iy + 7, textColor);
+                g.fill(ix + 4, iy + 4, ix + 7, iy + 7, textColor);
+            } else if (icon == VisualKeyboardLayout.Icon.COMMAND) {
+                // 9x9 Command (⌘) icon
+                g.fill(cx - 2, cy - 4, cx - 1, cy + 5, textColor);
+                g.fill(cx + 2, cy - 4, cx + 3, cy + 5, textColor);
+                g.fill(cx - 4, cy - 2, cx + 5, cy - 1, textColor);
+                g.fill(cx - 4, cy + 2, cx + 5, cy + 3, textColor);
+                g.fill(cx - 4, cy - 4, cx - 2, cy - 3, textColor);
+                g.fill(cx - 4, cy - 4, cx - 3, cy - 2, textColor);
+                g.fill(cx + 3, cy - 4, cx + 5, cy - 3, textColor);
+                g.fill(cx + 4, cy - 4, cx + 5, cy - 2, textColor);
+                g.fill(cx - 4, cy + 4, cx - 2, cy + 5, textColor);
+                g.fill(cx - 4, cy + 3, cx - 3, cy + 5, textColor);
+                g.fill(cx + 3, cy + 4, cx + 5, cy + 5, textColor);
+                g.fill(cx + 4, cy + 3, cx + 5, cy + 5, textColor);
+            } else if (icon == VisualKeyboardLayout.Icon.MENU) {
+                int ix = cx - 4;
+                int iy = cy - 4;
+                g.fill(ix, iy, ix + 9, iy + 1, textColor);
+                g.fill(ix, iy + 8, ix + 9, iy + 9, textColor);
+                g.fill(ix, iy + 1, ix + 1, iy + 8, textColor);
+                g.fill(ix + 8, iy + 1, ix + 9, iy + 8, textColor);
+                g.fill(ix + 2, iy + 2, ix + 7, iy + 3, textColor);
+                g.fill(ix + 2, iy + 4, ix + 7, iy + 5, textColor);
+                g.fill(ix + 2, iy + 6, ix + 7, iy + 7, textColor);
+            } else {
+                String label = fitText(getMessage(), Math.max(4, getWidth() - 4));
+                int tx = left + (getWidth() - font.width(label) + 1) / 2;
+                int ty = top + Math.max(1, (getHeight() - 7) / 2);
+//? if mc >= 26
+                g.text(font, label, tx, ty, textColor);
+//? else
+//?~                 g.drawString(font, label, tx, ty, textColor);
+//? end
+            }
+            if (summary.entries().size() > 1) {
+                int dot = highest != BindingConflict.NONE ? conflictColor(highest) : ACCENT;
+                g.fill(right - 4, top + 2, right - 2, top + 4, dot);
+            }
+        }
     }
 
     @Override public void removed() {
