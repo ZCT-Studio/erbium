@@ -2076,7 +2076,7 @@ final class ErbiumScreen extends Screen {
     private static void addShortcutTokens(Set<String> tokens, Shortcut shortcut) {
         if (shortcut == null) return;
         for (var mod : shortcut.modifiers()) {
-Fix             addModifierAliases(tokens, mod, true);
+             addModifierAliases(tokens, mod, true);
         }
         for (String keyName : shortcut.keys()) {
             addKeyToken(tokens, keyName);
