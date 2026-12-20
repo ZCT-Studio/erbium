@@ -476,6 +476,12 @@ public final class ClientErbium {
             return true;
         }
         List<InputDispatcher.Binding> bindings = bindings(key, held, gameplay, active);
+        Shortcut debugMod = activeDebugChordModifier(key, held);
+        if (debugMod != null && !bindings.isEmpty()) {
+            bindings = bindings.stream()
+                .filter(binding -> shortcutCovers(binding.shortcut(), debugMod))
+                .toList();
+        }
         if (!bindings.isEmpty()) {
             long resetCount = bindingResetCount;
             List<PendingSynthetic> previousPending = pendingSyntheticEvents;
@@ -889,6 +895,41 @@ public final class ClientErbium {
         }
     }
     //? end
+
+    private static final Set<String> LEGACY_DEBUG_KEYS = Set.of(
+        "key.keyboard.a", "key.keyboard.b", "key.keyboard.c", "key.keyboard.d",
+        "key.keyboard.f", "key.keyboard.g", "key.keyboard.h", "key.keyboard.i",
+        "key.keyboard.l", "key.keyboard.n", "key.keyboard.p", "key.keyboard.q",
+        "key.keyboard.s", "key.keyboard.t", "key.keyboard.1", "key.keyboard.2",
+        "key.keyboard.3", "key.keyboard.f4", "key.keyboard.f6", Shortcut.ESCAPE
+    );
+
+    private Shortcut activeDebugChordModifier(String key, Set<Modifier> held) {
+        KeyMapping modifier = debugModifier();
+        if (modifier != null) {
+            Shortcut modShortcut = liveShortcut("minecraft:" + modifier.getName(), mappingShortcut(modifier, false));
+            if (modShortcut == null || !modShortcut.isHeld(physicalKeys, held)) return null;
+            if (modShortcut.matches(key, physicalKeys, held)) return null;
+            if (Shortcut.ESCAPE.equals(key)) return modShortcut;
+            KeyMapping overlay = debugOverlay();
+            for (KeyMapping mapping : KeyMappingMixin.erbium$all().values()) {
+                if (mapping == modifier || mapping == overlay) continue;
+                if (!mapping.getName().startsWith("key.debug.")) continue;
+                Shortcut debugKey = liveShortcut("minecraft:" + mapping.getName(), mappingShortcut(mapping, false));
+                if (debugKey != null && debugKey.matches(key, physicalKeys, held)) return modShortcut;
+            }
+            return null;
+        }
+        if (physicalKeys.contains("key.keyboard.f3") && !"key.keyboard.f3".equals(key)
+                && LEGACY_DEBUG_KEYS.contains(key)) {
+            return new Shortcut("key.keyboard.f3", Set.of());
+        }
+        return null;
+    }
+
+    private static boolean shortcutCovers(Shortcut candidate, Shortcut required) {
+        return BindingConflict.Chord.of(candidate).covers(BindingConflict.Chord.of(required));
+    }
 
     private void syncDebugModifier(Set<Modifier> held) {
         KeyMapping modifier = debugModifier();
