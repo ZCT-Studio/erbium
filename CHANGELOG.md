@@ -15,8 +15,15 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 <br> 移除 Erbium Profiles 档案快捷键行中不可点击的「单击」触发方式按钮。
   - [Issue#42]
 
+### Fixed / 修复
+
+- Fixed SAPI and server-defined bindings (including redirects) not showing their trigger mode, and moved the enable checkbox before the keybind button to match the MaLiLib layout.
+<br> 修复 SAPI 及服务端下发按键（含重定向按键）未显示触发方式的问题，并将启用开关移至按键绑定按钮之前以与 Masa 系列布局保持一致。
+  - [Issue#41]
+
 [Issue#38]: https://github.com/ZCT-Studio/erbium/issues/38
 [Issue#42]: https://github.com/ZCT-Studio/erbium/issues/42
+[Issue#41]: https://github.com/ZCT-Studio/erbium/issues/41
 
 ## [1.3.0] - 2026-12-19
 

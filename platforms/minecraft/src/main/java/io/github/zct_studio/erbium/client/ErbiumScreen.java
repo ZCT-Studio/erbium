@@ -3630,18 +3630,26 @@ final class ErbiumScreen extends Screen {
     private void buildServerRow(ClientErbium.Row row, int y, int left, int right) {
         var remote = client.remote();
         String key = remoteKey(row);
-        int toggleX = right - 24;
+        int typeWidth = Math.min(61, (right - left) / 4);
         int keysWidth = Math.min(146, (right - left) / 2);
-        int resetX = toggleX - 20;
-        bindingButton(row, resetX - keysWidth - 4, y, keysWidth);
-        if (client.differsFromDefaults(row)) addReset(label("reset"), resetX, y, 16,
-            () -> update(() -> remote.edit(key, null, true)));
+        int triggerX = right - typeWidth - 19;
+        int keyWidth = Math.min(keysWidth, Math.max(36, triggerX - 4 - left - 24));
+        int keyX = triggerX - 4 - keyWidth;
         boolean selected = remote.selected(key);
-        var toggle = new InlineCheckbox(right - 20, y, selected,
+        var toggle = new InlineCheckbox(keyX - 4 - 20, y, selected,
             () -> update(() -> remote.select(List.of(key), !selected)));
         addWidget(toggle);
         paneWidgets.add(toggle);
         setThemedTooltip(toggle, label(selected ? "server_group_disable" : "server_group_enable"));
+        bindingButton(row, keyX, y, keyWidth);
+        String gestureKey = row.gesture().name().toLowerCase(Locale.ROOT);
+        var trigger = control(label("gesture." + gestureKey), triggerX, y, typeWidth, () -> {});
+        trigger.active = false;
+        if (client.conflictOptions().triggers().showHints()) {
+            setThemedTooltip(trigger, label("gesture.hint." + gestureKey));
+        }
+        if (client.differsFromDefaults(row)) addReset(label("reset"), right - 16, y, 16,
+            () -> update(() -> remote.edit(key, null, true)));
     }
 
     private static Component conflictLevelLabel(BindingConflict level) {
@@ -5375,7 +5383,10 @@ final class ErbiumScreen extends Screen {
         }
         if (mouseX >= sidebar && mouseY >= paneTop() && mouseY < paneBottom()) {
             for (var widget : paneWidgets) {
-                if (!widget.isMouseOver(mouseX, mouseY)) continue;
+                boolean hovered = widget.isMouseOver(mouseX, mouseY)
+                    || (!widget.active && widgetVisible(widget) && mouseX >= widget.getX() && mouseX < widget.getX() + widget.getWidth()
+                        && mouseY >= widget.getY() && mouseY < widget.getY() + widget.getHeight());
+                if (!hovered) continue;
                 if (conflictTargets.containsKey(widget)) return buildConflictTooltip(widget);
                 if (tooltips.containsKey(widget)) return tooltips.get(widget);
             }
@@ -5386,6 +5397,14 @@ final class ErbiumScreen extends Screen {
             }
         }
         return null;
+    }
+
+    private static boolean widgetVisible(AbstractWidget widget) {
+//? if mc >= 26
+        return widget.isVisible();
+//? else
+//?~         return widget.visible;
+//? end
     }
 
     private void showError(Component message) {
@@ -5441,7 +5460,13 @@ final class ErbiumScreen extends Screen {
 
     private int rowLabelWidth(ClientErbium.Row row, int left, int right) {
         int keysWidth = Math.min(146, (right - left) / 2);
-        if (remoteRow(row)) return Math.max(8, right - 48 - keysWidth - left - 8);
+        if (remoteRow(row)) {
+            int typeWidth = Math.min(61, (right - left) / 4);
+            int triggerX = right - typeWidth - 19;
+            int keyWidth = Math.min(keysWidth, Math.max(36, triggerX - 4 - left - 24));
+            int controlsLeft = triggerX - 4 - keyWidth - 24;
+            return Math.max(8, controlsLeft - left - 8);
+        }
         if (row.malilib() != null) {
             int advX = right - 19 - 22;
             int toggleReserve = row.malilib().hasToggle() ? 24 : 0;
