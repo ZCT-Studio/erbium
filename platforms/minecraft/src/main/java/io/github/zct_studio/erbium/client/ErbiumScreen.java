@@ -5400,7 +5400,7 @@ final class ErbiumScreen extends Screen {
     }
 
     private static boolean widgetVisible(AbstractWidget widget) {
-//? if mc >= 26
+//? if mc >= 26.4
         return widget.isVisible();
 //? else
 //?~         return widget.visible;
