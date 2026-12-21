@@ -1383,7 +1383,7 @@ final class ErbiumScreen extends Screen {
     private final Map<AbstractWidget, VisualKeySummary> visualKeySummaries = new HashMap<>();
     private final List<AbstractWidget> visualWidgets = new ArrayList<>();
     private VisualKeyboardLayout.Tab visualTab = VisualKeyboardLayout.Tab.LEFT;
-    private boolean visualConflictsOnly;
+    private FilterMode filterBeforeVisualConflicts;
     private int visualX, visualY, visualW, visualH;
     private int mouseBodyX, mouseBodyY, mouseBodyW, mouseBodyH;
     private boolean visualKeyboardOpen;
@@ -1691,6 +1691,7 @@ final class ErbiumScreen extends Screen {
     private void cycleFilter() {
         commitDrafts();
         cancelCapture();
+        filterBeforeVisualConflicts = null;
         var modes = FilterMode.values();
         filterMode = modes[(filterMode.ordinal() + 1) % modes.length];
         updateFilterButton();
@@ -5773,8 +5774,16 @@ final class ErbiumScreen extends Screen {
         int cw = Math.max(36, font.width(conflictsText) + 10);
         int conflictsX = visualX + visualW - 23 - cw;
         var conflictsToggle = new VisualToggleButton(conflictsText, conflictsX, visualY + 2, cw, 14,
-            () -> visualConflictsOnly, () -> {
-                visualConflictsOnly = !visualConflictsOnly;
+            () -> filterMode == FilterMode.CONFLICTS, () -> {
+                if (filterMode != FilterMode.CONFLICTS) {
+                    filterBeforeVisualConflicts = filterMode;
+                    filterMode = FilterMode.CONFLICTS;
+                } else {
+                    filterMode = filterBeforeVisualConflicts != null ? filterBeforeVisualConflicts : FilterMode.ALL;
+                    filterBeforeVisualConflicts = null;
+                }
+                updateFilterButton();
+                scroll = navScroll = 0;
                 rebuild(false);
             });
         setThemedTooltip(conflictsToggle, label("visual_keyboard.conflicts_only_hint"));
@@ -5822,7 +5831,7 @@ final class ErbiumScreen extends Screen {
                     highest = higher(highest, item.severity());
                 }
             }
-            if (visualConflictsOnly && highest == BindingConflict.NONE) continue;
+            if (filterMode == FilterMode.CONFLICTS && highest == BindingConflict.NONE) continue;
             String text = showCategory ? row.category() + ":" + row.name() : row.name();
             var target = new ConflictTarget(highest, row.ref(), text);
             for (String keyName : sc.keys()) {
@@ -5999,9 +6008,9 @@ final class ErbiumScreen extends Screen {
 
     private void filterByVisualKey(VisualKeyboardLayout.KeySpec spec) {
         String keyQuery = "#{" + displayKey(spec.keyName()) + "}";
-        FilterMode targetMode = visualConflictsOnly ? FilterMode.CONFLICTS : FilterMode.ALL;
-        if (filterMode != targetMode) {
-            filterMode = targetMode;
+        if (filterMode != FilterMode.ALL && filterMode != FilterMode.CONFLICTS) {
+            filterMode = FilterMode.ALL;
+            filterBeforeVisualConflicts = null;
             updateFilterButton();
         }
         if (page == Page.SETTINGS || page == Page.ABOUT || page == Page.DEBUG) {
@@ -6032,7 +6041,7 @@ final class ErbiumScreen extends Screen {
         }
         lines.add(header);
         if (entries.isEmpty()) {
-            lines.add(label(visualConflictsOnly ? "visual_keyboard.no_conflicts" : "visual_keyboard.unbound_key").copy().withStyle(ChatFormatting.GRAY));
+            lines.add(label(filterMode == FilterMode.CONFLICTS ? "visual_keyboard.no_conflicts" : "visual_keyboard.unbound_key").copy().withStyle(ChatFormatting.GRAY));
             return lines;
         }
         if (selecting) {
