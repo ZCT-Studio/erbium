@@ -17,6 +17,13 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 - Added a Personalization option (enabled by default) to display current key bindings after action names in visual keybinder and conflict tooltips.
 <br> 在个性化中新增「悬浮提示显示按键绑定」选项（默认开启），在可视化键盘与冲突提示的按键名称后尾随当前绑定。
 
+- Added an extensible multi-theme system (with the default "Erbium" theme, the limited "2026 Christmas" theme, a Themes settings tab, and a theme decorations toggle) along with the 1.4.0 Christmas edition holiday greeting popup.
+<br> 新增可扩展多主题系统（内置默认「铒」主题与限定「2026 圣诞」主题、设置内新增主题选项卡与主题装饰开关），以及 1.4.0 圣诞限定版节日祝福弹窗。
+  - [Issue#43]
+
+- Added an achievement system featuring 5 rarity tiers, rarity-styled cards, custom Erbium-pink Toast notifications with tiered sounds, persistent user-level storage under `~/.erbium/data/`, and built-in limited and easter-egg achievements.
+<br> 新增成就系统，包含 5 档稀有度与卡片特效、定制铒粉色 Toast 通知与分级音效、`~/.erbium/data/` 持久化存储，以及多项限定与彩蛋成就。
+
 ### Changed / 变更
 
 - Changed the default shortcut for opening Erbium to unbound to avoid conflicting with Modern UI's `Ctrl+K` shortcut.
@@ -57,6 +64,7 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 [Issue#41]: https://github.com/ZCT-Studio/erbium/issues/41
 [Issue#40]: https://github.com/ZCT-Studio/erbium/issues/40
 [Issue#39]: https://github.com/ZCT-Studio/erbium/issues/39
+[Issue#43]: https://github.com/ZCT-Studio/erbium/issues/43
 
 ## [1.3.0] - 2026-12-19
 
