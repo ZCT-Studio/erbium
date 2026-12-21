@@ -1,0 +1,11 @@
+{
+  "key.muonium.open_music": "UNIVERSAL",
+  "key.muonium.previous_track": "UNIVERSAL",
+  "key.muonium.next_track": "UNIVERSAL",
+  "key.muonium.volume_up": "UNIVERSAL",
+  "key.muonium.volume_down": "UNIVERSAL",
+  "key.muonium.toggle_pause": "UNIVERSAL",
+  "key.muonium.quick_search": "IN_GAME",
+  "key.muonium.ambient_now": "UNIVERSAL",
+  "key.muonium.speaker_place": "UNIVERSAL"
+}

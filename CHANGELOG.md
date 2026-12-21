@@ -28,12 +28,24 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 <br> 支持直接左键点击 SAPI 及第三方模组分类图标以切换远程绑定开关或打开对应界面，点击图标以外区域时仍使用 Shift + 左键触发。
   - [Issue#40]
 
+- Re-adapted MuoniumPlayer's Quick Search shortcut (`key.muonium.quick_search`) to default to `Ctrl+F` with full rebinding support and no hardcoded `Ctrl` restriction, while preventing MuoniumPlayer hotkeys from firing inside Erbium's screen on newer MuoniumPlayer builds.
+<br> 重新适配 MuoniumPlayer 的快捷搜索快捷键（`key.muonium.quick_search`），默认显示并生效为 `Ctrl+F`，支持自由改键且不再写死 `Ctrl` 限制，并在新版 MuoniumPlayer 上防止快捷键在 Erbium 界面内误触发。
+  - [Issue#20]
+
+### Removed / 移除
+
+- Removed Erbium's out-of-world hotkey adaptation for MuoniumPlayer since newer MuoniumPlayer versions handle it natively.
+<br> 撤销 Erbium 对 MuoniumPlayer 的局外快捷键适配，新版 MuoniumPlayer 已原生实现该功能。
+  - [Issue#19]
+
 ### Fixed / 修复
 
 - Fixed SAPI and server-defined bindings (including redirects) not displaying or allowing editing of their trigger mode, and moved the enable checkbox before the keybind button to match the MaLiLib layout.
 <br> 修复 SAPI 及服务端下发按键（含重定向按键）未显示且无法编辑触发方式的问题，并将启用开关移至按键绑定按钮之前以与 Masa 系列布局保持一致。
   - [Issue#41]
 
+[Issue#19]: https://github.com/ZCT-Studio/erbium/issues/19
+[Issue#20]: https://github.com/ZCT-Studio/erbium/issues/20
 [Issue#38]: https://github.com/ZCT-Studio/erbium/issues/38
 [Issue#42]: https://github.com/ZCT-Studio/erbium/issues/42
 [Issue#41]: https://github.com/ZCT-Studio/erbium/issues/41

@@ -5,7 +5,7 @@ package io.github.zct_studio.erbium.client;
 
 import io.github.zct_studio.erbium.api.KeyContext;
 import io.github.zct_studio.erbium.compats.emi.EmiKeys;
-import io.github.zct_studio.erbium.compats.muonium.MuoniumTitle;
+import io.github.zct_studio.erbium.compats.muonium.MuoniumCompat;
 import io.github.zct_studio.erbium.compats.jei.JeiKeys;
 import io.github.zct_studio.erbium.compats.kuma.KumaKeys;
 import io.github.zct_studio.erbium.compats.malilib.MaLiLibKeys;
@@ -463,32 +463,6 @@ public final class ClientErbium {
             managerDispatcher.press(key, physicalKeys, held, null, () -> {}, List.of(binding), now);
             return true;
         }
-        if (canOpenMuonium(active) && MuoniumTitle.available()) {
-            List<InputDispatcher.Binding> musicBindings = new ArrayList<>();
-            for (KeyMapping mapping : KeyMappingMixin.erbium$all().values()) {
-                String name = mapping.getName();
-                if (!name.startsWith("key.muonium.")) continue;
-                if (minecraft.player == null && (name.endsWith(".ambient_now") || name.endsWith(".speaker_place"))) continue;
-                String ref = "minecraft:" + name;
-                Shortcut nativeBinding = AmecsKeys.display(mapping, mappingShortcut(mapping, false), false);
-                Shortcut binding = liveShortcut(ref, nativeBinding);
-                if (binding == null || !binding.matches(key, physicalKeys, held)) continue;
-                if (name.endsWith(".quick_search") && binding.equals(mappingShortcut(mapping, true))
-                    && !held.contains(Modifier.CTRL)) continue;
-                musicBindings.add(new InputDispatcher.Binding(ref, binding, liveGesture(ref), () -> {
-                    if (currentScreen() != active || !canOpenMuonium(active)) return;
-                    MuoniumTitle.activate(name, minecraft.player != null);
-                    if (MuoniumTitle.owns(currentScreen())) {
-                        muoniumParent = active;
-                        muoniumLevel = minecraft.level;
-                    }
-                }, () -> {}));
-            }
-            if (!musicBindings.isEmpty() && dispatcher.press(key, physicalKeys, held, null, () -> {}, musicBindings, now)) {
-                consumedKeys.add(key);
-                return true;
-            }
-        }
         if (active instanceof ErbiumScreen menu) {
             if (!menu.acceptsProfileShortcuts()) return false;
             var candidates = customCandidates(key).stream()
@@ -533,10 +507,8 @@ public final class ClientErbium {
         return false;
     }
 
-    private static boolean canOpenMuonium(Screen screen) {
-        return screen != null && !(screen instanceof ErbiumScreen) && !MuoniumTitle.owns(screen)
-            && !(screen instanceof net.minecraft.client.gui.screens.ChatScreen)
-            && !(screen.getFocused() instanceof net.minecraft.client.gui.components.EditBox box && box.canConsumeInput());
+    public boolean isErbiumScreenOpen() {
+        return currentScreen() instanceof ErbiumScreen;
     }
 
     private boolean shouldConsumeKeyPress(boolean gameplay, String key, Set<Modifier> held, List<InputDispatcher.Binding> bindings) {
@@ -549,6 +521,7 @@ public final class ClientErbium {
             if (!createKey && (binding.shortcut().size() != 1 || !binding.shortcut().modifiers().isEmpty())) return true;
             KeyMapping mapping = KeyMappingMixin.erbium$all().get(binding.id().substring("minecraft:".length()));
             if (ModernUiCompat.isOpenCenter(mapping) && ModernUiCompat.available()) return true;
+            if (MuoniumCompat.isManagedByErbium(mapping, isCustomVanilla(mapping))) return true;
             // An event-driven mod can match both the synthetic event and the physical override.
             if (!createKey && binding.shortcut().size() == 1 && binding.shortcut().modifiers().isEmpty()
                     && hasVanillaOverride(mapping) && !isVanillaMinecraftMapping(mapping)
@@ -617,10 +590,13 @@ public final class ClientErbium {
                 dynamicInputs.add(mapping);
                 continue;
             }
-            Shortcut nativeBinding = ModernUiCompat.effectiveNativeShortcut(mapping, mappingShortcut(mapping, false));
+            Shortcut nativeBinding = MuoniumCompat.effectiveNativeShortcut(mapping,
+                ModernUiCompat.effectiveNativeShortcut(mapping, mappingShortcut(mapping, false)), false);
             Shortcut current = liveShortcut(ref, nativeBinding);
             if (current == null) continue;
-            boolean custom = isCustomVanilla(mapping) || (ModernUiCompat.isOpenCenter(mapping) && ModernUiCompat.available());
+            boolean custom = isCustomVanilla(mapping)
+                || (ModernUiCompat.isOpenCenter(mapping) && ModernUiCompat.available())
+                || (MuoniumCompat.isQuickSearch(mapping) && MuoniumCompat.available());
             var binding = new VanillaInput(mapping, ref, current, trigger, custom);
             Set<String> keys = new HashSet<>(current.keys());
             if (!current.modifiers().isEmpty()) {
@@ -956,6 +932,9 @@ public final class ClientErbium {
         if (ModernUiCompat.isOpenCenter(mapping) && ModernUiCompat.available()) {
             return !(active instanceof ErbiumScreen) && ModernUiCompat.canOpen(active);
         }
+        if (MuoniumCompat.isManagedByErbium(mapping, isCustomVanilla(mapping))) {
+            return MuoniumCompat.canTrigger(mapping, minecraft, active);
+        }
         if (!isGlobalKey(mapping)) return false;
         if (!mapping.getName().equals("key.friends") || active == null) return true;
         if (active.getFocused() instanceof net.minecraft.client.gui.components.EditBox box && box.canConsumeInput()) return false;
@@ -1034,6 +1013,13 @@ public final class ClientErbium {
                     if (!(active instanceof ErbiumScreen) && ModernUiCompat.canOpen(active)) {
                         resetBindings();
                         ModernUiCompat.openCenter(minecraft);
+                    }
+                };
+                release = () -> {};
+            } else if (MuoniumCompat.isManagedByErbium(mapping, isCustomVanilla(mapping))) {
+                press = () -> {
+                    if (MuoniumCompat.canTrigger(mapping, minecraft, currentScreen())) {
+                        MuoniumCompat.trigger(mapping);
                     }
                 };
                 release = () -> {};
@@ -1311,19 +1297,9 @@ public final class ClientErbium {
         }
     }
 
-    private Screen muoniumParent;
-    private Object muoniumLevel;
-
     public void tick() {
         if (minecraft.options != null) initializeThirdParty();
-        if (muoniumParent != null && !MuoniumTitle.owns(currentScreen())) {
-            Screen parent = muoniumParent;
-            muoniumParent = null;
-            boolean sameLevel = muoniumLevel == minecraft.level;
-            muoniumLevel = null;
-            if (sameLevel && (currentScreen() == null || currentScreen() instanceof TitleScreen)
-                && currentScreen() != parent) screen(parent);
-        }
+        if (!MuoniumCompat.isDispatchPatched()) MuoniumCompat.patchDispatch();
         var listener = minecraft.getConnection();
         if (listener == null) {
             advertiseChannel(null);
@@ -1384,7 +1360,8 @@ public final class ClientErbium {
     private static boolean isCustomVanilla(KeyMapping mapping, ClientConfig.Values values) {
         String id = "minecraft:" + mapping.getName();
         return values.gestures().getOrDefault(id, Gesture.SINGLE) != Gesture.SINGLE
-            || values.overrides().containsKey(id) && !KumaKeys.isManaged(mapping);
+            || values.overrides().containsKey(id) && !KumaKeys.isManaged(mapping)
+            || (MuoniumCompat.isQuickSearch(mapping) && MuoniumCompat.available());
     }
 
     public boolean overrideVanillaDisplay() {
@@ -1662,8 +1639,10 @@ public final class ClientErbium {
             current = KumaKeys.shortcut(mapping, false);
             defaults = KumaKeys.shortcut(mapping, true);
         } else {
-            current = ModernUiCompat.effectiveNativeShortcut(mapping, AmecsKeys.display(mapping, mappingShortcut(mapping, false), false));
-            defaults = ModernUiCompat.effectiveNativeShortcut(mapping, AmecsKeys.display(mapping, mappingShortcut(mapping, true), true));
+            current = MuoniumCompat.effectiveNativeShortcut(mapping,
+                ModernUiCompat.effectiveNativeShortcut(mapping, AmecsKeys.display(mapping, mappingShortcut(mapping, false), false)), false);
+            defaults = MuoniumCompat.effectiveNativeShortcut(mapping,
+                ModernUiCompat.effectiveNativeShortcut(mapping, AmecsKeys.display(mapping, mappingShortcut(mapping, true), true)), true);
         }
         //? if mc >= 1.21.9
         String categoryLabel = mapping.getCategory().label().getString();
@@ -1941,6 +1920,7 @@ public final class ClientErbium {
     private void initializeThirdParty() {
         if (initializedThirdParty) return;
         initializedThirdParty = true;
+        MuoniumCompat.patchDispatch();
         try {
             if (config.initializeThirdParty()) {
                 thirdParty.restore(rows(true), true);
