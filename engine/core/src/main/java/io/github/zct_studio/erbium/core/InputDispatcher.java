@@ -233,11 +233,9 @@ public final class InputDispatcher {
             longMods.addAll(longer.modifiers());
             longMods.removeAll(shorter.modifiers());
             while (i < shortKeys.size() && longMods.remove(modifierOfKey(shortKeys.get(i)))) i++;
-            while (j < longKeys.size() && shortMods.remove(modifierOfKey(longKeys.get(j)))) {
-                if (held != null && !held.contains(longKeys.get(j))) return false;
-                j++;
-            }
+            while (j < longKeys.size() && shortMods.remove(modifierOfKey(longKeys.get(j)))) j++;
             if (!shortMods.isEmpty()) return false;
+            if (held != null && j > 0 && !containsKeysInOrder(held, longKeys, j)) return false;
             if (i == shortKeys.size()) return true;
             if (!longMods.isEmpty()) return false;
         }
@@ -245,6 +243,14 @@ public final class InputDispatcher {
             if (j >= longKeys.size() || !shortKeys.get(i++).equals(longKeys.get(j++))) return false;
         }
         return true;
+    }
+
+    private static boolean containsKeysInOrder(Set<String> held, List<String> expected, int count) {
+        int matched = 0;
+        for (String key : held) {
+            if (expected.get(matched).equals(key) && ++matched == count) return true;
+        }
+        return false;
     }
 
     private static Modifier modifierOfKey(String key) {
