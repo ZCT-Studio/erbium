@@ -3645,12 +3645,7 @@ final class ErbiumScreen extends Screen {
         paneWidgets.add(toggle);
         setThemedTooltip(toggle, label(selected ? "server_group_disable" : "server_group_enable"));
         bindingButton(row, keyX, y, keyWidth);
-        String gestureKey = row.gesture().name().toLowerCase(Locale.ROOT);
-        var trigger = control(label("gesture." + gestureKey), triggerX, y, typeWidth, () -> {});
-        trigger.active = false;
-        if (client.conflictOptions().triggers().showHints()) {
-            setThemedTooltip(trigger, label("gesture.hint." + gestureKey));
-        }
+        typeButton(row, triggerX, y, typeWidth);
         if (client.differsFromDefaults(row)) addReset(label("reset"), right - 16, y, 16,
             () -> update(() -> remote.edit(key, null, true)));
     }

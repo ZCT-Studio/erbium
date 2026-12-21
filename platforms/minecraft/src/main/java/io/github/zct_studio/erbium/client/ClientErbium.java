@@ -735,7 +735,7 @@ public final class ClientErbium {
             if (!remote.selected(definition.key())) continue;
             var shortcut = remote.shortcut(definition);
             if (shortcut == null) continue;
-            var gesture = Gesture.valueOf(definition.defaultTrigger().name());
+            var gesture = remote.gesture(definition);
             String ref = "remote:" + definition.key();
             switch (definition.kind()) {
                 case CALLBACK -> result.add(new InputDispatcher.Binding(ref, shortcut, gesture,
@@ -1511,9 +1511,10 @@ public final class ClientErbium {
 
     List<Row> remoteRows() {
         return remote.definitions().stream().map(definition -> {
-            var trigger = Gesture.valueOf(definition.defaultTrigger().name());
+            var defaultTrigger = Gesture.valueOf(definition.defaultTrigger().name());
+            var trigger = remote.gesture(definition);
             return new Row("remote:" + definition.key(), definition.name(), definition.category(),
-                remote.shortcut(definition), definition.defaultShortcut(), null, null, trigger, trigger,
+                remote.shortcut(definition), definition.defaultShortcut(), null, null, trigger, defaultTrigger,
                 null, null, null, definition.context());
         }).toList();
     }
@@ -1761,6 +1762,12 @@ public final class ClientErbium {
 
     void saveGesture(Row row) throws IOException {
         if (row.hasFixedTrigger()) return;
+        if (row.ref().startsWith("remote:")) {
+            Gesture next = Gesture.values()[(row.gesture().ordinal() + 1) % Gesture.values().length];
+            remote.editGesture(row.ref().substring("remote:".length()), next, row.defaultGesture());
+            resetBindings();
+            return;
+        }
         if (row.malilib() != null) {
             var settings = thirdParty.maLiLibSettings(row);
             thirdParty.maLiLibSettings(row, settings.withActivateOn(settings.activateOn().next()));

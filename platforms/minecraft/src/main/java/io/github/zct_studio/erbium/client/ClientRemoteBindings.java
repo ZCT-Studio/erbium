@@ -6,6 +6,7 @@ package io.github.zct_studio.erbium.client;
 import io.github.zct_studio.erbium.api.Shortcut;
 import io.github.zct_studio.erbium.core.BindingProtocol;
 import io.github.zct_studio.erbium.core.ErbiumLog;
+import io.github.zct_studio.erbium.core.InputDispatcher.Gesture;
 import io.github.zct_studio.erbium.core.RemoteBindings.Definition;
 import io.github.zct_studio.erbium.core.RemoteBindings.Kind;
 import io.github.zct_studio.erbium.core.ServerBindingStore;
@@ -405,11 +406,34 @@ public final class ClientRemoteBindings {
         }
     }
 
+    Gesture gesture(Definition binding) {
+        Gesture fallback = Gesture.valueOf(binding.defaultTrigger().name());
+        String value = choices.getProperty(binding.key() + ".gesture");
+        if (value == null || value.isBlank()) return fallback;
+        try {
+            return Gesture.valueOf(value);
+        } catch (IllegalArgumentException e) {
+            return fallback;
+        }
+    }
+
+    void editGesture(String key, Gesture gesture, Gesture defaultGesture) throws IOException {
+        if (confirming) return;
+        Properties next = copyChoices();
+        if (gesture == null || gesture == defaultGesture) next.remove(key + ".gesture");
+        else next.setProperty(key + ".gesture", gesture.name());
+        saveEdit(next);
+    }
+
     void edit(String key, Shortcut shortcut, boolean reset) throws IOException {
         if (confirming) return;
         Properties next = copyChoices();
-        if (reset) next.remove(key + ".shortcut");
-        else next.setProperty(key + ".shortcut", shortcut == null ? "" : shortcut.toString());
+        if (reset) {
+            next.remove(key + ".shortcut");
+            next.remove(key + ".gesture");
+        } else {
+            next.setProperty(key + ".shortcut", shortcut == null ? "" : shortcut.toString());
+        }
         saveEdit(next);
     }
 

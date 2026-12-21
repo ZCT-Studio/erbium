@@ -30,8 +30,8 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ### Fixed / 修复
 
-- Fixed SAPI and server-defined bindings (including redirects) not showing their trigger mode, and moved the enable checkbox before the keybind button to match the MaLiLib layout.
-<br> 修复 SAPI 及服务端下发按键（含重定向按键）未显示触发方式的问题，并将启用开关移至按键绑定按钮之前以与 Masa 系列布局保持一致。
+- Fixed SAPI and server-defined bindings (including redirects) not displaying or allowing editing of their trigger mode, and moved the enable checkbox before the keybind button to match the MaLiLib layout.
+<br> 修复 SAPI 及服务端下发按键（含重定向按键）未显示且无法编辑触发方式的问题，并将启用开关移至按键绑定按钮之前以与 Masa 系列布局保持一致。
   - [Issue#41]
 
 [Issue#38]: https://github.com/ZCT-Studio/erbium/issues/38
