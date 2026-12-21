@@ -4,6 +4,7 @@
 package io.github.zct_studio.erbium.compats.muonium;
 
 import java.lang.reflect.Method;
+import io.github.zct_studio.erbium.core.ErbiumLog;
 
 public final class MuoniumTitle {
     public static final String OPEN_BINDING = "key.muonium.open_music";
@@ -53,8 +54,7 @@ public final class MuoniumTitle {
                 }
             }
         } catch (ReflectiveOperationException | LinkageError failure) {
-            System.getLogger("Erbium").log(System.Logger.Level.WARNING,
-                "Could not activate MuoniumPlayer shortcut " + binding, failure);
+            ErbiumLog.warn("Could not activate MuoniumPlayer shortcut " + binding, failure);
         }
     }
 

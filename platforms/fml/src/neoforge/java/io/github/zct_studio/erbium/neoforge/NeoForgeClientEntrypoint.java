@@ -3,21 +3,20 @@
 
 package io.github.zct_studio.erbium.neoforge;
 
-import com.mojang.logging.LogUtils;
+import io.github.zct_studio.erbium.MinecraftLog;
 import io.github.zct_studio.erbium.client.ClientErbium;
+import io.github.zct_studio.erbium.core.ErbiumLog;
 import java.lang.reflect.Proxy;
 import java.util.function.Supplier;
 import net.minecraft.client.gui.screens.Screen;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
-import org.slf4j.Logger;
 
 @Mod(value = "erbium", dist = Dist.CLIENT)
 public final class NeoForgeClientEntrypoint {
-    private static final Logger LOGGER = LogUtils.getLogger();
-
     public NeoForgeClientEntrypoint(ModContainer container) {
+        MinecraftLog.install();
         registerConfigScreen(container);
     }
 
@@ -36,7 +35,7 @@ public final class NeoForgeClientEntrypoint {
             ModContainer.class.getMethod("registerExtensionPoint", Class.class, Supplier.class)
                 .invoke(container, factory, (Supplier<Object>) () -> extension);
         } catch (ReflectiveOperationException failure) {
-            LOGGER.warn("Cannot register the Erbium config screen on NeoForge", failure);
+            ErbiumLog.warn("Cannot register the Erbium config screen on NeoForge", failure);
         }
     }
 }

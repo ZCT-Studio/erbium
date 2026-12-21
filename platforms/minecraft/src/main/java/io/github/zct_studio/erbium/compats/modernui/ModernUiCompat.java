@@ -16,10 +16,10 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import io.github.zct_studio.erbium.core.ErbiumLog;
 
 public final class ModernUiCompat {
     public static final String OPEN_CENTER_KEY = "key.modernui.openCenter";
-    private static final System.Logger LOGGER = System.getLogger("Erbium");
 
     private static volatile boolean resolved;
     private static volatile boolean present;
@@ -56,7 +56,7 @@ public final class ModernUiCompat {
             } catch (ClassNotFoundException ignored) {
                 present = false;
             } catch (ReflectiveOperationException | LinkageError failure) {
-                LOGGER.log(System.Logger.Level.DEBUG, "Modern UI compatibility unavailable", failure);
+                ErbiumLog.debug("Modern UI compatibility unavailable", failure);
                 openScreenHandle = null;
                 centerConstructor = null;
                 muiScreenClass = null;
@@ -83,7 +83,7 @@ public final class ModernUiCompat {
             openScreenHandle.invoke(fragment);
             return true;
         } catch (Throwable failure) {
-            LOGGER.log(System.Logger.Level.DEBUG, "Failed to open Modern UI center screen", failure);
+            ErbiumLog.debug("Failed to open Modern UI center screen", failure);
             return false;
         }
     }

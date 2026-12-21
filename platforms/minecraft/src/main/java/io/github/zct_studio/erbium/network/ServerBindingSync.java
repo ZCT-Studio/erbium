@@ -4,7 +4,6 @@
 package io.github.zct_studio.erbium.network;
 
 import com.google.gson.JsonParser;
-import com.mojang.logging.LogUtils;
 import io.github.zct_studio.erbium.core.BindingProtocol;
 import io.github.zct_studio.erbium.core.RemoteBindings;
 import io.github.zct_studio.erbium.core.RemoteBindings.Definition;
@@ -30,15 +29,13 @@ import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.server.network.ConfigurationTask;
 //? end
 import net.minecraft.server.MinecraftServer;
-import org.slf4j.Logger;
+import io.github.zct_studio.erbium.core.ErbiumLog;
 
 //? if mc >= 1.20.2
 public final class ServerBindingSync implements ConfigurationTask {
-    private static final Logger LOGGER = LogUtils.getLogger();
     private static final Type TYPE = new Type("erbium:bindings");
 //? else
 //?~ public final class ServerBindingSync {
-//?~     private static final Logger LOGGER = LogUtils.getLogger();
 //? end
     private static final Map<Connection, ServerBindingSync> SESSIONS = new WeakHashMap<>();
     private static final Map<MinecraftServer, ServerBindingConfig> CONFIGS = new WeakHashMap<>();
@@ -111,7 +108,7 @@ public final class ServerBindingSync implements ConfigurationTask {
 //?~             return ServerBindingConfig.read(server.getServerDirectory().toPath());
 //? end
         } catch (IOException | RuntimeException e) {
-            LOGGER.warn("Cannot read Erbium server binding configuration", e);
+            ErbiumLog.warn("Cannot read Erbium server binding configuration", e);
             return new ServerBindingConfig(ServerBindingConfig.DEFAULT_REFRESH_COOLDOWN_SECONDS, List.of());
         }
     }
@@ -184,7 +181,7 @@ public final class ServerBindingSync implements ConfigurationTask {
         if (!done && System.nanoTime() - deadline >= 0) {
             retryInPlay = !answered && !definitions.isEmpty();
             done = true;
-            if (helloAcknowledged || answered) LOGGER.warn("Timed out waiting for Erbium server binding confirmation");
+            if (helloAcknowledged || answered) ErbiumLog.warn("Timed out waiting for Erbium server binding confirmation");
         }
         return done;
     }
@@ -216,7 +213,7 @@ public final class ServerBindingSync implements ConfigurationTask {
                 case BindingPayload.FAILURE -> {
                     if (acceptsHandshake(player) || (player != null && ready)) {
                         endHandshake();
-                        LOGGER.warn("Client could not load Erbium server bindings");
+                        ErbiumLog.warn("Client could not load Erbium server bindings");
                     }
                 }
                 case BindingPayload.REFRESH -> {
@@ -328,7 +325,7 @@ public final class ServerBindingSync implements ConfigurationTask {
                 }
             });
         } catch (IOException | RuntimeException e) {
-            LOGGER.warn("Cannot read Erbium translation resource {}", path, e);
+            ErbiumLog.warn("Cannot read Erbium translation resource " + path, e);
         }
     }
 
@@ -342,7 +339,7 @@ public final class ServerBindingSync implements ConfigurationTask {
 
     private synchronized void fail(Consumer<Packet<?>> send, Exception error) {
         endHandshake();
-        LOGGER.warn("Could not synchronize Erbium server bindings", error);
+        ErbiumLog.warn("Could not synchronize Erbium server bindings", error);
         try {
             //? if mc >= 1.20.2
             sendPacket(send, new ClientboundCustomPayloadPacket(new BindingPayload(BindingPayload.FAILURE, new byte[0])));
@@ -350,7 +347,7 @@ public final class ServerBindingSync implements ConfigurationTask {
 //?~             sendPacket(send, BindingPayload.toClientbound(new BindingPayload(BindingPayload.FAILURE, new byte[0])));
             //? end
         } catch (RuntimeException e) {
-            LOGGER.debug("Could not report Erbium binding synchronization failure to the client", e);
+            ErbiumLog.debug("Could not report Erbium binding synchronization failure to the client", e);
         }
     }
 }

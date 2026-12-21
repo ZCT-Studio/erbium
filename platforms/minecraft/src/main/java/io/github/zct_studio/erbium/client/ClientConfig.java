@@ -20,9 +20,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
+import io.github.zct_studio.erbium.core.ErbiumLog;
 
 final class ClientConfig {
-    private static final System.Logger LOGGER = System.getLogger("Erbium");
     private static final String SCHEMA = "2";
     static final Shortcut DEFAULT_MANAGER = null;
 
@@ -159,7 +159,7 @@ final class ClientConfig {
                 }
             }
         } catch (IOException | RuntimeException e) {
-            LOGGER.log(System.Logger.Level.WARNING, "Could not reopen selected Erbium profile", e);
+            ErbiumLog.warn("Could not reopen selected Erbium profile", e);
         }
     }
 
@@ -250,7 +250,7 @@ final class ClientConfig {
             properties.load(reader);
             profileShortcuts = properties;
         } catch (IOException | IllegalArgumentException failure) {
-            LOGGER.log(System.Logger.Level.WARNING, "Could not load Erbium profile shortcuts", failure);
+            ErbiumLog.warn("Could not load Erbium profile shortcuts", failure);
         }
     }
 
@@ -416,7 +416,7 @@ final class ClientConfig {
                 }
             }
         } catch (IOException | IllegalArgumentException e) {
-            LOGGER.log(System.Logger.Level.WARNING, "Could not prepare the Erbium profile directory", e);
+            ErbiumLog.warn("Could not prepare the Erbium profile directory", e);
         }
         return Files.notExists(file) && Files.isRegularFile(legacy) ? legacy : file;
     }
@@ -426,7 +426,7 @@ final class ClientConfig {
         try {
             return read(source);
         } catch (IOException | RuntimeException e) {
-            LOGGER.log(System.Logger.Level.WARNING, "Could not load " + source + "; using defaults", e);
+            ErbiumLog.warn("Could not load " + source + "; using defaults", e);
             return Values.defaults(defaultConflicts);
         }
     }

@@ -50,6 +50,8 @@ import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
 import net.minecraft.client.input.InputWithModifiers;
 //? end
 import net.minecraft.network.chat.Component;
+import io.github.zct_studio.erbium.core.ErbiumLog;
+import io.github.zct_studio.erbium.MinecraftLog;
 
 public final class ClientErbium {
     static final String SCREEN_VANILLA_CONTROLS = "erbium:vanilla_controls";
@@ -236,6 +238,7 @@ public final class ClientErbium {
     private long bindingResetCount;
 
     private ClientErbium(Minecraft minecraft) {
+        MinecraftLog.install();
         this.minecraft = minecraft;
         remote = new ClientRemoteBindings(minecraft, this);
         external = new ExternalBindings(() -> minecraft.player == null ? null : minecraft.player.getUUID());
@@ -270,7 +273,7 @@ public final class ClientErbium {
             minecraft.execute(() -> {
                 scanningProfiles = false;
                 profileImportFinished(error == null ? null : Component.translatable("erbium.save_failed", error.getCause().getMessage()));
-                if (error != null) System.getLogger(ClientErbium.class.getName()).log(System.Logger.Level.WARNING, error.getMessage(), error);
+                if (error != null) ErbiumLog.warn(error.getMessage(), error);
             });
         });
     }
@@ -1275,7 +1278,6 @@ public final class ClientErbium {
 
     public boolean isRedirected(KeyMapping mapping) { return redirectedMappings.containsKey(mapping); }
 
-    private static final org.slf4j.Logger NETWORK_LOGGER = com.mojang.logging.LogUtils.getLogger();
     private net.minecraft.network.Connection advertisementConnection;
     private boolean advertised;
     private int advertisementAttempts;
@@ -1305,7 +1307,7 @@ public final class ClientErbium {
             advertised = true;
         } catch (RuntimeException failure) {
             nextAdvertisementAttempt = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(1);
-            if (advertisementAttempts == 3) NETWORK_LOGGER.warn("Cannot advertise the Erbium binding channel", failure);
+            if (advertisementAttempts == 3) ErbiumLog.warn("Cannot advertise the Erbium binding channel", failure);
         }
     }
 
@@ -1788,8 +1790,7 @@ public final class ClientErbium {
         try {
             syncProfileShortcuts(profiles.cards());
         } catch (IOException | IllegalArgumentException failure) {
-            System.getLogger(ClientErbium.class.getName()).log(System.Logger.Level.WARNING,
-                "Could not load Erbium profile shortcuts", failure);
+            ErbiumLog.warn("Could not load Erbium profile shortcuts", failure);
         }
     }
 
@@ -1836,8 +1837,7 @@ public final class ClientErbium {
             showProfileShortcutToast(Translations.label("profiles.switched_to"), name);
         } catch (IOException | IllegalArgumentException failure) {
             showProfileShortcutToast(Translations.label("profiles.switch_failed"), Component.literal(target.name()));
-            System.getLogger(ClientErbium.class.getName()).log(System.Logger.Level.WARNING,
-                "Could not switch Erbium profile to " + target.id(), failure);
+            ErbiumLog.warn("Could not switch Erbium profile to " + target.id(), failure);
         }
     }
 
@@ -1943,8 +1943,7 @@ public final class ClientErbium {
             }
             resetBindings();
         } catch (IOException | IllegalArgumentException e) {
-            System.getLogger(ClientErbium.class.getName()).log(System.Logger.Level.WARNING,
-                "Could not apply Erbium's third-party profile", e);
+            ErbiumLog.warn("Could not apply Erbium's third-party profile", e);
         }
     }
 

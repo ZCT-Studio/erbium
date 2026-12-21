@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import io.github.zct_studio.erbium.core.ErbiumLog;
 
 public final class EmiKeys {
     public record Entry(String ref, String name, Shortcut current, Shortcut defaults, KeyContext context) {}
@@ -120,7 +121,7 @@ public final class EmiKeys {
                         decode(keys, index), decode(defaults, index), context));
                 }
             } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-                System.getLogger("Erbium").log(System.Logger.Level.WARNING, "Could not read EMI binding " + field.getName(), failure);
+                ErbiumLog.warn("Could not read EMI binding " + field.getName(), failure);
             }
         }
         return result;

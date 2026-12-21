@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
+import io.github.zct_studio.erbium.core.ErbiumLog;
 
 final class ThirdPartyProfiles {
     private record Binding(String category, String value, String settings, String alternatives, String toggle) {
@@ -40,8 +41,7 @@ final class ThirdPartyProfiles {
         try {
             defaults = read(config.profileDirectory(true));
         } catch (IOException | IllegalArgumentException e) {
-            System.getLogger(ThirdPartyProfiles.class.getName()).log(System.Logger.Level.WARNING,
-                "Could not read the Erbium third-party default profile", e);
+            ErbiumLog.warn("Could not read the Erbium third-party default profile", e);
             defaults = Map.of();
         }
     }

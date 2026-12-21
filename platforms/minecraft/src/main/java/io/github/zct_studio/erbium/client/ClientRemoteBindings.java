@@ -3,9 +3,9 @@
 
 package io.github.zct_studio.erbium.client;
 
-import com.mojang.logging.LogUtils;
 import io.github.zct_studio.erbium.api.Shortcut;
 import io.github.zct_studio.erbium.core.BindingProtocol;
+import io.github.zct_studio.erbium.core.ErbiumLog;
 import io.github.zct_studio.erbium.core.RemoteBindings.Definition;
 import io.github.zct_studio.erbium.core.RemoteBindings.Kind;
 import io.github.zct_studio.erbium.core.ServerBindingStore;
@@ -27,10 +27,8 @@ import net.minecraft.network.Connection;
 //? if mc >= 1.20.2
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 //? end
-import org.slf4j.Logger;
 
 public final class ClientRemoteBindings {
-    private static final Logger LOGGER = LogUtils.getLogger();
 //? if mc >= 1.20.3
     private static final SystemToast.SystemToastId FAILURE_TOAST = new SystemToast.SystemToastId();
 //? else
@@ -129,13 +127,13 @@ public final class ClientRemoteBindings {
     }
 
     private void fail(Connection source, Exception error) {
-        LOGGER.warn("Could not load Erbium server bindings", error);
+        ErbiumLog.warn("Could not load Erbium server bindings", error);
         warn();
         if (source != connection) return;
         try {
             send(new BindingPayload(BindingPayload.FAILURE, new byte[0]));
         } catch (RuntimeException failure) {
-            LOGGER.debug("Could not report Erbium binding synchronization failure to the server", failure);
+            ErbiumLog.debug("Could not report Erbium binding synchronization failure to the server", failure);
         } finally {
             close(source);
         }
@@ -159,7 +157,7 @@ public final class ClientRemoteBindings {
                 try {
                     bindings = cache.read(hash);
                 } catch (IOException | RuntimeException e) {
-                    LOGGER.debug("Discarding unusable cached Erbium server bindings", e);
+                    ErbiumLog.debug("Discarding unusable cached Erbium server bindings", e);
                 }
             }
             return new CachedBindings(preferences, bindings);
@@ -170,7 +168,7 @@ public final class ClientRemoteBindings {
                 try {
                     validate(bindings);
                 } catch (IOException | RuntimeException e) {
-                    LOGGER.debug("Discarding invalid cached Erbium server bindings", e);
+                    ErbiumLog.debug("Discarding invalid cached Erbium server bindings", e);
                     bindings = null;
                 }
             }
@@ -456,7 +454,7 @@ public final class ClientRemoteBindings {
         try {
             send(BindingMessage.write(BindingPayload.INPUT, out -> callbacks.writeInput(out, key, pressed)));
         } catch (IOException | RuntimeException e) {
-            LOGGER.warn("Could not send Erbium binding input", e);
+            ErbiumLog.warn("Could not send Erbium binding input", e);
         }
     }
 
@@ -489,7 +487,7 @@ public final class ClientRemoteBindings {
             try {
                 currentStore.writePreferences(next);
             } catch (IOException e) {
-                LOGGER.warn("Could not save Erbium server binding preferences", e);
+                ErbiumLog.warn("Could not save Erbium server binding preferences", e);
                 minecraft.execute(() -> {
                     if (store == currentStore) warn();
                 });

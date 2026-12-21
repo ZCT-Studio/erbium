@@ -17,9 +17,9 @@ import java.util.Objects;
 import java.util.Set;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import io.github.zct_studio.erbium.core.ErbiumLog;
 
 public final class ReiKeys {
-    private static final System.Logger LOGGER = System.getLogger("Erbium");
     public static final String CATEGORY = "Roughly Enough Items";
 
     private record BindingSpec(String field, String translationKey) {}
@@ -81,7 +81,7 @@ public final class ReiKeys {
             Object screen = api.getConfigScreen().invoke(manager, parent);
             return screen instanceof Screen s ? s : null;
         } catch (ReflectiveOperationException | RuntimeException e) {
-            LOGGER.log(System.Logger.Level.WARNING, "Failed to open REI config screen", e);
+            ErbiumLog.warn("Failed to open REI config screen", e);
             return null;
         }
     }
@@ -117,7 +117,7 @@ public final class ReiKeys {
             }
             return result;
         } catch (ReflectiveOperationException | RuntimeException e) {
-            LOGGER.log(System.Logger.Level.WARNING, "Failed to read REI keybinds", e);
+            ErbiumLog.warn("Failed to read REI keybinds", e);
             return List.of();
         }
     }
@@ -162,7 +162,7 @@ public final class ReiKeys {
         try {
             save(api);
         } catch (ReflectiveOperationException | RuntimeException e) {
-            LOGGER.log(System.Logger.Level.WARNING, "Failed to save REI config", e);
+            ErbiumLog.warn("Failed to save REI config", e);
         }
     }
 
@@ -255,7 +255,7 @@ public final class ReiKeys {
             } catch (ClassNotFoundException ignored) {
                 bridge = null;
             } catch (ReflectiveOperationException e) {
-                LOGGER.log(System.Logger.Level.WARNING, "Detected REI but could not bind reflection bridge", e);
+                ErbiumLog.warn("Detected REI but could not bind reflection bridge", e);
                 bridge = null;
             }
             initialized = true;
