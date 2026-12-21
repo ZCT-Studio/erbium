@@ -341,7 +341,9 @@ final class ErbiumToast implements Toast {
 //?~                 minecraft.getSoundManager().play(
 //?~                     SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_IN, 1.0f, 1.0f));
 //?~                 minecraft.getSoundManager().play(
-//?~                     SimpleSoundInstance.forUI(Holder.direct(SoundEvents.TOTEM_USE), 1.15f, 0.35f));
+//?~                     SimpleSoundInstance.forUI(Holder.direct(SoundEvents.BEACON_POWER_SELECT), 1.15f, 0.9f));
+//?~                 minecraft.getSoundManager().play(
+//?~                     SimpleSoundInstance.forUI(Holder.direct(SoundEvents.EXPERIENCE_ORB_PICKUP), 1.45f, 0.45f));
 //?~             }
 //?~             case LEGENDARY -> minecraft.getSoundManager().play(
 //?~                 SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f));
@@ -366,7 +368,9 @@ final class ErbiumToast implements Toast {
                 minecraft.getSoundManager().play(
                     SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_IN, 1.0f, 1.0f));
                 minecraft.getSoundManager().play(
-                    SimpleSoundInstance.forUI(SoundEvents.TOTEM_USE, 1.15f, 0.35f));
+                    SimpleSoundInstance.forUI(SoundEvents.BEACON_POWER_SELECT, 1.15f, 0.9f));
+                minecraft.getSoundManager().play(
+                    SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.45f, 0.45f));
             }
             case LEGENDARY -> minecraft.getSoundManager().play(
                 SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f));
