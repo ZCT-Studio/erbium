@@ -31,6 +31,7 @@
   "erbium.profiles.actions": "档案操作",
   "erbium.profiles.name": "为档案命名",
   "erbium.profiles.open_hint": "点击图标或 Shift + 左键跳转到档案页",
+  "erbium.settings.open_hint": "点击图标或 Shift + 左键跳转到“‘铒’设置”",
   "erbium.profiles.bind_shortcut": "设置此档案的快捷键",
   "erbium.profiles.switch_to": "切换至 %s",
   "erbium.profiles.switched_to": "已切换档案",
@@ -211,6 +212,9 @@
   "erbium.visual_keyboard.tab.right": "右",
   "erbium.visual_keyboard.tab.mouse": "鼠标",
   "erbium.visual_keyboard.tab.virtual": "拓展",
+  "erbium.visual_keyboard.conflicts_only": "仅看冲突",
+  "erbium.visual_keyboard.conflicts_only_hint": "仅显示存在冲突的键位（沿用当前冲突阈值设置）",
+  "erbium.visual_keyboard.no_conflicts": "无冲突",
   "erbium.profiles.search": "搜索档案",
   "erbium.profiles.locate": "定位当前档案"
 }

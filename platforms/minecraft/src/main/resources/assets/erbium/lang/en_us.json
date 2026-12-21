@@ -31,6 +31,7 @@
   "erbium.profiles.actions": "Profile actions",
   "erbium.profiles.name": "Name this profile",
   "erbium.profiles.open_hint": "Click icon or Shift+Click to open Profiles",
+  "erbium.settings.open_hint": "Click icon or Shift+Click to open Erbium settings",
   "erbium.profiles.bind_shortcut": "Set the shortcut for this profile",
   "erbium.profiles.switch_to": "Switch to %s",
   "erbium.profiles.switched_to": "Profile switched",
@@ -87,7 +88,7 @@
   "erbium.hold_threshold": "Hold threshold",
   "erbium.reset_binding": "Reset binding",
   "erbium.filter_unbound": "Show only unbound keys",
-  "erbium.open_settings": "Click to open Erbium settings",
+  "erbium.open_settings": "Click to open \"Erbium Settings\"",
   "erbium.sort": "Sort: %s",
   "erbium.sort.mod_first": "Mods first",
   "erbium.sort.minecraft_first": "Minecraft first",
@@ -211,6 +212,9 @@
   "erbium.visual_keyboard.tab.right": "Right",
   "erbium.visual_keyboard.tab.mouse": "Mouse",
   "erbium.visual_keyboard.tab.virtual": "Extended",
+  "erbium.visual_keyboard.conflicts_only": "Conflicts Only",
+  "erbium.visual_keyboard.conflicts_only_hint": "Show only keys with conflicts (uses current conflict threshold)",
+  "erbium.visual_keyboard.no_conflicts": "No conflicts",
   "erbium.profiles.search": "Search profiles",
   "erbium.profiles.locate": "Locate active profile"
 }

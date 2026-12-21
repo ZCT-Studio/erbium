@@ -10,6 +10,10 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 - Added compatibility for rebinding Modern UI's Open Center shortcut (`key.modernui.openCenter`) across Fabric, Forge, and NeoForge, including overriding Fabric's hardcoded `Ctrl+K` with custom keys, chords, mouse buttons, and trigger gestures.
 <br> 新增对 Modern UI 中心界面快捷键（`key.modernui.openCenter`）的完整改键兼容，支持 Fabric、Forge 与 NeoForge，可在 Fabric 上覆盖原版写死的 `Ctrl+K` 并自由修改为单键、组合键、鼠标键及任意触发方式。
 
+- Added a "Conflicts Only" toggle to the visual keybinder to highlight only conflicting keys using the current conflict threshold.
+<br> 在可视化键盘中新增「仅看冲突」开关，按当前冲突阈值仅高亮并列出存在冲突的键位。
+  - [Issue#39]
+
 ### Changed / 变更
 
 - Changed the default shortcut for opening Erbium to unbound to avoid conflicting with Modern UI's `Ctrl+K` shortcut.
@@ -34,6 +38,7 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 [Issue#42]: https://github.com/ZCT-Studio/erbium/issues/42
 [Issue#41]: https://github.com/ZCT-Studio/erbium/issues/41
 [Issue#40]: https://github.com/ZCT-Studio/erbium/issues/40
+[Issue#39]: https://github.com/ZCT-Studio/erbium/issues/39
 
 ## [1.3.0] - 2026-12-19
 

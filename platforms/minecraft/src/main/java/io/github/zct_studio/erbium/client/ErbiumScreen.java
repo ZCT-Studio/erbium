@@ -276,7 +276,7 @@ final class ErbiumScreen extends Screen {
                 if (remote) drawRemoteIcon(g, left + getWidth() - 18, top + 2, section, iconHovered);
                 else drawShareIcon(g, left + getWidth() - 18, top + 2, iconHovered ? INK : active ? ACCENT : MUTED);
                 clippedTexts.add(new ClippedText(clipArea, iconHitLeft, top, 20, getHeight(),
-                    label(remote ? "server_group_shift" : externalOpenHint(section == null ? getMessage().getString() : section.title()))));
+                    label(remote ? "server_group_shift" : externalOpenHint(section == null ? getMessage().getString() : section.title(), externalProvider))));
             }
         }
 
@@ -371,7 +371,7 @@ final class ErbiumScreen extends Screen {
                     SidebarButton.drawShareIcon(g, right - 18, top + 2, iconHovered ? INK : selected ? ACCENT : MUTED);
                 }
                 clippedTexts.add(new ClippedText(clipArea, iconHitLeft, top, 20, 20, label("libIPN".equals(section.externalProvider())
-                    && ModMenuConfig.hasScreen("inventoryprofilesnext") ? "ipn.open_config" : externalOpenHint(section.title()))));
+                    && ModMenuConfig.hasScreen("inventoryprofilesnext") ? "ipn.open_config" : externalOpenHint(section.title(), section.externalProvider()))));
                 rightCursor = right - 22;
             } else if (section.badge() != null) {
                 drawSourceBadgeIcon(g, right - 18, top + 2, section.badge());
@@ -1383,6 +1383,7 @@ final class ErbiumScreen extends Screen {
     private final Map<AbstractWidget, VisualKeySummary> visualKeySummaries = new HashMap<>();
     private final List<AbstractWidget> visualWidgets = new ArrayList<>();
     private VisualKeyboardLayout.Tab visualTab = VisualKeyboardLayout.Tab.LEFT;
+    private boolean visualConflictsOnly;
     private int visualX, visualY, visualW, visualH;
     private int mouseBodyX, mouseBodyY, mouseBodyW, mouseBodyH;
     private boolean visualKeyboardOpen;
@@ -1710,8 +1711,10 @@ final class ErbiumScreen extends Screen {
     }
 //? end
 
-    private static String externalOpenHint(String category) {
-        return ClientErbium.PROFILE_SHORTCUT_CATEGORY.equals(category) ? "profiles.open_hint" : "external_open_hint";
+    private static String externalOpenHint(String category, String provider) {
+        if (ClientErbium.PROFILE_SHORTCUT_CATEGORY.equals(category)) return "profiles.open_hint";
+        if ("Erbium".equals(provider)) return "settings.open_hint";
+        return "external_open_hint";
     }
 
     private boolean openExternalConfig(String modName, String provider) {
@@ -2974,6 +2977,7 @@ final class ErbiumScreen extends Screen {
                     if (visible(top + 26)) slider(label("conflicts_binding_label"), left, top + 26, w, options.binding(),
                         level -> update(() -> {
                             client.saveConflictOptions(client.conflictOptions().withBinding(level));
+                            if (visualKeyboardOpen) buildVisualKeyboardDrawer();
                         }, false));
                     if (visible(top + 52)) checkbox(label("unknown_scope_warning"), left, top + 52, w,
                         options.unknownWarning(), () -> update(() -> client.saveConflictOptions(
@@ -5765,7 +5769,19 @@ final class ErbiumScreen extends Screen {
             tx += tw + 3;
         }
 
-        var help = new VisualHelpButton(visualX + visualW - 39, visualY + 2, 16, 14);
+        Component conflictsText = label("visual_keyboard.conflicts_only");
+        int cw = Math.max(36, font.width(conflictsText) + 10);
+        int conflictsX = visualX + visualW - 23 - cw;
+        var conflictsToggle = new VisualToggleButton(conflictsText, conflictsX, visualY + 2, cw, 14,
+            () -> visualConflictsOnly, () -> {
+                visualConflictsOnly = !visualConflictsOnly;
+                rebuild(false);
+            });
+        setThemedTooltip(conflictsToggle, label("visual_keyboard.conflicts_only_hint"));
+        addWidget(conflictsToggle);
+        visualWidgets.add(conflictsToggle);
+
+        var help = new VisualHelpButton(visualX + visualW - 20, visualY + 2, 16, 14);
         setThemedTooltip(help, label("visual_keyboard.hint"));
         addWidget(help);
         visualWidgets.add(help);
@@ -5783,7 +5799,7 @@ final class ErbiumScreen extends Screen {
         int swatchSize = 9;
         int swatchGap = 3;
         int legendW = legendColors.length * swatchSize + (legendColors.length - 1) * swatchGap;
-        int startX = visualX + visualW - 44 - legendW;
+        int startX = conflictsX - 5 - legendW;
         if (startX >= tx + 4) {
             for (int i = 0; i < legendColors.length; i++) {
                 var swatch = new VisualLegendSwatch(legendColors[i], startX + i * (swatchSize + swatchGap),
@@ -5793,10 +5809,6 @@ final class ErbiumScreen extends Screen {
                 visualWidgets.add(swatch);
             }
         }
-
-        var close = new VisualCloseButton(visualX + visualW - 20, visualY + 2, 16, 14, this::closeVisualKeyboard);
-        addWidget(close);
-        visualWidgets.add(close);
 
         Map<String, List<ConflictTarget>> byKey = new HashMap<>();
         var bindingThreshold = client.conflictOptions().binding();
@@ -5810,6 +5822,7 @@ final class ErbiumScreen extends Screen {
                     highest = higher(highest, item.severity());
                 }
             }
+            if (visualConflictsOnly && highest == BindingConflict.NONE) continue;
             String text = showCategory ? row.category() + ":" + row.name() : row.name();
             var target = new ConflictTarget(highest, row.ref(), text);
             for (String keyName : sc.keys()) {
@@ -5986,8 +5999,9 @@ final class ErbiumScreen extends Screen {
 
     private void filterByVisualKey(VisualKeyboardLayout.KeySpec spec) {
         String keyQuery = "#{" + displayKey(spec.keyName()) + "}";
-        if (filterMode != FilterMode.ALL) {
-            filterMode = FilterMode.ALL;
+        FilterMode targetMode = visualConflictsOnly ? FilterMode.CONFLICTS : FilterMode.ALL;
+        if (filterMode != targetMode) {
+            filterMode = targetMode;
             updateFilterButton();
         }
         if (page == Page.SETTINGS || page == Page.ABOUT || page == Page.DEBUG) {
@@ -6018,7 +6032,7 @@ final class ErbiumScreen extends Screen {
         }
         lines.add(header);
         if (entries.isEmpty()) {
-            lines.add(label("visual_keyboard.unbound_key").copy().withStyle(ChatFormatting.GRAY));
+            lines.add(label(visualConflictsOnly ? "visual_keyboard.no_conflicts" : "visual_keyboard.unbound_key").copy().withStyle(ChatFormatting.GRAY));
             return lines;
         }
         if (selecting) {
@@ -6115,34 +6129,6 @@ final class ErbiumScreen extends Screen {
         }
     }
 
-    private final class VisualCloseButton extends ThemedButton {
-        VisualCloseButton(int x, int y, int width, int height, Runnable click) {
-            super(x, y, width, height, Component.empty(), ignored -> click.run(), DEFAULT_NARRATION);
-        }
-
-//? if mc >= 26
-        @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
-//? else
-//?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
-//? end
-            boolean hover = isHovered() || isFocused();
-            int left = getX(), top = getY(), right = left + getWidth(), bottom = top + getHeight();
-            int stroke = hover ? 0xa0fff1f8 : BORDER;
-            g.fill(left, top, right, bottom, hover ? BUTTON_HOVER : BUTTON_SURFACE);
-            g.fill(left, top, right, top + 1, stroke);
-            g.fill(left, bottom - 1, right, bottom, stroke);
-            g.fill(left, top + 1, left + 1, bottom - 1, stroke);
-            g.fill(right - 1, top + 1, right, bottom - 1, stroke);
-            int cx = left + getWidth() / 2;
-            int cy = top + getHeight() / 2;
-            int c = hover ? ACCENT : MUTED;
-            for (int i = -2; i <= 2; i++) {
-                g.fill(cx + i, cy + i, cx + i + 1, cy + i + 1, c);
-                g.fill(cx + i, cy - i, cx + i + 1, cy - i + 1, c);
-            }
-        }
-    }
-
     private final class VisualTabButton extends ThemedButton {
         private final VisualKeyboardLayout.Tab tab;
 
@@ -6162,6 +6148,41 @@ final class ErbiumScreen extends Screen {
 //?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
 //? end
             boolean on = visualTab == tab;
+            boolean hover = isHovered() || isFocused();
+            int left = getX(), top = getY(), right = left + getWidth(), bottom = top + getHeight();
+            int fill = on ? 0xcc5a3048 : hover ? BUTTON_HOVER : BUTTON_SURFACE;
+            int stroke = on ? ACCENT : hover ? 0xa0fff1f8 : BORDER;
+            g.fill(left, top, right, bottom, fill);
+            g.fill(left, top, right, top + 1, stroke);
+            g.fill(left, bottom - 1, right, bottom, stroke);
+            g.fill(left, top + 1, left + 1, bottom - 1, stroke);
+            g.fill(right - 1, top + 1, right, bottom - 1, stroke);
+            int textColor = on ? ACCENT : hover ? INK : MUTED;
+            int tx = left + (getWidth() - font.width(getMessage()) + 1) / 2;
+            int ty = top + Math.max(1, (getHeight() - 7) / 2);
+//? if mc >= 26
+            g.text(font, getMessage(), tx, ty, textColor);
+//? else
+//?~             g.drawString(font, getMessage(), tx, ty, textColor);
+//? end
+        }
+    }
+
+    private final class VisualToggleButton extends ThemedButton {
+        private final BooleanSupplier activeState;
+
+        VisualToggleButton(Component text, int x, int y, int width, int height,
+                           BooleanSupplier activeState, Runnable onToggle) {
+            super(x, y, width, height, text, ignored -> onToggle.run(), DEFAULT_NARRATION);
+            this.activeState = activeState;
+        }
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
+//? end
+            boolean on = activeState.getAsBoolean();
             boolean hover = isHovered() || isFocused();
             int left = getX(), top = getY(), right = left + getWidth(), bottom = top + getHeight();
             int fill = on ? 0xcc5a3048 : hover ? BUTTON_HOVER : BUTTON_SURFACE;
