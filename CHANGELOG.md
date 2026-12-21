@@ -5,6 +5,14 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ## [Unreleased / 未发布]
 
+### Changed / 变更
+
+- Changed the default shortcut for opening Erbium to unbound to avoid conflicting with Modern UI's `Ctrl+K` shortcut.
+<br> 将打开 Erbium 的默认快捷键改为未绑定，避免与 Modern UI 的 `Ctrl+K` 快捷键冲突。
+  - [Issue#38]
+
+[Issue#38]: https://github.com/ZCT-Studio/erbium/issues/38
+
 ## [1.3.0] - 2026-12-19
 
 ### Added / 新增

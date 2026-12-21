@@ -9,7 +9,7 @@ Release targets cover Minecraft 1.20, 1.20.1, 1.21, 1.21.1, 1.21.9–1.21.11, an
 ## Quick start
 
 1. Install the mod JAR for your Minecraft version and loader in `mods`.
-2. Press **Left Ctrl + K** or open **Options → Controls → Key Binds**.
+2. Open **Options → Controls → Key Binds** (you can optionally bind a global shortcut for **Open Erbium** inside the screen).
 3. Search for an action by name or category, select its binding, and enter a key or a combination of up to four inputs.
 4. Choose **Single**, **Double**, **Hold**, **Release**, or **Change** where available. Change triggers on both press and release. Use the conflict indicators to find overlapping bindings; settings also let you adjust the hold threshold, chord and double-press intervals, and whether to prefer longer combinations. Preferring longer combinations can delay shorter bindings.
 

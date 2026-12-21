@@ -24,7 +24,7 @@ import java.util.UUID;
 final class ClientConfig {
     private static final System.Logger LOGGER = System.getLogger("Erbium");
     private static final String SCHEMA = "2";
-    static final Shortcut DEFAULT_MANAGER = Shortcut.parse("key.keyboard.left.control+K");
+    static final Shortcut DEFAULT_MANAGER = null;
 
     enum BindingKind {
         MESSAGE, REDIRECT;
@@ -459,7 +459,7 @@ final class ClientConfig {
             for (String key : properties.stringPropertyNames()) {
                 if (key.startsWith("gesture.")) gestures.put(key.substring("gesture.".length()), Gesture.valueOf(properties.getProperty(key)));
             }
-            String manager = properties.getProperty("manager", DEFAULT_MANAGER.toString());
+            String manager = properties.getProperty("manager", DEFAULT_MANAGER == null ? "" : DEFAULT_MANAGER.toString());
             var conflicts = new ConflictOptions(
                 ConflictOptions.parse(properties.getProperty("conflicts.category")),
                 ConflictOptions.parse(properties.getProperty("conflicts.binding")),
