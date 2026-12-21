@@ -17,9 +17,9 @@ import java.util.Set;
 import java.util.function.Supplier;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import io.github.zct_studio.erbium.core.ErbiumLog;
 
 public final class MaLiLibKeys {
-    private static final System.Logger LOGGER = System.getLogger("Erbium");
 
     public enum Trigger {
         PRESS, RELEASE, BOTH;
@@ -245,12 +245,12 @@ public final class MaLiLibKeys {
                         return screen;
                     }
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-                    LOGGER.log(System.Logger.Level.WARNING, "Failed to read config screen from " + modInfo.getClass().getName(), e);
+                    ErbiumLog.warn("Failed to read config screen from " + modInfo.getClass().getName(), e);
                 }
             }
         } catch (ClassNotFoundException ignored) {
         } catch (ReflectiveOperationException | RuntimeException e) {
-            LOGGER.log(System.Logger.Level.WARNING, "Failed to open MaLiLib/MaFgLib config screen for " + modName, e);
+            ErbiumLog.warn("Failed to open MaLiLib/MaFgLib config screen for " + modName, e);
         }
         return null;
     }
@@ -299,16 +299,16 @@ public final class MaLiLibKeys {
                             result.add(new Entry(ref, modName, modName, subCategory, displayName, current, defaults,
                                 parsedSettings, settingsModified, hasToggle, toggled, modified, hotkeyObj, keybind));
                         } catch (ReflectiveOperationException | RuntimeException e) {
-                            LOGGER.log(System.Logger.Level.WARNING, "Skipped MaLiLib hotkey in " + modName, e);
+                            ErbiumLog.warn("Skipped MaLiLib hotkey in " + modName, e);
                         }
                     }
                 } catch (ReflectiveOperationException | RuntimeException e) {
-                    LOGGER.log(System.Logger.Level.WARNING, "Skipped MaLiLib category", e);
+                    ErbiumLog.warn("Skipped MaLiLib category", e);
                 }
             }
             return result;
         } catch (ReflectiveOperationException | RuntimeException e) {
-            LOGGER.log(System.Logger.Level.WARNING, "Failed to read MaLiLib keybinds", e);
+            ErbiumLog.warn("Failed to read MaLiLib keybinds", e);
             return List.of();
         }
     }
@@ -464,7 +464,7 @@ public final class MaLiLibKeys {
             Object manager = api.getKeybindManager().invoke(null);
             if (manager != null) api.updateUsedKeys().invoke(manager);
         } catch (ReflectiveOperationException | RuntimeException e) {
-            LOGGER.log(System.Logger.Level.WARNING, "Failed to update MaLiLib keybind map", e);
+            ErbiumLog.warn("Failed to update MaLiLib keybind map", e);
         }
     }
 
@@ -506,7 +506,7 @@ public final class MaLiLibKeys {
             }
             if (needFallbackSaveAll && api.saveAllConfigs() != null) api.saveAllConfigs().invoke(configs);
         } catch (ReflectiveOperationException | RuntimeException e) {
-            LOGGER.log(System.Logger.Level.WARNING, "Failed to save MaLiLib configs", e);
+            ErbiumLog.warn("Failed to save MaLiLib configs", e);
         }
     }
 
@@ -708,7 +708,7 @@ public final class MaLiLibKeys {
             } catch (ClassNotFoundException ignored) {
                 bridge = null;
             } catch (ReflectiveOperationException e) {
-                LOGGER.log(System.Logger.Level.WARNING, "Detected MaLiLib/MaFgLib but could not bind reflection bridge", e);
+                ErbiumLog.warn("Detected MaLiLib/MaFgLib but could not bind reflection bridge", e);
                 bridge = null;
             }
             initialized = true;

@@ -6,8 +6,10 @@ package io.github.zct_studio.erbium.core;
 import io.github.zct_studio.erbium.api.Shortcut;
 import io.github.zct_studio.erbium.api.Shortcut.Modifier;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -24,11 +26,17 @@ public final class InputDispatcher {
     private long doubleMs = DOUBLE_MS;
     private long chordMs = CHORD_MS;
     private boolean preferLonger;
+    private boolean strictOrder;
 
     public void setTiming(long chordMs, long doubleMs, boolean preferLonger) {
+        setTiming(chordMs, doubleMs, preferLonger, false);
+    }
+
+    public void setTiming(long chordMs, long doubleMs, boolean preferLonger, boolean strictOrder) {
         this.chordMs = chordMs;
         this.doubleMs = doubleMs;
         this.preferLonger = preferLonger;
+        this.strictOrder = strictOrder;
     }
 
     public void setHoldMs(long milliseconds) {
@@ -124,7 +132,7 @@ public final class InputDispatcher {
     private final List<Activation> releasedWaiting = new ArrayList<>();
     private final Map<String, Long> taps = new HashMap<>();
     private final Set<String> reserved = new java.util.HashSet<>();
-    private final Set<String> compatibilityKeys = new java.util.HashSet<>();
+    private final Set<String> compatibilityKeys = new LinkedHashSet<>();
 
     public boolean press(String key, Set<Modifier> modifiers, Shortcut manager, Runnable open, List<Binding> bindings) {
         compatibilityKeys.add(key);
@@ -135,12 +143,14 @@ public final class InputDispatcher {
                          Runnable open, List<Binding> bindings, long timestamp) {
         resolveWaiting(timestamp);
         if (reserved.contains(key)) return true;
-        if (manager != null && manager.matches(key, held, modifiers)) {
+        if (manager != null && matchesShortcut(manager, key, held, modifiers, strictOrder)) {
             reserved.add(key);
             open.run();
             return true;
         }
-        List<Binding> matches = bindings.stream().filter(binding -> binding.shortcut().matches(key, held, modifiers)).toList();
+        List<Binding> matches = bindings.stream()
+            .filter(binding -> matchesShortcut(binding.shortcut(), key, held, modifiers, strictOrder))
+            .toList();
         int specificity = matches.stream().mapToInt(binding -> binding.shortcut().size()).max().orElse(0);
         if (specificity == 0) return false;
         reserved.add(key);
@@ -150,17 +160,89 @@ public final class InputDispatcher {
             Activation action = new Activation(binding, timestamp, ++nextOrder);
             active.put(binding.id(), action);
             active.values().removeIf(shorter -> shorter.waitUntil != 0 && shorter.releasedAt == null
-                && extendsShortcut(shorter.binding.shortcut(), binding.shortcut()));
-            if (preferLonger && bindings.stream().anyMatch(longer -> extendsShortcut(binding.shortcut(), longer.shortcut()))) {
+                && extendsShortcut(shorter.binding.shortcut(), binding.shortcut(), strictOrder));
+            if (preferLonger && bindings.stream().anyMatch(longer ->
+                    extendsShortcut(binding.shortcut(), longer.shortcut(), strictOrder))) {
                 action.waitUntil = timestamp + chordMs;
             } else begin(action);
         }
         return true;
     }
 
+    public static boolean matchesShortcut(Shortcut shortcut, String input, Set<String> heldKeys,
+                                          Set<Modifier> heldModifiers, boolean strictOrder) {
+        if (!shortcut.matches(input, heldKeys, heldModifiers)) return false;
+        if (!strictOrder || shortcut.size() <= 1) return true;
+        if (!shortcut.key().equals(input)) return false;
+        List<String> expectedKeys = shortcut.keys();
+        Set<Modifier> expectedMods = shortcut.modifiers();
+        int keyIdx = 0;
+        EnumSet<Modifier> modsBeforeFirstKey = EnumSet.noneOf(Modifier.class);
+        EnumSet<Modifier> presentPhysicalMods = EnumSet.noneOf(Modifier.class);
+        for (String held : heldKeys) {
+            Modifier mod = modifierOfKey(held);
+            if (mod != null) {
+                presentPhysicalMods.add(mod);
+                if (keyIdx == 0 && expectedMods.contains(mod)) {
+                    modsBeforeFirstKey.add(mod);
+                }
+            }
+            if (keyIdx < expectedKeys.size() && expectedKeys.get(keyIdx).equals(held)) {
+                keyIdx++;
+            }
+        }
+        if (keyIdx != expectedKeys.size()) return false;
+        for (Modifier mod : expectedMods) {
+            if (!modsBeforeFirstKey.contains(mod) && presentPhysicalMods.contains(mod)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public static boolean extendsShortcut(Shortcut shorter, Shortcut longer) {
-        return longer.size() > shorter.size() && longer.keys().containsAll(shorter.keys())
-            && longer.modifiers().containsAll(shorter.modifiers());
+        return extendsShortcut(shorter, longer, false);
+    }
+
+    public static boolean extendsShortcut(Shortcut shorter, Shortcut longer, boolean strictOrder) {
+        if (longer.size() <= shorter.size()) return false;
+        if (!strictOrder) {
+            return longer.keys().containsAll(shorter.keys())
+                && longer.modifiers().containsAll(shorter.modifiers());
+        }
+        // Pure modifier prefix (e.g. Left Ctrl before Ctrl+A)
+        if (!longer.modifiers().isEmpty() && longer.modifiers().containsAll(shorter.modifiers())) {
+            boolean allShorterKeysAreRequiredMods = true;
+            for (String key : shorter.keys()) {
+                Modifier mod = modifierOfKey(key);
+                if (mod == null || !longer.modifiers().contains(mod)) {
+                    allShorterKeysAreRequiredMods = false;
+                    break;
+                }
+            }
+            if (allShorterKeysAreRequiredMods) return true;
+        }
+        // Strict key-list prefix with identical generic modifiers (e.g. A before A+B, Ctrl+A before Ctrl+A+B)
+        if (!shorter.modifiers().equals(longer.modifiers())) return false;
+        List<String> shortKeys = shorter.keys();
+        List<String> longKeys = longer.keys();
+        if (longKeys.size() <= shortKeys.size()) return false;
+        for (int i = 0; i < shortKeys.size(); i++) {
+            if (!shortKeys.get(i).equals(longKeys.get(i))) return false;
+        }
+        return true;
+    }
+
+    private static Modifier modifierOfKey(String key) {
+        if (key == null) return null;
+        String side = key.replace("key.keyboard.left.", "").replace("key.keyboard.right.", "");
+        return switch (side) {
+            case "control" -> Modifier.CTRL;
+            case "alt" -> Modifier.ALT;
+            case "shift" -> Modifier.SHIFT;
+            case "win", "super" -> Modifier.SUPER;
+            default -> null;
+        };
     }
 
     private void begin(Activation action) {
@@ -201,7 +283,7 @@ public final class InputDispatcher {
 
     public boolean hasWaitingBinding(String key, Set<String> held, Set<Modifier> modifiers) {
         return active.values().stream().anyMatch(action -> action.waitUntil != 0
-            && action.binding.shortcut().matches(key, held, modifiers));
+            && matchesShortcut(action.binding.shortcut(), key, held, modifiers, strictOrder));
     }
 
     public boolean release(String key, Set<Modifier> modifiers) {

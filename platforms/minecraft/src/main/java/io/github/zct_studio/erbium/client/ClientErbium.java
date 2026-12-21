@@ -5,10 +5,11 @@ package io.github.zct_studio.erbium.client;
 
 import io.github.zct_studio.erbium.api.KeyContext;
 import io.github.zct_studio.erbium.compats.emi.EmiKeys;
-import io.github.zct_studio.erbium.compats.muonium.MuoniumTitle;
+import io.github.zct_studio.erbium.compats.muonium.MuoniumCompat;
 import io.github.zct_studio.erbium.compats.jei.JeiKeys;
 import io.github.zct_studio.erbium.compats.kuma.KumaKeys;
 import io.github.zct_studio.erbium.compats.malilib.MaLiLibKeys;
+import io.github.zct_studio.erbium.compats.modernui.ModernUiCompat;
 import io.github.zct_studio.erbium.compats.rei.ReiKeys;
 import io.github.zct_studio.erbium.compats.amecs.AmecsKeys;
 import io.github.zct_studio.erbium.compats.ipn.IpnKeys;
@@ -49,6 +50,8 @@ import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
 import net.minecraft.client.input.InputWithModifiers;
 //? end
 import net.minecraft.network.chat.Component;
+import io.github.zct_studio.erbium.core.ErbiumLog;
+import io.github.zct_studio.erbium.MinecraftLog;
 
 public final class ClientErbium {
     static final String SCREEN_VANILLA_CONTROLS = "erbium:vanilla_controls";
@@ -114,6 +117,7 @@ public final class ClientErbium {
             case "scancode.285" -> "key.keyboard.right.control";
             case "scancode.56" -> "key.keyboard.left.alt";
             case "scancode.312" -> "key.keyboard.right.alt";
+            case "scancode.118" -> "key.keyboard.f24";
             default -> key;
         };
     }
@@ -189,6 +193,8 @@ public final class ClientErbium {
 
     private final Minecraft minecraft;
     private final ClientConfig config;
+    private final ErbiumUserData userData = new ErbiumUserData();
+    private boolean seasonalAchievementsChecked;
     final ThirdPartyProfiles thirdParty;
 //? if mc >= 1.20.3
     private static final SystemToast.SystemToastId PROFILE_SWITCH_TOAST = new SystemToast.SystemToastId();
@@ -210,7 +216,7 @@ public final class ClientErbium {
     private final InputDispatcher managerDispatcher = new InputDispatcher();
     private Set<String> redirectedDebugKeys;
     private final Map<KeyMapping, Integer> redirectedMappings = new HashMap<>();
-    private final Set<String> physicalKeys = new HashSet<>();
+    private final Set<String> physicalKeys = new java.util.LinkedHashSet<>();
     private final Set<String> consumedKeys = new HashSet<>();
     private Screen vanillaFallback;
     private boolean pendingEscape;
@@ -235,6 +241,7 @@ public final class ClientErbium {
     private long bindingResetCount;
 
     private ClientErbium(Minecraft minecraft) {
+        MinecraftLog.install();
         this.minecraft = minecraft;
         remote = new ClientRemoteBindings(minecraft, this);
         external = new ExternalBindings(() -> minecraft.player == null ? null : minecraft.player.getUUID());
@@ -269,7 +276,7 @@ public final class ClientErbium {
             minecraft.execute(() -> {
                 scanningProfiles = false;
                 profileImportFinished(error == null ? null : Component.translatable("erbium.save_failed", error.getCause().getMessage()));
-                if (error != null) System.getLogger(ClientErbium.class.getName()).log(System.Logger.Level.WARNING, error.getMessage(), error);
+                if (error != null) ErbiumLog.warn(error.getMessage(), error);
             });
         });
     }
@@ -445,45 +452,27 @@ public final class ClientErbium {
             return true;
         }
         boolean gameplay = active == null && minecraft.player != null;
+        if (!(active instanceof ErbiumScreen) && ErbiumAchievements.isF24Key(key)
+                && !hasAchievement(ErbiumAchievements.LEGENDARY_F24.id())
+                && hasAnyBoundKey(ErbiumAchievements.F24_KEY)) {
+            unlockAchievement(ErbiumAchievements.LEGENDARY_F24);
+        }
         EnumSet<Modifier> held = input;
         syncDebugModifier(held);
         Shortcut manager = config.liveValues().manager();
-        if (!(active instanceof ErbiumScreen) && manager != null && manager.matches(key, physicalKeys, held)) {
+        boolean strictOrder = config.liveValues().conflicts().triggers().strictOrder();
+        if (!(active instanceof ErbiumScreen) && manager != null
+                && InputDispatcher.matchesShortcut(manager, key, physicalKeys, held, strictOrder)) {
             pendingEscape = false;
             consumedKeys.add(key);
             var binding = new InputDispatcher.Binding("manager", manager, liveGesture("manager"), () -> {
+                ErbiumAchievements.checkShortcutTriggered(this, manager);
                 Screen parent = currentScreen();
                 resetBindings();
                 screen(new ErbiumScreen(this, parent, null));
             }, () -> {});
             managerDispatcher.press(key, physicalKeys, held, null, () -> {}, List.of(binding), now);
             return true;
-        }
-        if (canOpenMuonium(active) && MuoniumTitle.available()) {
-            List<InputDispatcher.Binding> musicBindings = new ArrayList<>();
-            for (KeyMapping mapping : KeyMappingMixin.erbium$all().values()) {
-                String name = mapping.getName();
-                if (!name.startsWith("key.muonium.")) continue;
-                if (minecraft.player == null && (name.endsWith(".ambient_now") || name.endsWith(".speaker_place"))) continue;
-                String ref = "minecraft:" + name;
-                Shortcut nativeBinding = AmecsKeys.display(mapping, mappingShortcut(mapping, false), false);
-                Shortcut binding = liveShortcut(ref, nativeBinding);
-                if (binding == null || !binding.matches(key, physicalKeys, held)) continue;
-                if (name.endsWith(".quick_search") && binding.equals(mappingShortcut(mapping, true))
-                    && !held.contains(Modifier.CTRL)) continue;
-                musicBindings.add(new InputDispatcher.Binding(ref, binding, liveGesture(ref), () -> {
-                    if (currentScreen() != active || !canOpenMuonium(active)) return;
-                    MuoniumTitle.activate(name, minecraft.player != null);
-                    if (MuoniumTitle.owns(currentScreen())) {
-                        muoniumParent = active;
-                        muoniumLevel = minecraft.level;
-                    }
-                }, () -> {}));
-            }
-            if (!musicBindings.isEmpty() && dispatcher.press(key, physicalKeys, held, null, () -> {}, musicBindings, now)) {
-                consumedKeys.add(key);
-                return true;
-            }
         }
         if (active instanceof ErbiumScreen menu) {
             if (!menu.acceptsProfileShortcuts()) return false;
@@ -498,6 +487,12 @@ public final class ClientErbium {
             return true;
         }
         List<InputDispatcher.Binding> bindings = bindings(key, held, gameplay, active);
+        Shortcut debugMod = activeDebugChordModifier(key, held);
+        if (debugMod != null && !bindings.isEmpty()) {
+            bindings = bindings.stream()
+                .filter(binding -> shortcutCovers(binding.shortcut(), debugMod))
+                .toList();
+        }
         if (!bindings.isEmpty()) {
             long resetCount = bindingResetCount;
             List<PendingSynthetic> previousPending = pendingSyntheticEvents;
@@ -529,21 +524,22 @@ public final class ClientErbium {
         return false;
     }
 
-    private static boolean canOpenMuonium(Screen screen) {
-        return screen != null && !(screen instanceof ErbiumScreen) && !MuoniumTitle.owns(screen)
-            && !(screen instanceof net.minecraft.client.gui.screens.ChatScreen)
-            && !(screen.getFocused() instanceof net.minecraft.client.gui.components.EditBox box && box.canConsumeInput());
+    public boolean isErbiumScreenOpen() {
+        return currentScreen() instanceof ErbiumScreen;
     }
 
     private boolean shouldConsumeKeyPress(boolean gameplay, String key, Set<Modifier> held, List<InputDispatcher.Binding> bindings) {
         if (dispatcher.hasWaitingBinding(key, physicalKeys, held) || !gameplay || key.equals(Shortcut.ESCAPE) || WHEEL_KEYS.contains(key)) return true;
+        boolean strictOrder = config.liveValues().conflicts().triggers().strictOrder();
         for (var binding : bindings) {
-            if (!binding.shortcut().matches(key, physicalKeys, held)) continue;
+            if (!InputDispatcher.matchesShortcut(binding.shortcut(), key, physicalKeys, held, strictOrder)) continue;
             if (!binding.id().startsWith("minecraft:")) return true;
             if (binding.gesture() != Gesture.SINGLE) return true;
             boolean createKey = isCreateKey(binding.id().substring("minecraft:".length()));
             if (!createKey && (binding.shortcut().size() != 1 || !binding.shortcut().modifiers().isEmpty())) return true;
             KeyMapping mapping = KeyMappingMixin.erbium$all().get(binding.id().substring("minecraft:".length()));
+            if (ModernUiCompat.isOpenCenter(mapping) && ModernUiCompat.available()) return true;
+            if (MuoniumCompat.isManagedByErbium(mapping, isCustomVanilla(mapping))) return true;
             // An event-driven mod can match both the synthetic event and the physical override.
             if (!createKey && binding.shortcut().size() == 1 && binding.shortcut().modifiers().isEmpty()
                     && hasVanillaOverride(mapping) && !isVanillaMinecraftMapping(mapping)
@@ -612,9 +608,14 @@ public final class ClientErbium {
                 dynamicInputs.add(mapping);
                 continue;
             }
-            Shortcut current = liveShortcut(ref, mappingShortcut(mapping, false));
+            Shortcut nativeBinding = MuoniumCompat.effectiveNativeShortcut(mapping,
+                ModernUiCompat.effectiveNativeShortcut(mapping, mappingShortcut(mapping, false)), false);
+            Shortcut current = liveShortcut(ref, nativeBinding);
             if (current == null) continue;
-            var binding = new VanillaInput(mapping, ref, current, trigger, isCustomVanilla(mapping));
+            boolean custom = isCustomVanilla(mapping)
+                || (ModernUiCompat.isOpenCenter(mapping) && ModernUiCompat.available())
+                || (MuoniumCompat.isQuickSearch(mapping) && MuoniumCompat.available());
+            var binding = new VanillaInput(mapping, ref, current, trigger, custom);
             Set<String> keys = new HashSet<>(current.keys());
             if (!current.modifiers().isEmpty()) {
                 var held = Set.copyOf(current.keys());
@@ -630,7 +631,9 @@ public final class ClientErbium {
         List<InputDispatcher.Binding> result = new ArrayList<>();
         if (gameplay) result.addAll(customCandidates(key));
 
-        boolean preferLonger = config.liveValues().conflicts().triggers().preferLonger();
+        var triggerOpts = config.liveValues().conflicts().triggers();
+        boolean preferLonger = triggerOpts.preferLonger();
+        boolean strictOrder = triggerOpts.strictOrder();
         refreshInputIndex();
         List<VanillaInput> candidates = inputIndex.getOrDefault(key, List.of());
         if (!dynamicInputs.isEmpty()) {
@@ -638,7 +641,7 @@ public final class ClientErbium {
             for (KeyMapping mapping : dynamicInputs) {
                 String ref = "minecraft:" + mapping.getName();
                 Shortcut shortcut = KumaKeys.shortcut(mapping, false);
-                if (shortcut != null && (shortcut.matches(key, physicalKeys, held) || preferLonger
+                if (shortcut != null && (InputDispatcher.matchesShortcut(shortcut, key, physicalKeys, held, strictOrder) || preferLonger
                         && shortcut.matches(key, Set.copyOf(shortcut.keys()), shortcut.modifiers()))) {
                     candidates.add(new VanillaInput(mapping, ref, shortcut, liveGesture(ref), isCustomVanilla(mapping)));
                 }
@@ -646,19 +649,20 @@ public final class ClientErbium {
             candidates.sort(java.util.Comparator.comparing(VanillaInput::ref));
         }
         var vanilla = new ArrayList<InputDispatcher.Binding>();
-        boolean customMatch = result.stream().anyMatch(binding -> binding.shortcut().matches(key, physicalKeys, held));
+        boolean customMatch = result.stream().anyMatch(binding ->
+            InputDispatcher.matchesShortcut(binding.shortcut(), key, physicalKeys, held, strictOrder));
         for (VanillaInput input : candidates) {
             if (!gameplay && (!input.custom() || !canTriggerGlobal(input.mapping(), active))) continue;
-            boolean matches = input.shortcut().matches(key, physicalKeys, held);
+            boolean matches = InputDispatcher.matchesShortcut(input.shortcut(), key, physicalKeys, held, strictOrder);
             if (!matches && !preferLonger) continue;
             add(vanilla, input.ref(), input.shortcut(), new Action.KeyState(), null, input.mapping(), input.trigger());
             customMatch |= matches && input.custom();
         }
         if (preferLonger && !customMatch) {
             for (var shortBinding : vanilla) {
-                if (!shortBinding.shortcut().matches(key, physicalKeys, held)) continue;
+                if (!InputDispatcher.matchesShortcut(shortBinding.shortcut(), key, physicalKeys, held, strictOrder)) continue;
                 if (java.util.stream.Stream.concat(vanilla.stream(), result.stream()).anyMatch(longer ->
-                        InputDispatcher.extendsShortcut(shortBinding.shortcut(), longer.shortcut()))) {
+                        InputDispatcher.extendsShortcut(shortBinding.shortcut(), longer.shortcut(), strictOrder))) {
                     customMatch = true;
                     break;
                 }
@@ -694,7 +698,11 @@ public final class ClientErbium {
                 if (shortcut == null) continue;
                 if (profileShortcuts.containsKey(ref)) {
                     var state = binding.state();
-                    bindings.add(new InputDispatcher.Binding(ref, shortcut, Gesture.SINGLE, state::press, state::release,
+                    Runnable onPress = ErbiumAchievements.tracksTrigger(shortcut) ? () -> {
+                        ErbiumAchievements.checkShortcutTriggered(this, shortcut);
+                        state.press();
+                    } : state::press;
+                    bindings.add(new InputDispatcher.Binding(ref, shortcut, Gesture.SINGLE, onPress, state::release,
                         order -> {
                             if (state.consumeClicks() > 0) profilePresses.offer(ref, order);
                         }));
@@ -728,11 +736,17 @@ public final class ClientErbium {
             if (!remote.selected(definition.key())) continue;
             var shortcut = remote.shortcut(definition);
             if (shortcut == null) continue;
-            var gesture = Gesture.valueOf(definition.defaultTrigger().name());
+            var gesture = remote.gesture(definition);
             String ref = "remote:" + definition.key();
             switch (definition.kind()) {
-                case CALLBACK -> result.add(new InputDispatcher.Binding(ref, shortcut, gesture,
-                    () -> remote.input(definition.key(), true), () -> remote.input(definition.key(), false)));
+                case CALLBACK -> {
+                    Runnable onPress = ErbiumAchievements.tracksTrigger(shortcut) ? () -> {
+                        ErbiumAchievements.checkShortcutTriggered(this, shortcut);
+                        remote.input(definition.key(), true);
+                    } : () -> remote.input(definition.key(), true);
+                    result.add(new InputDispatcher.Binding(ref, shortcut, gesture,
+                        onPress, () -> remote.input(definition.key(), false)));
+                }
                 case COMMAND -> add(result, ref, shortcut, new Action.Command(definition.action().substring(1)), null, null, gesture);
                 case REDIRECT -> add(result, ref, shortcut, new Action.Macro(definition.action()), null, null, gesture);
             }
@@ -779,10 +793,11 @@ public final class ClientErbium {
         if (defaults == null) return false;
         Shortcut current = ref.equals(SCREEN_VANILLA_CONTROLS) ? defaults : liveShortcut(ref, defaults);
         if (current == null) return false;
-        Set<String> heldKeys = new HashSet<>(physicalKeys);
+        Set<String> heldKeys = new java.util.LinkedHashSet<>(physicalKeys);
         heldKeys.add(key);
         EnumSet<Modifier> held = input != null ? modifiers(input) : currentModifiers();
-        return current.matches(key, heldKeys, held);
+        boolean strictOrder = config.liveValues().conflicts().triggers().strictOrder();
+        return InputDispatcher.matchesShortcut(current, key, heldKeys, held, strictOrder);
     }
     //? else
 //?~     boolean matchesScreenShortcut(String ref, String key, int modifiers) {
@@ -790,10 +805,11 @@ public final class ClientErbium {
 //?~         if (defaults == null) return false;
 //?~         Shortcut current = ref.equals(SCREEN_VANILLA_CONTROLS) ? defaults : liveShortcut(ref, defaults);
 //?~         if (current == null) return false;
-//?~         Set<String> heldKeys = new HashSet<>(physicalKeys);
+//?~         Set<String> heldKeys = new java.util.LinkedHashSet<>(physicalKeys);
 //?~         heldKeys.add(key);
 //?~         EnumSet<Modifier> held = modifiers >= 0 ? modifiers(modifiers) : currentModifiers();
-//?~         return current.matches(key, heldKeys, held);
+//?~         boolean strictOrder = config.liveValues().conflicts().triggers().strictOrder();
+//?~         return InputDispatcher.matchesShortcut(current, key, heldKeys, held, strictOrder);
 //?~     }
     //? end
 
@@ -823,10 +839,11 @@ public final class ClientErbium {
         Shortcut fallback = KumaKeys.isManaged(mapping) ? KumaKeys.shortcut(mapping, false) : mappingShortcut(mapping, false);
         Shortcut current = KumaKeys.isManaged(mapping) ? fallback : liveShortcut(id, fallback);
         if (current == null) return false;
-        Set<String> heldKeys = new HashSet<>(redirectedDebugKeys == null ? physicalKeys : redirectedDebugKeys);
+        Set<String> heldKeys = new java.util.LinkedHashSet<>(redirectedDebugKeys == null ? physicalKeys : redirectedDebugKeys);
         heldKeys.add(key);
         EnumSet<Modifier> held = input != null ? modifiers(input) : currentModifiers();
-        return current.matches(key, heldKeys, held);
+        boolean strictOrder = redirectedDebugKeys == null && config.liveValues().conflicts().triggers().strictOrder();
+        return InputDispatcher.matchesShortcut(current, key, heldKeys, held, strictOrder);
     }
     //? else
 //?~     public boolean matchesVanilla(KeyMapping mapping, String key, int modifiers) {
@@ -835,19 +852,21 @@ public final class ClientErbium {
 //?~         Shortcut fallback = KumaKeys.isManaged(mapping) ? KumaKeys.shortcut(mapping, false) : mappingShortcut(mapping, false);
 //?~         Shortcut current = KumaKeys.isManaged(mapping) ? fallback : liveShortcut(id, fallback);
 //?~         if (current == null) return false;
-//?~         Set<String> heldKeys = new HashSet<>(redirectedDebugKeys == null ? physicalKeys : redirectedDebugKeys);
+//?~         Set<String> heldKeys = new java.util.LinkedHashSet<>(redirectedDebugKeys == null ? physicalKeys : redirectedDebugKeys);
 //?~         heldKeys.add(key);
 //?~         EnumSet<Modifier> held = modifiers >= 0 ? modifiers(modifiers) : currentModifiers();
-//?~         return current.matches(key, heldKeys, held);
+//?~         boolean strictOrder = redirectedDebugKeys == null && config.liveValues().conflicts().triggers().strictOrder();
+//?~         return InputDispatcher.matchesShortcut(current, key, heldKeys, held, strictOrder);
 //?~     }
     //? end
 
     public boolean matchesNativeVanilla(KeyMapping mapping, String keyName) {
         Shortcut nativeShortcut = KumaKeys.isManaged(mapping) ? KumaKeys.shortcut(mapping, false) : mappingShortcut(mapping, false);
         if (nativeShortcut == null) return false;
-        Set<String> heldKeys = new HashSet<>(redirectedDebugKeys == null ? physicalKeys : redirectedDebugKeys);
+        Set<String> heldKeys = new java.util.LinkedHashSet<>(redirectedDebugKeys == null ? physicalKeys : redirectedDebugKeys);
         heldKeys.add(keyName);
-        return nativeShortcut.matches(keyName, heldKeys, currentModifiers());
+        boolean strictOrder = redirectedDebugKeys == null && config.liveValues().conflicts().triggers().strictOrder();
+        return InputDispatcher.matchesShortcut(nativeShortcut, keyName, heldKeys, currentModifiers(), strictOrder);
     }
 
     private EnumSet<Modifier> currentModifiers() {
@@ -907,6 +926,41 @@ public final class ClientErbium {
     }
     //? end
 
+    private static final Set<String> LEGACY_DEBUG_KEYS = Set.of(
+        "key.keyboard.a", "key.keyboard.b", "key.keyboard.c", "key.keyboard.d",
+        "key.keyboard.f", "key.keyboard.g", "key.keyboard.h", "key.keyboard.i",
+        "key.keyboard.l", "key.keyboard.n", "key.keyboard.p", "key.keyboard.q",
+        "key.keyboard.s", "key.keyboard.t", "key.keyboard.1", "key.keyboard.2",
+        "key.keyboard.3", "key.keyboard.f4", "key.keyboard.f6", Shortcut.ESCAPE
+    );
+
+    private Shortcut activeDebugChordModifier(String key, Set<Modifier> held) {
+        KeyMapping modifier = debugModifier();
+        if (modifier != null) {
+            Shortcut modShortcut = liveShortcut("minecraft:" + modifier.getName(), mappingShortcut(modifier, false));
+            if (modShortcut == null || !modShortcut.isHeld(physicalKeys, held)) return null;
+            if (modShortcut.matches(key, physicalKeys, held)) return null;
+            if (Shortcut.ESCAPE.equals(key)) return modShortcut;
+            KeyMapping overlay = debugOverlay();
+            for (KeyMapping mapping : KeyMappingMixin.erbium$all().values()) {
+                if (mapping == modifier || mapping == overlay) continue;
+                if (!mapping.getName().startsWith("key.debug.")) continue;
+                Shortcut debugKey = liveShortcut("minecraft:" + mapping.getName(), mappingShortcut(mapping, false));
+                if (debugKey != null && debugKey.matches(key, physicalKeys, held)) return modShortcut;
+            }
+            return null;
+        }
+        if (physicalKeys.contains("key.keyboard.f3") && !"key.keyboard.f3".equals(key)
+                && LEGACY_DEBUG_KEYS.contains(key)) {
+            return new Shortcut("key.keyboard.f3", Set.of());
+        }
+        return null;
+    }
+
+    private static boolean shortcutCovers(Shortcut candidate, Shortcut required) {
+        return BindingConflict.Chord.of(candidate).covers(BindingConflict.Chord.of(required));
+    }
+
     private void syncDebugModifier(Set<Modifier> held) {
         KeyMapping modifier = debugModifier();
         if (modifier == null || isRedirected(modifier) || !isCustomVanilla(modifier)) return;
@@ -946,6 +1000,12 @@ public final class ClientErbium {
     }
 
     private boolean canTriggerGlobal(KeyMapping mapping, Screen active) {
+        if (ModernUiCompat.isOpenCenter(mapping) && ModernUiCompat.available()) {
+            return !(active instanceof ErbiumScreen) && ModernUiCompat.canOpen(active);
+        }
+        if (MuoniumCompat.isManagedByErbium(mapping, isCustomVanilla(mapping))) {
+            return MuoniumCompat.canTrigger(mapping, minecraft, active);
+        }
         if (!isGlobalKey(mapping)) return false;
         if (!mapping.getName().equals("key.friends") || active == null) return true;
         if (active.getFocused() instanceof net.minecraft.client.gui.components.EditBox box && box.canConsumeInput()) return false;
@@ -1018,6 +1078,22 @@ public final class ClientErbium {
             if (state != null) {
                 press = state::press;
                 release = state::release;
+            } else if (ModernUiCompat.isOpenCenter(mapping) && ModernUiCompat.available()) {
+                press = () -> {
+                    Screen active = currentScreen();
+                    if (!(active instanceof ErbiumScreen) && ModernUiCompat.canOpen(active)) {
+                        resetBindings();
+                        ModernUiCompat.openCenter(minecraft);
+                    }
+                };
+                release = () -> {};
+            } else if (MuoniumCompat.isManagedByErbium(mapping, isCustomVanilla(mapping))) {
+                press = () -> {
+                    if (MuoniumCompat.canTrigger(mapping, minecraft, currentScreen())) {
+                        MuoniumCompat.trigger(mapping);
+                    }
+                };
+                release = () -> {};
             } else if (isGlobalKey(mapping)) {
                 press = () -> triggerGlobal(mapping);
                 release = () -> {};
@@ -1036,7 +1112,12 @@ public final class ClientErbium {
                 };
             }
         }
-        result.add(new InputDispatcher.Binding(id, shortcut, trigger, press, release));
+        Runnable basePress = press;
+        Runnable onPress = ErbiumAchievements.tracksTrigger(shortcut) ? () -> {
+            ErbiumAchievements.checkShortcutTriggered(this, shortcut);
+            basePress.run();
+        } : basePress;
+        result.add(new InputDispatcher.Binding(id, shortcut, trigger, onPress, release));
     }
 
     private static List<String> macroTargets(Shortcut shortcut) {
@@ -1259,7 +1340,6 @@ public final class ClientErbium {
 
     public boolean isRedirected(KeyMapping mapping) { return redirectedMappings.containsKey(mapping); }
 
-    private static final org.slf4j.Logger NETWORK_LOGGER = com.mojang.logging.LogUtils.getLogger();
     private net.minecraft.network.Connection advertisementConnection;
     private boolean advertised;
     private int advertisementAttempts;
@@ -1289,23 +1369,17 @@ public final class ClientErbium {
             advertised = true;
         } catch (RuntimeException failure) {
             nextAdvertisementAttempt = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(1);
-            if (advertisementAttempts == 3) NETWORK_LOGGER.warn("Cannot advertise the Erbium binding channel", failure);
+            if (advertisementAttempts == 3) ErbiumLog.warn("Cannot advertise the Erbium binding channel", failure);
         }
     }
 
-    private Screen muoniumParent;
-    private Object muoniumLevel;
-
     public void tick() {
-        if (minecraft.options != null) initializeThirdParty();
-        if (muoniumParent != null && !MuoniumTitle.owns(currentScreen())) {
-            Screen parent = muoniumParent;
-            muoniumParent = null;
-            boolean sameLevel = muoniumLevel == minecraft.level;
-            muoniumLevel = null;
-            if (sameLevel && (currentScreen() == null || currentScreen() instanceof TitleScreen)
-                && currentScreen() != parent) screen(parent);
+        if (minecraft.options != null) {
+            initializeThirdParty();
+            checkSeasonalAchievements();
         }
+        ErbiumToast.flushPendingSound(minecraft);
+        if (!MuoniumCompat.isDispatchPatched()) MuoniumCompat.patchDispatch();
         var listener = minecraft.getConnection();
         if (listener == null) {
             advertiseChannel(null);
@@ -1366,7 +1440,8 @@ public final class ClientErbium {
     private static boolean isCustomVanilla(KeyMapping mapping, ClientConfig.Values values) {
         String id = "minecraft:" + mapping.getName();
         return values.gestures().getOrDefault(id, Gesture.SINGLE) != Gesture.SINGLE
-            || values.overrides().containsKey(id) && !KumaKeys.isManaged(mapping);
+            || values.overrides().containsKey(id) && !KumaKeys.isManaged(mapping)
+            || (MuoniumCompat.isQuickSearch(mapping) && MuoniumCompat.available());
     }
 
     public boolean overrideVanillaDisplay() {
@@ -1432,6 +1507,12 @@ public final class ClientErbium {
         return current.isHeld(physicalKeys, currentModifiers());
     }
 
+    public boolean isVanillaShortcutPhysicallyHeld(KeyMapping mapping) {
+        String id = "minecraft:" + mapping.getName();
+        Shortcut current = liveShortcut(id, mappingShortcut(mapping, false));
+        return current != null && current.isHeld(physicalKeys, currentModifiers());
+    }
+
     public InputConstants.Key vanillaOverrideKey(KeyMapping mapping) {
         Shortcut current = vanillaOverrideShortcut(mapping);
         if (current != null && current.size() == 1 && current.modifiers().isEmpty()) {
@@ -1493,9 +1574,10 @@ public final class ClientErbium {
 
     List<Row> remoteRows() {
         return remote.definitions().stream().map(definition -> {
-            var trigger = Gesture.valueOf(definition.defaultTrigger().name());
+            var defaultTrigger = Gesture.valueOf(definition.defaultTrigger().name());
+            var trigger = remote.gesture(definition);
             return new Row("remote:" + definition.key(), definition.name(), definition.category(),
-                remote.shortcut(definition), definition.defaultShortcut(), null, null, trigger, trigger,
+                remote.shortcut(definition), definition.defaultShortcut(), null, null, trigger, defaultTrigger,
                 null, null, null, definition.context());
         }).toList();
     }
@@ -1643,8 +1725,10 @@ public final class ClientErbium {
             current = KumaKeys.shortcut(mapping, false);
             defaults = KumaKeys.shortcut(mapping, true);
         } else {
-            current = AmecsKeys.display(mapping, mappingShortcut(mapping, false), false);
-            defaults = AmecsKeys.display(mapping, mappingShortcut(mapping, true), true);
+            current = MuoniumCompat.effectiveNativeShortcut(mapping,
+                ModernUiCompat.effectiveNativeShortcut(mapping, AmecsKeys.display(mapping, mappingShortcut(mapping, false), false)), false);
+            defaults = MuoniumCompat.effectiveNativeShortcut(mapping,
+                ModernUiCompat.effectiveNativeShortcut(mapping, AmecsKeys.display(mapping, mappingShortcut(mapping, true), true)), true);
         }
         //? if mc >= 1.21.9
         String categoryLabel = mapping.getCategory().label().getString();
@@ -1743,6 +1827,12 @@ public final class ClientErbium {
 
     void saveGesture(Row row) throws IOException {
         if (row.hasFixedTrigger()) return;
+        if (row.ref().startsWith("remote:")) {
+            Gesture next = Gesture.values()[(row.gesture().ordinal() + 1) % Gesture.values().length];
+            remote.editGesture(row.ref().substring("remote:".length()), next, row.defaultGesture());
+            resetBindings();
+            return;
+        }
         if (row.malilib() != null) {
             var settings = thirdParty.maLiLibSettings(row);
             thirdParty.maLiLibSettings(row, settings.withActivateOn(settings.activateOn().next()));
@@ -1772,8 +1862,7 @@ public final class ClientErbium {
         try {
             syncProfileShortcuts(profiles.cards());
         } catch (IOException | IllegalArgumentException failure) {
-            System.getLogger(ClientErbium.class.getName()).log(System.Logger.Level.WARNING,
-                "Could not load Erbium profile shortcuts", failure);
+            ErbiumLog.warn("Could not load Erbium profile shortcuts", failure);
         }
     }
 
@@ -1820,8 +1909,7 @@ public final class ClientErbium {
             showProfileShortcutToast(Translations.label("profiles.switched_to"), name);
         } catch (IOException | IllegalArgumentException failure) {
             showProfileShortcutToast(Translations.label("profiles.switch_failed"), Component.literal(target.name()));
-            System.getLogger(ClientErbium.class.getName()).log(System.Logger.Level.WARNING,
-                "Could not switch Erbium profile to " + target.id(), failure);
+            ErbiumLog.warn("Could not switch Erbium profile to " + target.id(), failure);
         }
     }
 
@@ -1893,6 +1981,92 @@ public final class ClientErbium {
     void setSaveThirdParty(boolean value) throws IOException { config.setSaveThirdParty(value); }
     boolean rememberCategoryCollapse() { return config.rememberCategoryCollapse(); }
     void setRememberCategoryCollapse(boolean value) throws IOException { config.setRememberCategoryCollapse(value); }
+
+    boolean hasAchievement(String id) { return userData.hasAchievement(id); }
+    String achievementUnlockedAt(String id) { return userData.achievementUnlockedAt(id); }
+    int unlockedAchievementCount() { return userData.unlockedAchievementCount(); }
+    boolean hasTheme(String id) { return userData.hasTheme(id); }
+    int unlockedThemeCount() { return userData.unlockedThemeCount(); }
+
+    ErbiumTheme activeTheme() {
+        String id = config.selectedTheme();
+        return hasTheme(id) ? ErbiumThemes.byId(id) : ErbiumThemes.defaultTheme();
+    }
+
+    void selectTheme(String id) throws IOException {
+        if (!hasTheme(id)) return;
+        config.setSelectedTheme(id);
+    }
+
+    boolean themeDecorations() { return config.themeDecorations(); }
+    void setThemeDecorations(boolean value) throws IOException { config.setThemeDecorations(value); }
+    boolean tooltipShowBindings() { return config.tooltipShowBindings(); }
+    void setTooltipShowBindings(boolean value) throws IOException { config.setTooltipShowBindings(value); }
+
+    boolean unlockAchievement(ErbiumAchievement achievement) {
+        if (achievement == null) return false;
+        java.time.Instant now = java.time.Instant.now();
+        boolean isTimeTravel = ErbiumAchievements.TIME_TRAVEL.id().equals(achievement.id());
+        java.time.Instant previousLatest = isTimeTravel
+            ? null : userData.latestAchievementTimeExcluding(ErbiumAchievements.TIME_TRAVEL.id());
+        if (!userData.recordAchievement(achievement.id(), now)) return false;
+        ErbiumToast.show(minecraft, ErbiumToast.achievement(achievement));
+        if (achievement.unlocksThemeId() != null) {
+            ErbiumTheme theme = ErbiumThemes.byId(achievement.unlocksThemeId());
+            if (theme.id().equals(achievement.unlocksThemeId()) && userData.recordTheme(theme.id())) {
+                ErbiumToast.show(minecraft, ErbiumToast.theme(theme));
+            }
+        }
+        if (!isTimeTravel && previousLatest != null && now.isBefore(previousLatest)) {
+            unlockAchievement(ErbiumAchievements.TIME_TRAVEL);
+        }
+        return true;
+    }
+
+    private void checkSeasonalAchievements() {
+        if (seasonalAchievementsChecked) return;
+        seasonalAchievementsChecked = true;
+        ErbiumAchievements.checkStartup(this);
+    }
+
+    private boolean hasAnyBoundKey(String targetKey) {
+        var values = config.liveValues();
+        if (values.manager() != null && values.manager().keys().contains(targetKey)) return true;
+        for (var user : values.users()) {
+            if (user.shortcut() != null && user.shortcut().keys().contains(targetKey)) return true;
+        }
+        for (String raw : values.overrides().values()) {
+            if (raw != null && raw.contains(targetKey)) {
+                try {
+                    if (Shortcut.parse(raw).keys().contains(targetKey)) return true;
+                } catch (IllegalArgumentException ignored) {
+                }
+            }
+        }
+        for (KeyMapping mapping : KeyMappingMixin.erbium$all().values()) {
+            String ref = "minecraft:" + mapping.getName();
+            if (values.overrides().containsKey(ref)) continue;
+            Shortcut current = KumaKeys.isManaged(mapping)
+                ? KumaKeys.shortcut(mapping, false)
+                : mappingShortcut(mapping, false);
+            if (current != null && current.keys().contains(targetKey)) return true;
+        }
+        for (String ref : profileShortcuts.keySet()) {
+            Shortcut sc = config.profileShortcut(ref);
+            if (sc != null && sc.keys().contains(targetKey)) return true;
+        }
+        for (var def : remote.definitions()) {
+            if (!remote.selected(def.key())) continue;
+            Shortcut sc = remote.shortcut(def);
+            if (sc != null && sc.keys().contains(targetKey)) return true;
+        }
+        return false;
+    }
+
+    // [CHRISTMAS_1_4_0] START
+    boolean christmasGreetingShown() { return config.christmasGreetingShown(); }
+    void setChristmasGreetingShown(boolean value) throws IOException { config.setChristmasGreetingShown(value); }
+    // [CHRISTMAS_1_4_0] END
     boolean categoryCollapsed(String id, boolean defaultValue) { return config.categoryCollapsed(id, defaultValue); }
     void saveCategoryCollapsed(String id, boolean collapsed) throws IOException {
         config.saveCategoryCollapsed(id, collapsed);
@@ -1918,6 +2092,7 @@ public final class ClientErbium {
     private void initializeThirdParty() {
         if (initializedThirdParty) return;
         initializedThirdParty = true;
+        MuoniumCompat.patchDispatch();
         try {
             if (config.initializeThirdParty()) {
                 thirdParty.restore(rows(true), true);
@@ -1927,8 +2102,7 @@ public final class ClientErbium {
             }
             resetBindings();
         } catch (IOException | IllegalArgumentException e) {
-            System.getLogger(ClientErbium.class.getName()).log(System.Logger.Level.WARNING,
-                "Could not apply Erbium's third-party profile", e);
+            ErbiumLog.warn("Could not apply Erbium's third-party profile", e);
         }
     }
 
@@ -1943,7 +2117,7 @@ public final class ClientErbium {
         var timing = options.triggers();
         for (var input : List.of(managerDispatcher, dispatcher)) {
             input.setHoldMs(options.holdMs());
-            input.setTiming(timing.chordMs(), timing.doubleMs(), timing.preferLonger());
+            input.setTiming(timing.chordMs(), timing.doubleMs(), timing.preferLonger(), timing.strictOrder());
         }
     }
 
@@ -2016,11 +2190,13 @@ public final class ClientErbium {
             config.saveProfileShortcut(row.ref(), shortcut);
             indexedConfig = null;
             resetBindings();
+            if (!delete && !restoreDefault) ErbiumAchievements.checkShortcutSaved(this, row.ref(), shortcut);
             return;
         }
         if (ThirdPartyProfiles.handles(row)) {
             thirdParty.edit(row, shortcut, restoreDefault);
             resetBindings();
+            if (!delete && !restoreDefault) ErbiumAchievements.checkShortcutSaved(this, row.ref(), shortcut);
             return;
         }
         if (shortcut != null) shortcut.keys().forEach(ClientErbium::validateBindingKey);
@@ -2054,5 +2230,6 @@ public final class ClientErbium {
         }
         config.save(new ClientConfig.Values(manager, users, overrides, gestures, current.conflicts()));
         resetBindings();
+        if (!delete && !restoreDefault) ErbiumAchievements.checkShortcutSaved(this, row.ref(), shortcut);
     }
 }

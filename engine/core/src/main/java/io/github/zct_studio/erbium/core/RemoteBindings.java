@@ -65,7 +65,6 @@ public final class RemoteBindings {
     }
 
     public static final RemoteBindings INSTANCE = new RemoteBindings();
-    private static final System.Logger LOGGER = System.getLogger("Erbium");
 
     private record Entry(Definition definition, State state) {}
 
@@ -249,7 +248,7 @@ public final class RemoteBindings {
                 try {
                     listener.accept(event);
                 } catch (RuntimeException e) {
-                    LOGGER.log(System.Logger.Level.WARNING, "Erbium binding listener threw an exception for " + bindingId, e);
+                    ErbiumLog.warn("Erbium binding listener threw an exception for " + bindingId, e);
                 }
             }
         }

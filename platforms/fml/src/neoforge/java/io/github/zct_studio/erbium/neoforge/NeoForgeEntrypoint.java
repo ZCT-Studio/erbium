@@ -3,7 +3,8 @@
 
 package io.github.zct_studio.erbium.neoforge;
 
-import com.mojang.logging.LogUtils;
+import io.github.zct_studio.erbium.MinecraftLog;
+import io.github.zct_studio.erbium.core.ErbiumLog;
 import io.github.zct_studio.erbium.network.BindingPayload;
 import java.lang.reflect.Proxy;
 import java.util.function.Consumer;
@@ -11,13 +12,11 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
-import org.slf4j.Logger;
 
 @Mod("erbium")
 public final class NeoForgeEntrypoint {
-    private static final Logger LOGGER = LogUtils.getLogger();
-
     public NeoForgeEntrypoint(ModContainer container) {
+        MinecraftLog.install();
         registerOptionalPayloadChannel(container);
     }
 
@@ -41,7 +40,7 @@ public final class NeoForgeEntrypoint {
         try {
             Object modBus = ModContainer.class.getMethod("getEventBus").invoke(container);
             if (modBus == null) {
-                LOGGER.warn("NeoForge ModContainer returned a null event bus; Erbium payload channel was not registered");
+                ErbiumLog.warn("NeoForge ModContainer returned a null event bus; Erbium payload channel was not registered");
                 return;
             }
             ClassLoader busLoader = modBus.getClass().getClassLoader();

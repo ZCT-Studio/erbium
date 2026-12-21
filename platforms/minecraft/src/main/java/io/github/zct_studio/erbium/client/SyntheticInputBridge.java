@@ -10,6 +10,7 @@ import java.lang.invoke.MethodType;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import net.minecraft.client.KeyMapping;
+import io.github.zct_studio.erbium.core.ErbiumLog;
 
 /**
  * Platform bridge for dispatching synthetic input events (e.g. Forge/NeoForge
@@ -21,7 +22,6 @@ import net.minecraft.client.KeyMapping;
  * extension bridge may be registered explicitly via {@link #register(Bridge)}.
  */
 public final class SyntheticInputBridge {
-    private static final System.Logger LOGGER = System.getLogger("Erbium");
 
     public interface Bridge {
         boolean isAvailable();
@@ -93,7 +93,7 @@ public final class SyntheticInputBridge {
                         getConflictContextHandle = lookup.unreflect(getter);
                         conflictContextActiveHandle = lookup.unreflect(active);
                     } catch (ReflectiveOperationException failure) {
-                        LOGGER.log(System.Logger.Level.DEBUG, "Conflict context handles unavailable", failure);
+                        ErbiumLog.debug("Conflict context handles unavailable", failure);
                         getConflictContextHandle = null;
                         conflictContextActiveHandle = null;
                     }
@@ -106,7 +106,7 @@ public final class SyntheticInputBridge {
             Object ctx = getConflictContextHandle.invoke(mapping);
             return ctx == null || Boolean.TRUE.equals(conflictContextActiveHandle.invoke(ctx));
         } catch (Throwable failure) {
-            LOGGER.log(System.Logger.Level.DEBUG, "Failed to query key conflict context", failure);
+            ErbiumLog.debug("Failed to query key conflict context", failure);
             return true;
         }
     }
@@ -135,7 +135,7 @@ public final class SyntheticInputBridge {
                         } catch (NoSuchMethodException | IllegalAccessException ignored) {}
                     }
                     if (nativeIsActiveAndMatchesHandle == null) {
-                        LOGGER.log(System.Logger.Level.WARNING, "Could not bind native isActiveAndMatches superinterface method");
+                        ErbiumLog.warn("Could not bind native isActiveAndMatches superinterface method");
                     }
                     nativeMatchResolved = true;
                 }
@@ -145,7 +145,7 @@ public final class SyntheticInputBridge {
         try {
             return (boolean) nativeIsActiveAndMatchesHandle.invoke(mapping, keyCode);
         } catch (Throwable failure) {
-            LOGGER.log(System.Logger.Level.WARNING, "Native isActiveAndMatches invocation failed", failure);
+            ErbiumLog.warn("Native isActiveAndMatches invocation failed", failure);
             return false;
         }
     }
@@ -265,7 +265,7 @@ public final class SyntheticInputBridge {
                 lookup.unreflectConstructor(keyEventCtor)
             );
         } catch (Throwable failure) {
-            LOGGER.log(System.Logger.Level.DEBUG, "Disabled Fabric Balm synthetic input bridge", failure);
+            ErbiumLog.debug("Disabled Fabric Balm synthetic input bridge", failure);
             return null;
         }
     }
@@ -427,7 +427,7 @@ public final class SyntheticInputBridge {
             try {
                 keyDispatcher.dispatch(keyCode, scanCode, action, modifiers);
             } catch (Throwable failure) {
-                LOGGER.log(System.Logger.Level.WARNING, "Failed to dispatch synthetic key input event", failure);
+                ErbiumLog.warn("Failed to dispatch synthetic key input event", failure);
             }
         }
 
@@ -436,7 +436,7 @@ public final class SyntheticInputBridge {
             try {
                 return mouseDispatcher.dispatchPre(button, action, modifiers);
             } catch (Throwable failure) {
-                LOGGER.log(System.Logger.Level.WARNING, "Failed to dispatch synthetic mouse pre event", failure);
+                ErbiumLog.warn("Failed to dispatch synthetic mouse pre event", failure);
                 return true;
             }
         }
@@ -446,7 +446,7 @@ public final class SyntheticInputBridge {
             try {
                 mouseDispatcher.dispatchPost(button, action, modifiers);
             } catch (Throwable failure) {
-                LOGGER.log(System.Logger.Level.WARNING, "Failed to dispatch synthetic mouse post event", failure);
+                ErbiumLog.warn("Failed to dispatch synthetic mouse post event", failure);
             }
         }
     }
@@ -463,7 +463,7 @@ public final class SyntheticInputBridge {
                 Object event = keyEventCtor.invoke(keyCode, scanCode, action, modifiers);
                 fireEvent.invoke(events, event);
             } catch (Throwable failure) {
-                LOGGER.log(System.Logger.Level.WARNING, "Failed to dispatch synthetic Fabric Balm KeyInputEvent", failure);
+                ErbiumLog.warn("Failed to dispatch synthetic Fabric Balm KeyInputEvent", failure);
             }
         }
 

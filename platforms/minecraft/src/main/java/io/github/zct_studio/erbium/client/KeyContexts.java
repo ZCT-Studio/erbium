@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.TreeMap;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import io.github.zct_studio.erbium.core.ErbiumLog;
 
 final class KeyContexts {
     record Resolved(KeyContext kind, Object nativeContext) {
@@ -28,7 +29,6 @@ final class KeyContexts {
     }
 
     static final KeyContextRules DECLARED = new KeyContextRules();
-    private static final System.Logger LOGGER = System.getLogger("Erbium");
     private final Minecraft minecraft;
     private final KeyContextRules overrides = new KeyContextRules();
     private List<PackResources> loadedPacks;
@@ -49,12 +49,12 @@ final class KeyContexts {
                     try {
                         addTable(overrides, io.github.zct_studio.erbium.buildlogic.Json5.parseObject(Files.readString(path), true));
                     } catch (IOException | IllegalArgumentException e) {
-                        LOGGER.log(System.Logger.Level.WARNING, "Could not read key contexts from " + path, e);
+                        ErbiumLog.warn("Could not read key contexts from " + path, e);
                     }
                 }
             }
         } catch (IOException e) {
-            LOGGER.log(System.Logger.Level.WARNING, "Could not access " + directory, e);
+            ErbiumLog.warn("Could not access " + directory, e);
         }
     }
 
@@ -159,7 +159,7 @@ final class KeyContexts {
                 try (var stream = input.get()) {
                     loadTable(name, stream, layer, specific);
                 } catch (IOException | IllegalArgumentException e) {
-                    LOGGER.log(System.Logger.Level.WARNING, "Could not read key contexts from " + name, e);
+                    ErbiumLog.warn("Could not read key contexts from " + name, e);
                 }
             });
             packCompat.remove(layer.keySet());
@@ -215,13 +215,13 @@ final class KeyContexts {
                 try (var stream = KeyContexts.class.getResourceAsStream(root + name)) {
                     if (stream != null) loadTable(name, stream, layer, specific);
                 } catch (IOException | IllegalArgumentException e) {
-                    LOGGER.log(System.Logger.Level.WARNING, "Could not read built-in key contexts from " + name, e);
+                    ErbiumLog.warn("Could not read built-in key contexts from " + name, e);
                 }
             }
             addTable(builtinCompat, layer);
             addTable(builtinVersioned, specific);
         } catch (IOException e) {
-            LOGGER.log(System.Logger.Level.WARNING, "Could not read the built-in compatibility index", e);
+            ErbiumLog.warn("Could not read the built-in compatibility index", e);
         }
     }
 
@@ -275,7 +275,7 @@ final class KeyContexts {
             } catch (NoSuchMethodException absent) {
                 return new NativeContexts(null, null, Map.of());
             } catch (ReflectiveOperationException | LinkageError e) {
-                LOGGER.log(System.Logger.Level.WARNING, "Could not bind the native key contexts", e);
+                ErbiumLog.warn("Could not bind the native key contexts", e);
                 return new NativeContexts(null, null, Map.of());
             }
         }
@@ -297,7 +297,7 @@ final class KeyContexts {
                 }
                 return new Resolved(KeyContext.UNKNOWN, context);
             } catch (ReflectiveOperationException e) {
-                LOGGER.log(System.Logger.Level.WARNING, "Could not resolve context for " + mapping.getName(), e);
+                ErbiumLog.warn("Could not resolve context for " + mapping.getName(), e);
                 return null;
             }
         }
@@ -314,7 +314,7 @@ final class KeyContexts {
                 }
                 return false;
             } catch (ReflectiveOperationException e) {
-                LOGGER.log(System.Logger.Level.WARNING, "Native key context comparison failed", e);
+                ErbiumLog.warn("Native key context comparison failed", e);
                 return null;
             }
         }

@@ -5,9 +5,9 @@ package io.github.zct_studio.erbium.compats;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import io.github.zct_studio.erbium.core.ErbiumLog;
 
 public final class Compats {
-    private static final System.Logger LOGGER = System.getLogger("Erbium");
     private static final List<DeferredSaveCompat> REGISTERED = new CopyOnWriteArrayList<>();
 
     private Compats() {}
@@ -23,7 +23,7 @@ public final class Compats {
             try {
                 compat.flush();
             } catch (RuntimeException e) {
-                LOGGER.log(System.Logger.Level.WARNING, "Failed to flush deferred compat config", e);
+                ErbiumLog.warn("Failed to flush deferred compat config", e);
             }
         }
     }

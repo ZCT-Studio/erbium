@@ -3,8 +3,9 @@
 
 package io.github.zct_studio.erbium.forge;
 
+import io.github.zct_studio.erbium.MinecraftLog;
 import io.github.zct_studio.erbium.client.ClientErbium;
-import com.mojang.logging.LogUtils;
+import io.github.zct_studio.erbium.core.ErbiumLog;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import net.minecraft.client.gui.screens.Screen;
@@ -13,6 +14,7 @@ import net.minecraftforge.fml.common.Mod;
 @Mod("erbium")
 public final class ForgeEntrypoint {
     public ForgeEntrypoint() {
+        MinecraftLog.install();
         try {
             ClassLoader loader = ForgeEntrypoint.class.getClassLoader();
             Class.forName("net.minecraft.client.gui.screens.Screen", false, loader);
@@ -32,7 +34,7 @@ public final class ForgeEntrypoint {
         } catch (ClassNotFoundException | NoClassDefFoundError dedicatedServer) {
             // The mod list is available only on clients.
         } catch (ReflectiveOperationException failure) {
-            LogUtils.getLogger().warn("Cannot register the Erbium config screen on Forge", failure);
+            ErbiumLog.warn("Cannot register the Erbium config screen on Forge", failure);
         }
     }
 }

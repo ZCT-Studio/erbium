@@ -24,9 +24,9 @@ import java.util.Objects;
 import java.util.Set;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.network.chat.Component;
+import io.github.zct_studio.erbium.core.ErbiumLog;
 
 public final class KumaKeys {
-    private static final System.Logger LOGGER = System.getLogger("Erbium");
 
     public record VirtualEntry(String ref, String name, String category, Shortcut shortcut, Shortcut defaults,
                                KeyContext context, Object managed) {
@@ -103,7 +103,7 @@ public final class KumaKeys {
         try {
             managed = findManaged(wb, mapping);
         } catch (Throwable failure) {
-            LOGGER.log(System.Logger.Level.WARNING, "Failed to resolve Kuma managed mapping for " + mapping.getName(), failure);
+            ErbiumLog.warn("Failed to resolve Kuma managed mapping for " + mapping.getName(), failure);
             return isManaged(mapping) ? SyntheticInputState.KumaDispatch.FAILED : SyntheticInputState.KumaDispatch.UNMATCHED;
         }
         if (managed == null) return SyntheticInputState.KumaDispatch.UNMATCHED;
@@ -113,7 +113,7 @@ public final class KumaKeys {
             wb.handleWorldInput().invoke(managed, event);
             return SyntheticInputState.KumaDispatch.DISPATCHED;
         } catch (Throwable failure) {
-            LOGGER.log(System.Logger.Level.WARNING, "Failed to dispatch Kuma WorldInputEvent for " + mapping.getName(), failure);
+            ErbiumLog.warn("Failed to dispatch Kuma WorldInputEvent for " + mapping.getName(), failure);
             return SyntheticInputState.KumaDispatch.FAILED;
         }
     }
@@ -157,7 +157,7 @@ public final class KumaKeys {
                     vanillaManagedClass = loadClass("net.blay09.mods.kuma.VanillaManagedKeyMapping");
                     vanillaMappingField = optionalField(vanillaManagedClass, "mapping");
                 } catch (Throwable failure) {
-                    LOGGER.log(System.Logger.Level.DEBUG, "Optional Kuma VanillaManagedKeyMapping lookup unavailable", failure);
+                    ErbiumLog.debug("Optional Kuma VanillaManagedKeyMapping lookup unavailable", failure);
                 }
 
                 worldInputBridge = new WorldInputBridge(
@@ -169,10 +169,10 @@ public final class KumaKeys {
                     lookup.unreflect(handleWorldInput)
                 );
             } catch (ClassNotFoundException absent) {
-                LOGGER.log(System.Logger.Level.DEBUG, "Kuma API not present; WorldInputEvent bridge disabled", absent);
+                ErbiumLog.debug("Kuma API not present; WorldInputEvent bridge disabled", absent);
                 worldInputBridge = null;
             } catch (Throwable failure) {
-                LOGGER.log(System.Logger.Level.DEBUG, "Failed to initialize Kuma WorldInputEvent bridge; disabling bridge", failure);
+                ErbiumLog.debug("Failed to initialize Kuma WorldInputEvent bridge; disabling bridge", failure);
                 worldInputBridge = null;
             }
             worldInputInitialized = true;
@@ -199,7 +199,7 @@ public final class KumaKeys {
             Object binding = (defaults ? api.managedGetDefaultBinding() : api.managedGetBinding()).invoke(managed);
             return toShortcut(api, binding);
         } catch (ReflectiveOperationException | RuntimeException e) {
-            LOGGER.log(System.Logger.Level.WARNING, "Failed to read Kuma binding for " + mapping.getName(), e);
+            ErbiumLog.warn("Failed to read Kuma binding for " + mapping.getName(), e);
             return null;
         }
     }
@@ -221,7 +221,7 @@ public final class KumaKeys {
             markDirty(managed);
             return true;
         } catch (ReflectiveOperationException | RuntimeException e) {
-            LOGGER.log(System.Logger.Level.WARNING, "Failed to update Kuma binding for " + mapping.getName(), e);
+            ErbiumLog.warn("Failed to update Kuma binding for " + mapping.getName(), e);
             return false;
         }
     }
@@ -246,7 +246,7 @@ public final class KumaKeys {
             markDirty(managed);
             return true;
         } catch (ReflectiveOperationException | RuntimeException e) {
-            LOGGER.log(System.Logger.Level.WARNING, "Failed to reset Kuma binding for " + mapping.getName(), e);
+            ErbiumLog.warn("Failed to reset Kuma binding for " + mapping.getName(), e);
             return false;
         }
     }
@@ -278,7 +278,7 @@ public final class KumaKeys {
             Object storage = api.managedGetStorage().invoke(managed);
             if (storage != null) api.storageSave().invoke(storage, managed);
         } catch (ReflectiveOperationException | RuntimeException e) {
-            LOGGER.log(System.Logger.Level.WARNING, "Failed to save Kuma key mapping storage", e);
+            ErbiumLog.warn("Failed to save Kuma key mapping storage", e);
         }
     }
 
@@ -325,12 +325,12 @@ public final class KumaKeys {
                     KeyContext ctx = resolveManagedContext(api, managed);
                     result.add(new VirtualEntry("kuma:" + id, name, category, current, defaults, ctx, managed));
                 } catch (ReflectiveOperationException | RuntimeException e) {
-                    LOGGER.log(System.Logger.Level.WARNING, "Skipped virtual Kuma key mapping", e);
+                    ErbiumLog.warn("Skipped virtual Kuma key mapping", e);
                 }
             }
             return result;
         } catch (ReflectiveOperationException | RuntimeException e) {
-            LOGGER.log(System.Logger.Level.WARNING, "Failed to read virtual Kuma key mappings", e);
+            ErbiumLog.warn("Failed to read virtual Kuma key mappings", e);
             return List.of();
         }
     }
@@ -553,7 +553,7 @@ public final class KumaKeys {
             } catch (ClassNotFoundException ignored) {
                 bridge = null;
             } catch (ReflectiveOperationException e) {
-                LOGGER.log(System.Logger.Level.WARNING, "Detected Kuma API but could not bind reflection bridge", e);
+                ErbiumLog.warn("Detected Kuma API but could not bind reflection bridge", e);
                 bridge = null;
             }
             initialized = true;

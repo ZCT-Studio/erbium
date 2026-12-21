@@ -18,7 +18,6 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 public final class ExternalBindings {
-    private static final System.Logger LOGGER = System.getLogger("Erbium");
 
     public record Entry(String id, String name, String category, Shortcut defaultShortcut, Action action,
                         State state, InputDispatcher.Gesture defaultGesture) {}
@@ -107,7 +106,7 @@ public final class ExternalBindings {
                 try {
                     listener.accept(event);
                 } catch (RuntimeException e) {
-                    LOGGER.log(System.Logger.Level.WARNING, "Erbium binding listener threw an exception for " + bindingId, e);
+                    ErbiumLog.warn("Erbium binding listener threw an exception for " + bindingId, e);
                 }
             }
         }

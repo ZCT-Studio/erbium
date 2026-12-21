@@ -20,11 +20,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
+import io.github.zct_studio.erbium.core.ErbiumLog;
 
 final class ClientConfig {
-    private static final System.Logger LOGGER = System.getLogger("Erbium");
     private static final String SCHEMA = "2";
-    static final Shortcut DEFAULT_MANAGER = Shortcut.parse("key.keyboard.left.control+K");
+    static final Shortcut DEFAULT_MANAGER = null;
 
     enum BindingKind {
         MESSAGE, REDIRECT;
@@ -62,8 +62,8 @@ final class ClientConfig {
         }
     }
 
-    record TriggerOptions(int chordMs, int doubleMs, boolean preferLonger, boolean showHints) {
-        static final TriggerOptions DEFAULT = new TriggerOptions(80, 250, false, true);
+    record TriggerOptions(int chordMs, int doubleMs, boolean preferLonger, boolean strictOrder, boolean showHints) {
+        static final TriggerOptions DEFAULT = new TriggerOptions(80, 250, false, false, true);
     }
 
     record ConflictOptions(BindingConflict category, BindingConflict binding, boolean unknownWarning, boolean externalConflicts,
@@ -159,7 +159,7 @@ final class ClientConfig {
                 }
             }
         } catch (IOException | RuntimeException e) {
-            LOGGER.log(System.Logger.Level.WARNING, "Could not reopen selected Erbium profile", e);
+            ErbiumLog.warn("Could not reopen selected Erbium profile", e);
         }
     }
 
@@ -250,7 +250,7 @@ final class ClientConfig {
             properties.load(reader);
             profileShortcuts = properties;
         } catch (IOException | IllegalArgumentException failure) {
-            LOGGER.log(System.Logger.Level.WARNING, "Could not load Erbium profile shortcuts", failure);
+            ErbiumLog.warn("Could not load Erbium profile shortcuts", failure);
         }
     }
 
@@ -296,11 +296,54 @@ final class ClientConfig {
         if (rememberCategoryCollapse()) saveSetting("categoryCollapsed." + id, collapsed);
     }
 
+    String selectedTheme() {
+        return settings.getProperty("selectedTheme", ErbiumThemes.defaultTheme().id());
+    }
+
+    void setSelectedTheme(String id) throws IOException {
+        saveSetting("selectedTheme", id == null || id.isBlank() ? ErbiumThemes.defaultTheme().id() : id);
+    }
+
+    boolean themeDecorations() {
+        String stored = settings.getProperty("themeDecorations");
+        if (stored != null) return Boolean.parseBoolean(stored);
+        return Boolean.parseBoolean(settings.getProperty("christmasSnow", "true"));
+    }
+
+    void setThemeDecorations(boolean value) throws IOException {
+        saveSetting("themeDecorations", value);
+    }
+
+    boolean tooltipShowBindings() {
+        return Boolean.parseBoolean(settings.getProperty("tooltipShowBindings", "true"));
+    }
+
+    void setTooltipShowBindings(boolean value) throws IOException {
+        saveSetting("tooltipShowBindings", value);
+    }
+
+    // [CHRISTMAS_1_4_0] START
+    private static final String SETTINGS_COMMENT =
+        "Erbium\n[Temporary 1.4.0+christmas] Christmas greeting marker (christmasGreetingShown) will be automatically removed in the next version update.";
+
+    boolean christmasGreetingShown() {
+        return Boolean.parseBoolean(settings.getProperty("christmasGreetingShown", "false"));
+    }
+
+    void setChristmasGreetingShown(boolean value) throws IOException {
+        saveSetting("christmasGreetingShown", value);
+    }
+    // [CHRISTMAS_1_4_0] END
+
     private void saveSetting(String key, boolean value) throws IOException {
+        saveSetting(key, Boolean.toString(value));
+    }
+
+    private void saveSetting(String key, String value) throws IOException {
         var updated = new Properties();
         updated.putAll(settings);
-        updated.setProperty(key, Boolean.toString(value));
-        writeProperties(settingsFile, updated);
+        updated.setProperty(key, value);
+        writeProperties(settingsFile, updated, SETTINGS_COMMENT); // [CHRISTMAS_1_4_0]
         settings = updated;
     }
 
@@ -333,6 +376,7 @@ final class ClientConfig {
         properties.setProperty("chordIntervalMs", Integer.toString(triggers.chordMs()));
         properties.setProperty("doubleClickIntervalMs", Integer.toString(triggers.doubleMs()));
         properties.setProperty("preferLongerChords", Boolean.toString(triggers.preferLonger()));
+        properties.setProperty("strictChordOrder", Boolean.toString(triggers.strictOrder()));
         properties.setProperty("showTriggerHints", Boolean.toString(triggers.showHints()));
         properties.setProperty("holdThresholdMs", Integer.toString(updated.conflicts().holdMs()));
         properties.setProperty("conflicts.category", updated.conflicts().category().name());
@@ -373,15 +417,21 @@ final class ClientConfig {
     }
 
     static void writeProperties(Path file, Properties properties) throws IOException {
+        writeProperties(file, properties, "Erbium");
+    }
+
+    // [CHRISTMAS_1_4_0] START
+    static void writeProperties(Path file, Properties properties, String comment) throws IOException {
         Files.createDirectories(file.getParent());
         Path candidate = Files.createTempFile(file.getParent(), ".erbium-", ".tmp");
         try {
-            try (var writer = Files.newBufferedWriter(candidate)) { properties.store(writer, "Erbium"); }
+            try (var writer = Files.newBufferedWriter(candidate)) { properties.store(writer, comment); }
             replaceFile(candidate, file);
         } finally {
             Files.deleteIfExists(candidate);
         }
     }
+    // [CHRISTMAS_1_4_0] END
 
     static void replaceFile(Path source, Path target) throws IOException {
         try {
@@ -416,7 +466,7 @@ final class ClientConfig {
                 }
             }
         } catch (IOException | IllegalArgumentException e) {
-            LOGGER.log(System.Logger.Level.WARNING, "Could not prepare the Erbium profile directory", e);
+            ErbiumLog.warn("Could not prepare the Erbium profile directory", e);
         }
         return Files.notExists(file) && Files.isRegularFile(legacy) ? legacy : file;
     }
@@ -426,7 +476,7 @@ final class ClientConfig {
         try {
             return read(source);
         } catch (IOException | RuntimeException e) {
-            LOGGER.log(System.Logger.Level.WARNING, "Could not load " + source + "; using defaults", e);
+            ErbiumLog.warn("Could not load " + source + "; using defaults", e);
             return Values.defaults(defaultConflicts);
         }
     }
@@ -459,7 +509,7 @@ final class ClientConfig {
             for (String key : properties.stringPropertyNames()) {
                 if (key.startsWith("gesture.")) gestures.put(key.substring("gesture.".length()), Gesture.valueOf(properties.getProperty(key)));
             }
-            String manager = properties.getProperty("manager", DEFAULT_MANAGER.toString());
+            String manager = properties.getProperty("manager", DEFAULT_MANAGER == null ? "" : DEFAULT_MANAGER.toString());
             var conflicts = new ConflictOptions(
                 ConflictOptions.parse(properties.getProperty("conflicts.category")),
                 ConflictOptions.parse(properties.getProperty("conflicts.binding")),
@@ -476,6 +526,7 @@ final class ClientConfig {
                 new TriggerOptions(readInterval(properties.getProperty("chordIntervalMs"), 80),
                     readInterval(properties.getProperty("doubleClickIntervalMs"), 250),
                     Boolean.parseBoolean(properties.getProperty("preferLongerChords", "false")),
+                    Boolean.parseBoolean(properties.getProperty("strictChordOrder", "false")),
                     Boolean.parseBoolean(properties.getProperty("showTriggerHints", "true"))));
             return new Values(manager.isEmpty() ? null : Shortcut.parse(manager), users, overrides, gestures, conflicts);
         }

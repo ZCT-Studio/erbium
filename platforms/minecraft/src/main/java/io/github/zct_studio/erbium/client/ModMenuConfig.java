@@ -5,6 +5,7 @@ package io.github.zct_studio.erbium.client;
 
 import java.lang.reflect.Method;
 import net.minecraft.client.gui.screens.Screen;
+import io.github.zct_studio.erbium.core.ErbiumLog;
 
 final class ModMenuConfig {
     private record Bridge(Method hasScreen, Method getScreen) {}
@@ -38,8 +39,7 @@ final class ModMenuConfig {
         try {
             return (Screen) BRIDGE.getScreen().invoke(null, modId, parent);
         } catch (ReflectiveOperationException | LinkageError failure) {
-            System.getLogger("Erbium").log(System.Logger.Level.WARNING,
-                "Could not open Mod Menu configuration for " + modId, failure);
+            ErbiumLog.warn("Could not open Mod Menu configuration for " + modId, failure);
             return null;
         }
     }

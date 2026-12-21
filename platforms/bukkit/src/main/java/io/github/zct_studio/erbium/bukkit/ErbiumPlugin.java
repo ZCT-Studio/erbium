@@ -4,6 +4,7 @@
 package io.github.zct_studio.erbium.bukkit;
 
 import io.github.zct_studio.erbium.core.BindingProtocol;
+import io.github.zct_studio.erbium.core.ErbiumLog;
 import io.github.zct_studio.erbium.core.RemoteBindings;
 import io.github.zct_studio.erbium.core.RemoteBindings.Definition;
 import io.github.zct_studio.erbium.core.ServerBindingConfig;
@@ -70,6 +71,17 @@ public final class ErbiumPlugin extends JavaPlugin implements Listener {
     }
 
     @Override public void onEnable() {
+        var pluginLogger = getLogger();
+        ErbiumLog.setSink((level, message, throwable) -> {
+            Level jul = switch (level) {
+                case DEBUG -> Level.FINE;
+                case INFO -> Level.INFO;
+                case WARN -> Level.WARNING;
+                case ERROR -> Level.SEVERE;
+            };
+            if (throwable == null) pluginLogger.log(jul, message);
+            else pluginLogger.log(jul, message, throwable);
+        });
         try {
             config = ServerBindingConfig.read(Path.of(""));
         } catch (IOException e) {

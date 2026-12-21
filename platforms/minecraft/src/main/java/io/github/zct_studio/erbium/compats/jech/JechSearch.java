@@ -4,9 +4,9 @@
 package io.github.zct_studio.erbium.compats.jech;
 
 import java.lang.reflect.Method;
+import io.github.zct_studio.erbium.core.ErbiumLog;
 
 public final class JechSearch {
-    private static final System.Logger LOGGER = System.getLogger("Erbium");
 
     private static volatile boolean initialized;
     private static Method containsMethod;
@@ -43,7 +43,7 @@ public final class JechSearch {
             } catch (ClassNotFoundException ignored) {
                 containsMethod = null;
             } catch (RuntimeException e) {
-                LOGGER.log(System.Logger.Level.WARNING, "Detected JECh but could not bind reflection bridge", e);
+                ErbiumLog.warn("Detected JECh but could not bind reflection bridge", e);
                 containsMethod = null;
             }
             initialized = true;

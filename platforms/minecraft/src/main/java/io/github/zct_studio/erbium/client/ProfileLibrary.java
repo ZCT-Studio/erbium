@@ -20,6 +20,7 @@ import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
+import io.github.zct_studio.erbium.core.ErbiumLog;
 
 final class ProfileLibrary {
     static final String USER = "_user";
@@ -61,8 +62,7 @@ final class ProfileLibrary {
                     try {
                         importZip(archive);
                     } catch (IOException | RuntimeException error) {
-                        System.getLogger(ProfileLibrary.class.getName()).log(System.Logger.Level.WARNING,
-                            "Could not import Erbium profile " + archive.getFileName(), error);
+                        ErbiumLog.warn("Could not import Erbium profile " + archive.getFileName(), error);
                     }
                 }
             }
@@ -100,8 +100,7 @@ final class ProfileLibrary {
                     Path source = icon(dir);
                     if (source != null) icon = ProfileIcon.parse(readIcon(source));
                 } catch (IOException | IllegalArgumentException e) {
-                    System.getLogger(ProfileLibrary.class.getName()).log(System.Logger.Level.WARNING,
-                        "Invalid Erbium profile icon for " + name, e);
+                    ErbiumLog.warn("Invalid Erbium profile icon for " + name, e);
                 }
                 creationTimes.put(id, creationTime(dir, metadata));
                 cards.add(new Card(id, name, note, icon));
@@ -401,8 +400,7 @@ final class ProfileLibrary {
         try {
             ClientConfig.writeProperties(directory.resolve(METADATA), metadata);
         } catch (IOException e) {
-            System.getLogger(ProfileLibrary.class.getName()).log(System.Logger.Level.WARNING,
-                "Could not save creation time for Erbium profile " + directory.getFileName(), e);
+            ErbiumLog.warn("Could not save creation time for Erbium profile " + directory.getFileName(), e);
         }
         return createdAt;
     }

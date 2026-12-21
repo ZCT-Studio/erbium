@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Set;
 import net.minecraft.network.chat.Component;
 import net.minecraft.locale.Language;
+import io.github.zct_studio.erbium.core.ErbiumLog;
 
 public final class IpnKeys {
     private static final String IPN = "org.anti_ad.mc.ipnext.config.";
@@ -74,7 +75,7 @@ public final class IpnKeys {
                 add(result, option.getName() + ":0", name, BRIDGE.main().invoke(hotkey));
             }
         } catch (ReflectiveOperationException | RuntimeException failure) {
-            System.getLogger("Erbium").log(System.Logger.Level.WARNING, "Could not read IPN shortcuts", failure);
+            ErbiumLog.warn("Could not read IPN shortcuts", failure);
         }
         return result;
     }
