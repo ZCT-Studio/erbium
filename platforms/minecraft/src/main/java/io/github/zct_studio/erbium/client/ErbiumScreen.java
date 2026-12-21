@@ -1948,7 +1948,7 @@ final class ErbiumScreen extends Screen {
             top = 23 + (custom.size() + 1) * ROW;
         } else if (page == Page.SETTINGS) {
             top = switch (settingsTab) {
-                case GENERAL -> 218;
+                case GENERAL -> 244;
                 case CONFLICTS -> 192;
                 case PROFILES -> profileGridHeight();
                 case BINDINGS -> 14 + erbiumBindings().size() * ROW;
@@ -3073,28 +3073,34 @@ final class ErbiumScreen extends Screen {
                 case GENERAL -> {
                     var triggers = options.triggers();
                     addTimingSlider(left, top, w, "chord_interval", triggers.chordMs(), value ->
-                        saveTriggerOptions(current -> new ClientConfig.TriggerOptions(value, current.doubleMs(), current.preferLonger(), current.showHints()), false));
+                        saveTriggerOptions(current -> new ClientConfig.TriggerOptions(value, current.doubleMs(), current.preferLonger(), current.strictOrder(), current.showHints()), false));
                     addTimingSlider(left, top + 26, w, "double_click_interval", triggers.doubleMs(), value ->
-                        saveTriggerOptions(current -> new ClientConfig.TriggerOptions(current.chordMs(), value, current.preferLonger(), current.showHints()), false));
+                        saveTriggerOptions(current -> new ClientConfig.TriggerOptions(current.chordMs(), value, current.preferLonger(), current.strictOrder(), current.showHints()), false));
                     addTimingSlider(left, top + 52, w, "hold_threshold", options.holdMs(), value ->
                         client.saveHoldThreshold(value, failure -> showError(label("save_failed", failure.getMessage()))));
                     if (visible(top + 78)) {
                         var preferLonger = checkbox(label("prefer_longer_chords"), left, top + 78, w, triggers.preferLonger(),
                             () -> saveTriggerOptions(current -> new ClientConfig.TriggerOptions(
-                                current.chordMs(), current.doubleMs(), !current.preferLonger(), current.showHints()), true));
+                                current.chordMs(), current.doubleMs(), !current.preferLonger(), current.strictOrder(), current.showHints()), true));
                         setThemedTooltip(preferLonger, label("prefer_longer_chords_hint"));
                     }
                     if (visible(top + 104)) {
-                        var resetKeys = addReset(label("reset_keybindings"), left, top + 104, w,
+                        var strictOrder = checkbox(label("strict_chord_order"), left, top + 104, w, triggers.strictOrder(),
+                            () -> saveTriggerOptions(current -> new ClientConfig.TriggerOptions(
+                                current.chordMs(), current.doubleMs(), current.preferLonger(), !current.strictOrder(), current.showHints()), true));
+                        setThemedTooltip(strictOrder, label("strict_chord_order_hint"));
+                    }
+                    if (visible(top + 130)) {
+                        var resetKeys = addReset(label("reset_keybindings"), left, top + 130, w,
                             () -> confirmReset(label("reset_keybindings"), () -> update(client::resetKeybindingsOnly)));
                         setThemedTooltip(resetKeys, label("reset_keybindings_hint"));
                     }
-                    if (visible(top + 130)) {
-                        addReset(label("profile_reset_third_party"), left, top + 130, w,
+                    if (visible(top + 156)) {
+                        addReset(label("profile_reset_third_party"), left, top + 156, w,
                             () -> confirmReset(label("profile_reset_third_party"), () -> update(client::resetThirdParty)));
                     }
-                    if (visible(top + 156)) {
-                        var resetDefaults = addReset(label("reset_defaults"), left, top + 156, w,
+                    if (visible(top + 182)) {
+                        var resetDefaults = addReset(label("reset_defaults"), left, top + 182, w,
                             () -> confirmReset(label("reset_defaults"), () -> update(() -> {
                                 client.resetSettingsOnly();
                                 sortMode = client.conflictOptions().sortMode();
@@ -3102,8 +3108,8 @@ final class ErbiumScreen extends Screen {
                             })));
                         setThemedTooltip(resetDefaults, label("reset_defaults_hint"));
                     }
-                    if (visible(top + 182)) {
-                        var refreshBtn = control(label("server_refresh"), left, top + 182, w, ButtonStyle.LINK,
+                    if (visible(top + 208)) {
+                        var refreshBtn = control(label("server_refresh"), left, top + 208, w, ButtonStyle.LINK,
                             this::refreshServerTranslations);
                         if (serverReview || !client.remote().available()) refreshBtn.active = false;
                     }
@@ -3193,7 +3199,7 @@ final class ErbiumScreen extends Screen {
                     if (visible(top + 78)) {
                         checkbox(label("show_trigger_hints"), left, top + 78, w, options.triggers().showHints(),
                             () -> saveTriggerOptions(current -> new ClientConfig.TriggerOptions(
-                                current.chordMs(), current.doubleMs(), current.preferLonger(), !current.showHints()), true));
+                                current.chordMs(), current.doubleMs(), current.preferLonger(), current.strictOrder(), !current.showHints()), true));
                     }
                     if (visible(top + 104)) {
                         checkbox(label("remember_category_collapse"), left, top + 104, w,

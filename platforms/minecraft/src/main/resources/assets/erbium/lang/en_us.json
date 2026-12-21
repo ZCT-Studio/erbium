@@ -3,6 +3,8 @@
   "erbium.double_click_interval": "Double-press interval",
   "erbium.prefer_longer_chords": "Prefer longer combinations",
   "erbium.prefer_longer_chords_hint": "Waits for a longer combination before triggering its shorter binding. This may delay the shorter binding.",
+  "erbium.strict_chord_order": "Strict combination order",
+  "erbium.strict_chord_order_hint": "Require combination keys to be pressed in exact binding order. With Prefer longer combinations enabled, non-prefix short bindings trigger immediately without delay.",
   "erbium.remember_category_collapse": "Remember category collapse state",
   "erbium.show_trigger_hints": "Show trigger tooltips",
   "erbium.gesture.release": "Release",

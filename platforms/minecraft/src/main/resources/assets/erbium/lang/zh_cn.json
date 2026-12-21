@@ -3,6 +3,8 @@
   "erbium.double_click_interval": "双击间隔",
   "erbium.prefer_longer_chords": "组合键择长",
   "erbium.prefer_longer_chords_hint": "短绑定存在更长的组合时，会等候组合键间隔再触发，可能造成延迟。",
+  "erbium.strict_chord_order": "组合键严格顺序",
+  "erbium.strict_chord_order_hint": "必须按绑定顺序依次按下组合键才会触发；配合「组合键择长」时，非前缀短键无需等待即可立即触发。",
   "erbium.remember_category_collapse": "记住分类折叠状态",
   "erbium.show_trigger_hints": "显示按键触发提示",
   "erbium.gesture.release": "释放",

@@ -62,8 +62,8 @@ final class ClientConfig {
         }
     }
 
-    record TriggerOptions(int chordMs, int doubleMs, boolean preferLonger, boolean showHints) {
-        static final TriggerOptions DEFAULT = new TriggerOptions(80, 250, false, true);
+    record TriggerOptions(int chordMs, int doubleMs, boolean preferLonger, boolean strictOrder, boolean showHints) {
+        static final TriggerOptions DEFAULT = new TriggerOptions(80, 250, false, false, true);
     }
 
     record ConflictOptions(BindingConflict category, BindingConflict binding, boolean unknownWarning, boolean externalConflicts,
@@ -376,6 +376,7 @@ final class ClientConfig {
         properties.setProperty("chordIntervalMs", Integer.toString(triggers.chordMs()));
         properties.setProperty("doubleClickIntervalMs", Integer.toString(triggers.doubleMs()));
         properties.setProperty("preferLongerChords", Boolean.toString(triggers.preferLonger()));
+        properties.setProperty("strictChordOrder", Boolean.toString(triggers.strictOrder()));
         properties.setProperty("showTriggerHints", Boolean.toString(triggers.showHints()));
         properties.setProperty("holdThresholdMs", Integer.toString(updated.conflicts().holdMs()));
         properties.setProperty("conflicts.category", updated.conflicts().category().name());
@@ -525,6 +526,7 @@ final class ClientConfig {
                 new TriggerOptions(readInterval(properties.getProperty("chordIntervalMs"), 80),
                     readInterval(properties.getProperty("doubleClickIntervalMs"), 250),
                     Boolean.parseBoolean(properties.getProperty("preferLongerChords", "false")),
+                    Boolean.parseBoolean(properties.getProperty("strictChordOrder", "false")),
                     Boolean.parseBoolean(properties.getProperty("showTriggerHints", "true"))));
             return new Values(manager.isEmpty() ? null : Shortcut.parse(manager), users, overrides, gestures, conflicts);
         }

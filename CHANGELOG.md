@@ -24,6 +24,9 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 - Added an achievement system featuring 5 rarity tiers, rarity-styled cards, custom Erbium-pink Toast notifications with tiered sounds, persistent user-level storage under `~/.erbium/data/`, and built-in limited and easter-egg achievements.
 <br> 新增成就系统，包含 5 档稀有度与卡片特效、定制铒粉色 Toast 通知与分级音效、`~/.erbium/data/` 持久化存储，以及多项限定与彩蛋成就。
 
+- Added a "Strict combination order" option in General settings requiring chord keys to be pressed in exact binding order, adapted with "Prefer longer combinations" so non-prefix short bindings fire immediately without delay.
+<br> 在常规设置中新增「组合键严格顺序」选项，要求组合键按绑定顺序依次按下，并与「组合键择长」联动适配，使非前缀短键无需等待即可零延迟触发。
+
 ### Changed / 变更
 
 - Changed the default shortcut for opening Erbium to unbound to avoid conflicting with Modern UI's `Ctrl+K` shortcut.

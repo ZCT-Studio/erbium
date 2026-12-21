@@ -216,7 +216,7 @@ public final class ClientErbium {
     private final InputDispatcher managerDispatcher = new InputDispatcher();
     private Set<String> redirectedDebugKeys;
     private final Map<KeyMapping, Integer> redirectedMappings = new HashMap<>();
-    private final Set<String> physicalKeys = new HashSet<>();
+    private final Set<String> physicalKeys = new java.util.LinkedHashSet<>();
     private final Set<String> consumedKeys = new HashSet<>();
     private Screen vanillaFallback;
     private boolean pendingEscape;
@@ -460,7 +460,9 @@ public final class ClientErbium {
         EnumSet<Modifier> held = input;
         syncDebugModifier(held);
         Shortcut manager = config.liveValues().manager();
-        if (!(active instanceof ErbiumScreen) && manager != null && manager.matches(key, physicalKeys, held)) {
+        boolean strictOrder = config.liveValues().conflicts().triggers().strictOrder();
+        if (!(active instanceof ErbiumScreen) && manager != null
+                && InputDispatcher.matchesShortcut(manager, key, physicalKeys, held, strictOrder)) {
             pendingEscape = false;
             consumedKeys.add(key);
             var binding = new InputDispatcher.Binding("manager", manager, liveGesture("manager"), () -> {
@@ -528,8 +530,9 @@ public final class ClientErbium {
 
     private boolean shouldConsumeKeyPress(boolean gameplay, String key, Set<Modifier> held, List<InputDispatcher.Binding> bindings) {
         if (dispatcher.hasWaitingBinding(key, physicalKeys, held) || !gameplay || key.equals(Shortcut.ESCAPE) || WHEEL_KEYS.contains(key)) return true;
+        boolean strictOrder = config.liveValues().conflicts().triggers().strictOrder();
         for (var binding : bindings) {
-            if (!binding.shortcut().matches(key, physicalKeys, held)) continue;
+            if (!InputDispatcher.matchesShortcut(binding.shortcut(), key, physicalKeys, held, strictOrder)) continue;
             if (!binding.id().startsWith("minecraft:")) return true;
             if (binding.gesture() != Gesture.SINGLE) return true;
             boolean createKey = isCreateKey(binding.id().substring("minecraft:".length()));
@@ -628,7 +631,9 @@ public final class ClientErbium {
         List<InputDispatcher.Binding> result = new ArrayList<>();
         if (gameplay) result.addAll(customCandidates(key));
 
-        boolean preferLonger = config.liveValues().conflicts().triggers().preferLonger();
+        var triggerOpts = config.liveValues().conflicts().triggers();
+        boolean preferLonger = triggerOpts.preferLonger();
+        boolean strictOrder = triggerOpts.strictOrder();
         refreshInputIndex();
         List<VanillaInput> candidates = inputIndex.getOrDefault(key, List.of());
         if (!dynamicInputs.isEmpty()) {
@@ -636,7 +641,7 @@ public final class ClientErbium {
             for (KeyMapping mapping : dynamicInputs) {
                 String ref = "minecraft:" + mapping.getName();
                 Shortcut shortcut = KumaKeys.shortcut(mapping, false);
-                if (shortcut != null && (shortcut.matches(key, physicalKeys, held) || preferLonger
+                if (shortcut != null && (InputDispatcher.matchesShortcut(shortcut, key, physicalKeys, held, strictOrder) || preferLonger
                         && shortcut.matches(key, Set.copyOf(shortcut.keys()), shortcut.modifiers()))) {
                     candidates.add(new VanillaInput(mapping, ref, shortcut, liveGesture(ref), isCustomVanilla(mapping)));
                 }
@@ -644,19 +649,20 @@ public final class ClientErbium {
             candidates.sort(java.util.Comparator.comparing(VanillaInput::ref));
         }
         var vanilla = new ArrayList<InputDispatcher.Binding>();
-        boolean customMatch = result.stream().anyMatch(binding -> binding.shortcut().matches(key, physicalKeys, held));
+        boolean customMatch = result.stream().anyMatch(binding ->
+            InputDispatcher.matchesShortcut(binding.shortcut(), key, physicalKeys, held, strictOrder));
         for (VanillaInput input : candidates) {
             if (!gameplay && (!input.custom() || !canTriggerGlobal(input.mapping(), active))) continue;
-            boolean matches = input.shortcut().matches(key, physicalKeys, held);
+            boolean matches = InputDispatcher.matchesShortcut(input.shortcut(), key, physicalKeys, held, strictOrder);
             if (!matches && !preferLonger) continue;
             add(vanilla, input.ref(), input.shortcut(), new Action.KeyState(), null, input.mapping(), input.trigger());
             customMatch |= matches && input.custom();
         }
         if (preferLonger && !customMatch) {
             for (var shortBinding : vanilla) {
-                if (!shortBinding.shortcut().matches(key, physicalKeys, held)) continue;
+                if (!InputDispatcher.matchesShortcut(shortBinding.shortcut(), key, physicalKeys, held, strictOrder)) continue;
                 if (java.util.stream.Stream.concat(vanilla.stream(), result.stream()).anyMatch(longer ->
-                        InputDispatcher.extendsShortcut(shortBinding.shortcut(), longer.shortcut()))) {
+                        InputDispatcher.extendsShortcut(shortBinding.shortcut(), longer.shortcut(), strictOrder))) {
                     customMatch = true;
                     break;
                 }
@@ -2106,7 +2112,7 @@ public final class ClientErbium {
         var timing = options.triggers();
         for (var input : List.of(managerDispatcher, dispatcher)) {
             input.setHoldMs(options.holdMs());
-            input.setTiming(timing.chordMs(), timing.doubleMs(), timing.preferLonger());
+            input.setTiming(timing.chordMs(), timing.doubleMs(), timing.preferLonger(), timing.strictOrder());
         }
     }
 
