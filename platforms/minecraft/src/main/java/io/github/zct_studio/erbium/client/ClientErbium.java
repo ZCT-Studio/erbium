@@ -1496,6 +1496,12 @@ public final class ClientErbium {
         return current.isHeld(physicalKeys, currentModifiers());
     }
 
+    public boolean isVanillaShortcutPhysicallyHeld(KeyMapping mapping) {
+        String id = "minecraft:" + mapping.getName();
+        Shortcut current = liveShortcut(id, mappingShortcut(mapping, false));
+        return current != null && current.isHeld(physicalKeys, currentModifiers());
+    }
+
     public InputConstants.Key vanillaOverrideKey(KeyMapping mapping) {
         Shortcut current = vanillaOverrideShortcut(mapping);
         if (current != null && current.size() == 1 && current.modifiers().isEmpty()) {
