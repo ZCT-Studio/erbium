@@ -182,12 +182,12 @@ public final class ClientErbium {
             if (isProfileShortcut(ref) || ref.equals("manager") || ref.startsWith("erbium:")) return "Erbium";
             return null;
         }
-        boolean differsFromDefaults() {
+        boolean differsFromDefaults(boolean strictOrder) {
             if (isReadOnly()) return false;
             if (malilib != null) return malilib.modified();
             if (rei != null) return rei.modified();
             if (kuma != null) return kuma.modified();
-            return !java.util.Objects.equals(shortcut, defaults) || gesture != defaultGesture;
+            return !BindingConflict.sameShortcut(shortcut, defaults, strictOrder) || gesture != defaultGesture;
         }
     }
 
@@ -461,7 +461,9 @@ public final class ClientErbium {
         syncDebugModifier(held);
         Shortcut manager = config.liveValues().manager();
         boolean strictOrder = config.liveValues().conflicts().triggers().strictOrder();
+        Shortcut debugMod = gameplay ? activeDebugChordModifier(key, held, strictOrder) : null;
         if (!(active instanceof ErbiumScreen) && manager != null
+                && (debugMod == null || shortcutCovers(manager, debugMod))
                 && InputDispatcher.matchesShortcut(manager, key, physicalKeys, held, strictOrder)) {
             pendingEscape = false;
             consumedKeys.add(key);
@@ -487,7 +489,6 @@ public final class ClientErbium {
             return true;
         }
         List<InputDispatcher.Binding> bindings = bindings(key, held, gameplay, active);
-        Shortcut debugMod = activeDebugChordModifier(key, held);
         if (debugMod != null && !bindings.isEmpty()) {
             bindings = bindings.stream()
                 .filter(binding -> shortcutCovers(binding.shortcut(), debugMod))
@@ -662,7 +663,7 @@ public final class ClientErbium {
             for (var shortBinding : vanilla) {
                 if (!InputDispatcher.matchesShortcut(shortBinding.shortcut(), key, physicalKeys, held, strictOrder)) continue;
                 if (java.util.stream.Stream.concat(vanilla.stream(), result.stream()).anyMatch(longer ->
-                        InputDispatcher.extendsShortcut(shortBinding.shortcut(), longer.shortcut(), strictOrder))) {
+                        InputDispatcher.extendsShortcut(shortBinding.shortcut(), longer.shortcut(), strictOrder, physicalKeys))) {
                     customMatch = true;
                     break;
                 }
@@ -784,7 +785,8 @@ public final class ClientErbium {
             };
             if (!modDown) return false;
         }
-        return !current.keys().isEmpty() || !current.modifiers().isEmpty();
+        return !config.liveValues().conflicts().triggers().strictOrder()
+            || InputDispatcher.isShortcutHeld(current, physicalKeys, currentModifiers(), true);
     }
 
     //? if mc >= 1.21.9
@@ -934,11 +936,11 @@ public final class ClientErbium {
         "key.keyboard.3", "key.keyboard.f4", "key.keyboard.f6", Shortcut.ESCAPE
     );
 
-    private Shortcut activeDebugChordModifier(String key, Set<Modifier> held) {
+    private Shortcut activeDebugChordModifier(String key, Set<Modifier> held, boolean strictOrder) {
         KeyMapping modifier = debugModifier();
         if (modifier != null) {
             Shortcut modShortcut = liveShortcut("minecraft:" + modifier.getName(), mappingShortcut(modifier, false));
-            if (modShortcut == null || !modShortcut.isHeld(physicalKeys, held)) return null;
+            if (modShortcut == null || !InputDispatcher.isShortcutHeld(modShortcut, physicalKeys, held, strictOrder)) return null;
             if (modShortcut.matches(key, physicalKeys, held)) return null;
             if (Shortcut.ESCAPE.equals(key)) return modShortcut;
             KeyMapping overlay = debugOverlay();
@@ -946,7 +948,7 @@ public final class ClientErbium {
                 if (mapping == modifier || mapping == overlay) continue;
                 if (!mapping.getName().startsWith("key.debug.")) continue;
                 Shortcut debugKey = liveShortcut("minecraft:" + mapping.getName(), mappingShortcut(mapping, false));
-                if (debugKey != null && debugKey.matches(key, physicalKeys, held)) return modShortcut;
+                if (debugKey != null && InputDispatcher.matchesShortcut(debugKey, key, physicalKeys, held, strictOrder)) return modShortcut;
             }
             return null;
         }
@@ -968,7 +970,8 @@ public final class ClientErbium {
         if (current == null) {
             modifier.setDown(false);
         } else if (current.size() > 1 || !current.modifiers().isEmpty()) {
-            modifier.setDown(current.isHeld(physicalKeys, held));
+            modifier.setDown(InputDispatcher.isShortcutHeld(current, physicalKeys, held,
+                config.liveValues().conflicts().triggers().strictOrder()));
         }
     }
 
@@ -1379,6 +1382,7 @@ public final class ClientErbium {
             checkSeasonalAchievements();
         }
         ErbiumToast.flushPendingSound(minecraft);
+        MuoniumCompat.flushPendingSearch(minecraft, currentScreen());
         if (!MuoniumCompat.isDispatchPatched()) MuoniumCompat.patchDispatch();
         var listener = minecraft.getConnection();
         if (listener == null) {
@@ -1504,13 +1508,18 @@ public final class ClientErbium {
         Shortcut current = liveShortcut(id, mappingShortcut(mapping, false));
         if (current == null) return false;
         if (liveGesture(id) != Gesture.SINGLE) return mapping.isDown();
-        return current.isHeld(physicalKeys, currentModifiers());
+        return isPhysicallyHeld(current);
     }
 
     public boolean isVanillaShortcutPhysicallyHeld(KeyMapping mapping) {
         String id = "minecraft:" + mapping.getName();
         Shortcut current = liveShortcut(id, mappingShortcut(mapping, false));
-        return current != null && current.isHeld(physicalKeys, currentModifiers());
+        return current != null && isPhysicallyHeld(current);
+    }
+
+    private boolean isPhysicallyHeld(Shortcut current) {
+        return InputDispatcher.isShortcutHeld(current, physicalKeys, currentModifiers(),
+            config.liveValues().conflicts().triggers().strictOrder());
     }
 
     public InputConstants.Key vanillaOverrideKey(KeyMapping mapping) {
@@ -2084,7 +2093,8 @@ public final class ClientErbium {
     }
 
     boolean differsFromDefaults(Row row) {
-        return ThirdPartyProfiles.handles(row) ? thirdParty.differs(row) : row.differsFromDefaults();
+        return ThirdPartyProfiles.handles(row) ? thirdParty.differs(row)
+            : row.differsFromDefaults(conflictOptions().triggers().strictOrder());
     }
 
     private boolean initializedThirdParty;

@@ -162,7 +162,7 @@ public final class InputDispatcher {
             active.values().removeIf(shorter -> shorter.waitUntil != 0 && shorter.releasedAt == null
                 && extendsShortcut(shorter.binding.shortcut(), binding.shortcut(), strictOrder));
             if (preferLonger && bindings.stream().anyMatch(longer ->
-                    extendsShortcut(binding.shortcut(), longer.shortcut(), strictOrder))) {
+                    extendsShortcut(binding.shortcut(), longer.shortcut(), strictOrder, held))) {
                 action.waitUntil = timestamp + chordMs;
             } else begin(action);
         }
@@ -171,9 +171,15 @@ public final class InputDispatcher {
 
     public static boolean matchesShortcut(Shortcut shortcut, String input, Set<String> heldKeys,
                                           Set<Modifier> heldModifiers, boolean strictOrder) {
-        if (!shortcut.matches(input, heldKeys, heldModifiers)) return false;
+        if (!strictOrder) return shortcut.matches(input, heldKeys, heldModifiers);
+        return shortcut.key().equals(input) && isShortcutHeld(shortcut, heldKeys, heldModifiers, true);
+    }
+
+    /** heldKeys must iterate in physical press order when strict order is enabled. */
+    public static boolean isShortcutHeld(Shortcut shortcut, Set<String> heldKeys,
+                                         Set<Modifier> heldModifiers, boolean strictOrder) {
+        if (!shortcut.isHeld(heldKeys, heldModifiers)) return false;
         if (!strictOrder || shortcut.size() <= 1) return true;
-        if (!shortcut.key().equals(input)) return false;
         List<String> expectedKeys = shortcut.keys();
         Set<Modifier> expectedMods = shortcut.modifiers();
         int keyIdx = 0;
@@ -205,32 +211,46 @@ public final class InputDispatcher {
     }
 
     public static boolean extendsShortcut(Shortcut shorter, Shortcut longer, boolean strictOrder) {
+        return extendsShortcut(shorter, longer, strictOrder, null);
+    }
+
+    public static boolean extendsShortcut(Shortcut shorter, Shortcut longer, boolean strictOrder, Set<String> held) {
         if (longer.size() <= shorter.size()) return false;
         if (!strictOrder) {
             return longer.keys().containsAll(shorter.keys())
                 && longer.modifiers().containsAll(shorter.modifiers());
         }
-        // Pure modifier prefix (e.g. Left Ctrl before Ctrl+A)
-        if (!longer.modifiers().isEmpty() && longer.modifiers().containsAll(shorter.modifiers())) {
-            boolean allShorterKeysAreRequiredMods = true;
-            for (String key : shorter.keys()) {
-                Modifier mod = modifierOfKey(key);
-                if (mod == null || !longer.modifiers().contains(mod)) {
-                    allShorterKeysAreRequiredMods = false;
-                    break;
-                }
-            }
-            if (allShorterKeysAreRequiredMods) return true;
-        }
-        // Strict key-list prefix with identical generic modifiers (e.g. A before A+B, Ctrl+A before Ctrl+A+B)
-        if (!shorter.modifiers().equals(longer.modifiers())) return false;
         List<String> shortKeys = shorter.keys();
         List<String> longKeys = longer.keys();
-        if (longKeys.size() <= shortKeys.size()) return false;
-        for (int i = 0; i < shortKeys.size(); i++) {
-            if (!shortKeys.get(i).equals(longKeys.get(i))) return false;
+        int i = 0, j = 0;
+        if (!shorter.modifiers().equals(longer.modifiers())) {
+            // Profiles record physical keys, but a server can use generic modifiers.
+            // Match each unmatched modifier once, only at the beginning of the other chord.
+            var shortMods = EnumSet.noneOf(Modifier.class);
+            shortMods.addAll(shorter.modifiers());
+            shortMods.removeAll(longer.modifiers());
+            var longMods = EnumSet.noneOf(Modifier.class);
+            longMods.addAll(longer.modifiers());
+            longMods.removeAll(shorter.modifiers());
+            while (i < shortKeys.size() && longMods.remove(modifierOfKey(shortKeys.get(i)))) i++;
+            while (j < longKeys.size() && shortMods.remove(modifierOfKey(longKeys.get(j)))) j++;
+            if (!shortMods.isEmpty()) return false;
+            if (held != null && j > 0 && !containsKeysInOrder(held, longKeys, j)) return false;
+            if (i == shortKeys.size()) return true;
+            if (!longMods.isEmpty()) return false;
+        }
+        while (i < shortKeys.size()) {
+            if (j >= longKeys.size() || !shortKeys.get(i++).equals(longKeys.get(j++))) return false;
         }
         return true;
+    }
+
+    private static boolean containsKeysInOrder(Set<String> held, List<String> expected, int count) {
+        int matched = 0;
+        for (String key : held) {
+            if (expected.get(matched).equals(key) && ++matched == count) return true;
+        }
+        return false;
     }
 
     private static Modifier modifierOfKey(String key) {

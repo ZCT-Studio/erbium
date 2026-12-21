@@ -62,6 +62,7 @@ public final class MuoniumCompat {
     private static volatile boolean resolved;
     private static volatile boolean present;
     private static MethodHandle toggleSearchHandle;
+    private static KeyMapping pendingSearch;
 
     private static volatile boolean dispatchChecked;
     private static volatile boolean dispatchPresent;
@@ -300,7 +301,9 @@ public final class MuoniumCompat {
             if (enqueueHandle != null) {
                 return enqueue(() -> toggleSearch(), name);
             }
-            return toggleSearch();
+            // Older versions lack enqueue. Wait for charTyped from the opening key to finish.
+            pendingSearch = mapping;
+            return true;
         }
         MethodHandle handle = ACTION_HANDLES.get(name);
         if (handle == null) return false;
@@ -308,6 +311,13 @@ public final class MuoniumCompat {
             return enqueue(() -> invokeAction(handle, name), name);
         }
         return invokeAction(handle, name);
+    }
+
+    public static void flushPendingSearch(Minecraft minecraft, Screen active) {
+        KeyMapping mapping = pendingSearch;
+        if (mapping == null) return;
+        pendingSearch = null;
+        if (minecraft.isWindowActive() && canTrigger(mapping, minecraft, active)) toggleSearch();
     }
 
     private static boolean enqueue(Runnable action, String keyName) {

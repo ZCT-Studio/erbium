@@ -2002,6 +2002,7 @@ final class ErbiumScreen extends Screen {
             .map(row -> new BindingConflict.Binding(row.ref(), row.shortcut(), row.gesture()))
             .toList(), policies);
         boolean externalConflicts = client.conflictOptions().externalConflicts();
+        boolean strictOrder = client.conflictOptions().triggers().strictOrder();
         var activeRows = new ArrayList<ClientErbium.Row>(allRows.size());
         var contexts = new HashMap<String, KeyContexts.Resolved>();
         for (var row : allRows) {
@@ -2027,7 +2028,7 @@ final class ErbiumScreen extends Screen {
             for (String key : conflictKeys(entry)) candidates.addAll(byKey.get(key));
             for (var other : candidates) {
                 if (other.ref().equals(row.ref())) continue;
-                var conflict = BindingConflict.between(entry, resolved.get(other.ref()));
+                var conflict = BindingConflict.between(entry, resolved.get(other.ref()), strictOrder);
                 if (conflict == BindingConflict.NONE) continue;
                 var second = contexts.get(other.ref());
                 if (row.ref().startsWith("erbium:") || other.ref().startsWith("erbium:")) {

@@ -11,9 +11,11 @@ import com.google.gson.JsonParser;
 import io.github.zct_studio.erbium.core.ErbiumLog;
 import java.io.IOException;
 import java.io.Reader;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -25,6 +27,9 @@ import java.util.Set;
  */
 final class ErbiumUserData {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+
+    // File locks coordinate processes. Serialize local instances too (overlapping JVM locks throw).
+    private static final Object WRITE_LOCK = new Object();
 
     private final Path rootDir;
     private final Path dataDir;
@@ -46,6 +51,12 @@ final class ErbiumUserData {
             if (theme.defaultUnlocked()) unlockedThemes.add(theme.id());
         }
         load();
+        // A previous run may have ended after persisting the achievement but before its reward.
+        for (ErbiumAchievement achievement : ErbiumAchievements.all()) {
+            if (achievement.unlocksThemeId() != null && hasAchievement(achievement.id())) {
+                recordTheme(achievement.unlocksThemeId());
+            }
+        }
     }
 
     private static Path defaultRoot() {
@@ -106,82 +117,90 @@ final class ErbiumUserData {
     synchronized boolean recordAchievement(String id, Instant unlockedAt) {
         if (id == null || id.isBlank() || unlockedAchievements.containsKey(id)) return false;
         Instant at = unlockedAt != null ? unlockedAt : Instant.now();
-        unlockedAchievements.put(id, at.toString());
-        saveAchievements();
-        return true;
+        return update(achievementsFile, () -> {
+            if (unlockedAchievements.containsKey(id)) return false;
+            var unlocked = new JsonObject();
+            unlockedAchievements.forEach(unlocked::addProperty);
+            unlocked.addProperty(id, at.toString());
+            writeJson(achievementsFile, unlocked);
+            unlockedAchievements.put(id, at.toString());
+            return true;
+        });
     }
 
     synchronized boolean recordTheme(String id) {
         if (id == null || id.isBlank() || unlockedThemes.contains(id)) return false;
-        unlockedThemes.add(id);
-        saveThemes();
-        return true;
+        return update(themesFile, () -> {
+            if (unlockedThemes.contains(id)) return false;
+            var unlocked = new com.google.gson.JsonArray();
+            unlockedThemes.forEach(unlocked::add);
+            unlocked.add(id);
+            writeJson(themesFile, unlocked);
+            unlockedThemes.add(id);
+            return true;
+        });
+    }
+
+    @FunctionalInterface
+    private interface Update {
+        boolean save() throws IOException;
+    }
+
+    private boolean update(Path target, Update change) {
+        synchronized (WRITE_LOCK) {
+            try {
+                ensureDataDirectory();
+                // Lock a stable sibling: replacing the JSON changes the file being addressed.
+                try (var channel = FileChannel.open(dataDir.resolve("unlocks.lock"),
+                        StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                     var lock = channel.lock()) {
+                    mergeFromDisk(target);
+                    return change.save();
+                }
+            } catch (IOException | RuntimeException failure) {
+                ErbiumLog.warn("Could not update Erbium user data at " + target, failure);
+                return false;
+            }
+        }
     }
 
     private void load() {
-        if (Files.isRegularFile(achievementsFile)) {
-            try (Reader reader = Files.newBufferedReader(achievementsFile, StandardCharsets.UTF_8)) {
-                JsonElement parsed = JsonParser.parseReader(reader);
-                if (parsed.isJsonObject()) {
-                    JsonObject obj = parsed.getAsJsonObject();
-                    JsonElement unlocked = obj.get("unlocked");
-                    if (unlocked != null && unlocked.isJsonObject()) {
-                        for (var entry : unlocked.getAsJsonObject().entrySet()) {
-                            unlockedAchievements.put(entry.getKey(),
-                                entry.getValue().isJsonPrimitive() ? entry.getValue().getAsString() : "");
-                        }
-                    }
-                }
-            } catch (IOException | RuntimeException failure) {
-                ErbiumLog.warn("Could not load Erbium achievements from " + achievementsFile, failure);
-            }
-        }
-        if (Files.isRegularFile(themesFile)) {
-            try (Reader reader = Files.newBufferedReader(themesFile, StandardCharsets.UTF_8)) {
-                JsonElement parsed = JsonParser.parseReader(reader);
-                if (parsed.isJsonObject()) {
-                    JsonObject obj = parsed.getAsJsonObject();
-                    JsonElement unlocked = obj.get("unlocked");
-                    if (unlocked != null && unlocked.isJsonArray()) {
-                        for (JsonElement element : unlocked.getAsJsonArray()) {
-                            if (element.isJsonPrimitive()) unlockedThemes.add(element.getAsString());
-                        }
-                    }
-                }
-            } catch (IOException | RuntimeException failure) {
-                ErbiumLog.warn("Could not load Erbium themes from " + themesFile, failure);
-            }
-        }
-    }
-
-    private void saveAchievements() {
-        JsonObject root = new JsonObject();
-        JsonObject unlocked = new JsonObject();
-        unlockedAchievements.forEach(unlocked::addProperty);
-        root.add("unlocked", unlocked);
-        writeJson(achievementsFile, root);
-    }
-
-    private void saveThemes() {
-        JsonObject root = new JsonObject();
-        var array = new com.google.gson.JsonArray();
-        unlockedThemes.forEach(array::add);
-        root.add("unlocked", array);
-        writeJson(themesFile, root);
-    }
-
-    private void writeJson(Path target, JsonObject document) {
-        try {
-            ensureDataDirectory();
-            Path candidate = Files.createTempFile(dataDir, ".erbium-", ".tmp");
+        for (Path file : java.util.List.of(achievementsFile, themesFile)) {
             try {
-                Files.writeString(candidate, GSON.toJson(document) + "\n", StandardCharsets.UTF_8);
-                ClientConfig.replaceFile(candidate, target);
-            } finally {
-                Files.deleteIfExists(candidate);
+                mergeFromDisk(file);
+            } catch (IOException | RuntimeException failure) {
+                ErbiumLog.warn("Could not load Erbium user data from " + file, failure);
             }
-        } catch (IOException failure) {
-            ErbiumLog.warn("Could not save Erbium user data to " + target, failure);
+        }
+    }
+
+    private void mergeFromDisk(Path file) throws IOException {
+        if (Files.notExists(file)) return;
+        try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            JsonElement unlocked = JsonParser.parseReader(reader).getAsJsonObject().get("unlocked");
+            if (unlocked == null) throw new IOException("Missing unlocked field in " + file);
+            if (file.equals(achievementsFile)) {
+                for (var entry : unlocked.getAsJsonObject().entrySet()) {
+                    unlockedAchievements.put(entry.getKey(),
+                        entry.getValue().isJsonPrimitive() ? entry.getValue().getAsString() : "");
+                }
+            } else {
+                for (JsonElement element : unlocked.getAsJsonArray()) {
+                    if (element.isJsonPrimitive()) unlockedThemes.add(element.getAsString());
+                }
+            }
+        }
+    }
+
+    private void writeJson(Path target, JsonElement unlocked) throws IOException {
+        JsonObject document = new JsonObject();
+        document.add("unlocked", unlocked);
+        Path candidate = Files.createTempFile(dataDir, ".erbium-", ".tmp");
+        try {
+            Files.writeString(candidate, GSON.toJson(document) + "\n", StandardCharsets.UTF_8);
+            ClientConfig.replaceFile(candidate, target);
+        } finally {
+            Files.deleteIfExists(candidate);
         }
     }
 
