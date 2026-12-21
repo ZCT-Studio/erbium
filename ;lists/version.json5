@@ -1,6 +1,6 @@
 {
   "mod": {
-    "version": "1.4.0+christmas", // [CHRISTMAS_1_4_0]
+    "version": "1.4.0+christmas",
     "overrides": {}
   },
   "plugin": {
