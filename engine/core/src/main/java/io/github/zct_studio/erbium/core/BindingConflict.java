@@ -103,9 +103,19 @@ public enum BindingConflict {
     }
 
     public static BindingConflict between(Entry first, Entry second) {
+        return between(first, second, false);
+    }
+
+    public static boolean sameShortcut(Shortcut first, Shortcut second, boolean strictOrder) {
+        if (first == null || second == null) return first == second;
+        if (!strictOrder) return first.equals(second);
+        return first.keys().equals(second.keys()) && first.modifiers().equals(second.modifiers());
+    }
+
+    public static BindingConflict between(Entry first, Entry second, boolean strictOrder) {
         if (first == null || second == null || first.chords().isEmpty() || second.chords().isEmpty()) return NONE;
         if (!first.implicitCombo() && !second.implicitCombo()) {
-            return between(first.shortcut(), first.gesture(), second.shortcut(), second.gesture());
+            return between(first.shortcut(), first.gesture(), second.shortcut(), second.gesture(), strictOrder);
         }
         BindingConflict severity = NONE;
         for (Chord a : first.chords()) {
@@ -120,8 +130,13 @@ public enum BindingConflict {
     }
 
     public static BindingConflict between(Shortcut first, Gesture firstGesture, Shortcut second, Gesture secondGesture) {
+        return between(first, firstGesture, second, secondGesture, false);
+    }
+
+    private static BindingConflict between(Shortcut first, Gesture firstGesture, Shortcut second, Gesture secondGesture,
+                                           boolean strictOrder) {
         if (first == null || second == null) return NONE;
-        if (first.equals(second)) return firstGesture == secondGesture ? EXACT : TIMING;
+        if (sameShortcut(first, second, strictOrder)) return firstGesture == secondGesture ? EXACT : TIMING;
         return sharesKey(first, second) || sharesKey(second, first) ? PARTIAL : NONE;
     }
 

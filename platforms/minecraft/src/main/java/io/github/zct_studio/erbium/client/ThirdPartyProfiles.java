@@ -119,7 +119,7 @@ final class ThirdPartyProfiles {
 
     boolean differs(ClientErbium.Row row) {
         return resetValues().containsKey(row.ref())
-            ? !Objects.equals(row.shortcut(), row.defaults()) : row.differsFromDefaults();
+            ? !Objects.equals(row.shortcut(), row.defaults()) : row.differsFromDefaults(false);
     }
 
     void edit(ClientErbium.Row row, Shortcut shortcut, boolean reset) throws IOException {

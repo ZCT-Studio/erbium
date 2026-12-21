@@ -110,4 +110,52 @@ class StrictChordOrderTest {
         assertTrue(InputDispatcher.extendsShortcut(Shortcut.parse("f"), Shortcut.parse("CTRL+f"), false));
         assertTrue(InputDispatcher.extendsShortcut(Shortcut.parse("b"), Shortcut.parse("a+b"), false));
     }
+
+    @Test
+    void mixedModifiersWaitAndCancelOnlyOnTheMatchingSide() {
+        assertEquals(List.of("long"), press("lctrl+a", "CTRL+a+b", "lctrl+a+b"));
+        assertEquals(List.of("long"), press("CTRL+a", "lctrl+a+b", "lctrl+a+b"));
+        assertEquals(List.of("short"), press("CTRL+a", "lctrl+a+b", "rctrl+a"));
+        assertEquals(List.of("short"), press("lctrl+a", "rctrl+a+b", "lctrl+a"));
+    }
+
+    private static List<String> press(String shorter, String longer, String sequence) {
+        var dispatcher = new InputDispatcher();
+        dispatcher.setTiming(80, 250, true, true);
+        var fired = new ArrayList<String>();
+        var bindings = List.of(
+            new InputDispatcher.Binding("short", Shortcut.parse(shorter), () -> fired.add("short"), () -> {}),
+            new InputDispatcher.Binding("long", Shortcut.parse(longer), () -> fired.add("long"), () -> {}));
+        var held = new LinkedHashSet<String>();
+        for (String key : Shortcut.parse(sequence).keys()) {
+            held.add(key);
+            dispatcher.press(key, held, Set.of(Modifier.CTRL), null, () -> {}, bindings, held.size() * 10L);
+        }
+        return fired;
+    }
+
+    @Test
+    void heldStateUsesPressOrderEvenWithOtherKeysDown() {
+        var ab = Shortcut.parse("a+b");
+        var held = new LinkedHashSet<>(Shortcut.parse("b+a+j").keys());
+        assertFalse(InputDispatcher.isShortcutHeld(ab, held, Set.of(), true));
+        assertTrue(InputDispatcher.isShortcutHeld(ab, held, Set.of(), false));
+        held.remove(Shortcut.parseKey("b"));
+        held.add(Shortcut.parseKey("b"));
+        assertTrue(InputDispatcher.isShortcutHeld(ab, held, Set.of(), true));
+    }
+
+    @Test
+    void reverseOrderOnlyChangesConflictAndResetInStrictMode() {
+        var ab = Shortcut.parse("lctrl+f");
+        var ba = Shortcut.parse("f+lctrl");
+        var a = BindingConflict.Entry.regular("focus", ab, InputDispatcher.Gesture.SINGLE);
+        var b = BindingConflict.Entry.regular("other", ba, InputDispatcher.Gesture.SINGLE);
+        assertEquals(BindingConflict.EXACT, BindingConflict.between(a, b, false));
+        assertEquals(BindingConflict.PARTIAL, BindingConflict.between(a, b, true));
+        assertFalse(BindingConflict.sameShortcut(ab, ba, true));
+        assertTrue(BindingConflict.sameShortcut(ab, ba, false));
+        assertTrue(BindingConflict.sameShortcut(null, null, true));
+        assertFalse(BindingConflict.sameShortcut(ab, null, true));
+    }
 }
