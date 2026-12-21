@@ -226,20 +226,23 @@ final class ErbiumScreen extends Screen {
 
 //? if mc >= 1.21.9
         @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
-            if (section != null && section.remote() && isShiftLeftClick(event)) {
+            boolean leftClick = InputConstants.Type.MOUSE.getOrCreate(event.button()).getName().equals("key.mouse.left");
+            boolean triggerAction = (leftClick && event.x() >= getX() + getWidth() - 20) || isShiftLeftClick(event);
+            if (section != null && section.remote() && triggerAction) {
                 toggleRemoteGroup(section);
                 return;
             }
-            if (externalProvider != null && isShiftLeftClick(event) && openExternalConfig(getMessage().getString(), externalProvider)) return;
+            if (externalProvider != null && triggerAction && openExternalConfig(getMessage().getString(), externalProvider)) return;
             super.onClick(event, doubleClick);
         }
 //? else
 //?~         @Override public void onClick(double mouseX, double mouseY) {
-//?~             if (section != null && section.remote() && Screen.hasShiftDown()) {
+//?~             boolean triggerAction = mouseX >= getX() + getWidth() - 20 || Screen.hasShiftDown();
+//?~             if (section != null && section.remote() && triggerAction) {
 //?~                 toggleRemoteGroup(section);
 //?~                 return;
 //?~             }
-//?~             if (externalProvider != null && Screen.hasShiftDown() && openExternalConfig(getMessage().getString(), externalProvider)) return;
+//?~             if (externalProvider != null && triggerAction && openExternalConfig(getMessage().getString(), externalProvider)) return;
 //?~             super.onClick(mouseX, mouseY);
 //?~         }
 //? end
@@ -309,31 +312,26 @@ final class ErbiumScreen extends Screen {
 
 //? if mc >= 1.21.9
         @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
-            if (openIpnConfigIcon(event.x(), event.button())) return;
-            if (section.remote() && isShiftLeftClick(event)) {
+            boolean leftClick = InputConstants.Type.MOUSE.getOrCreate(event.button()).getName().equals("key.mouse.left");
+            boolean triggerAction = (leftClick && event.x() >= getX() + getWidth() - 20) || isShiftLeftClick(event);
+            if (section.remote() && triggerAction) {
                 toggleRemoteGroup(section);
                 return;
             }
-            if (section.external() && isShiftLeftClick(event) && openExternalConfig(section.title(), section.externalProvider())) return;
+            if (section.external() && triggerAction && openExternalConfig(section.title(), section.externalProvider())) return;
             super.onClick(event, doubleClick);
         }
 //? else
 //?~         @Override public void onClick(double mouseX, double mouseY) {
-//?~             if (openIpnConfigIcon(mouseX, 0)) return;
-//?~             if (section.remote() && Screen.hasShiftDown()) {
+//?~             boolean triggerAction = mouseX >= getX() + getWidth() - 20 || Screen.hasShiftDown();
+//?~             if (section.remote() && triggerAction) {
 //?~                 toggleRemoteGroup(section);
 //?~                 return;
 //?~             }
-//?~             if (section.external() && Screen.hasShiftDown() && openExternalConfig(section.title(), section.externalProvider())) return;
+//?~             if (section.external() && triggerAction && openExternalConfig(section.title(), section.externalProvider())) return;
 //?~             super.onClick(mouseX, mouseY);
 //?~         }
 //? end
-
-        private boolean openIpnConfigIcon(double mouseX, int button) {
-            if (!"libIPN".equals(section.externalProvider()) || mouseX < getX() + getWidth() - 20
-                || !InputConstants.Type.MOUSE.getOrCreate(button).getName().equals("key.mouse.left")) return false;
-            return openExternalConfig(section.title(), section.externalProvider());
-        }
 
 //? if mc >= 26
         @Override protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {

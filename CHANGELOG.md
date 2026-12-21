@@ -20,6 +20,10 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 <br> 移除 Erbium Profiles 档案快捷键行中不可点击的「单击」触发方式按钮。
   - [Issue#42]
 
+- Allowed direct left-click on SAPI and third-party category icons to toggle remote bindings or open mod screens, while keeping Shift+Left-click for clicking outside the icon area.
+<br> 支持直接左键点击 SAPI 及第三方模组分类图标以切换远程绑定开关或打开对应界面，点击图标以外区域时仍使用 Shift + 左键触发。
+  - [Issue#40]
+
 ### Fixed / 修复
 
 - Fixed SAPI and server-defined bindings (including redirects) not showing their trigger mode, and moved the enable checkbox before the keybind button to match the MaLiLib layout.
@@ -29,6 +33,7 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 [Issue#38]: https://github.com/ZCT-Studio/erbium/issues/38
 [Issue#42]: https://github.com/ZCT-Studio/erbium/issues/42
 [Issue#41]: https://github.com/ZCT-Studio/erbium/issues/41
+[Issue#40]: https://github.com/ZCT-Studio/erbium/issues/40
 
 ## [1.3.0] - 2026-12-19
 
