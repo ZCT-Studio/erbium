@@ -3769,7 +3769,7 @@ final class ErbiumScreen extends Screen {
             }
             return;
         }
-        if (row.rei() != null || row.kuma() != null) {
+        if (row.rei() != null || row.kuma() != null || ClientErbium.isProfileShortcut(row.ref())) {
             int keyWidth = Math.min(keysWidth, Math.max(36, right - 19 - left));
             bindingButton(row, right - 19 - keyWidth, y, keyWidth);
             if (client.differsFromDefaults(row)) {
@@ -5454,7 +5454,7 @@ final class ErbiumScreen extends Screen {
             int controlsLeft = right - 19 - keyWidth - 24;
             return Math.max(8, controlsLeft - left - 8);
         }
-        if (row.rei() != null || row.kuma() != null) {
+        if (row.rei() != null || row.kuma() != null || ClientErbium.isProfileShortcut(row.ref())) {
             int keyWidth = Math.min(keysWidth, Math.max(36, right - 19 - left));
             int controlsLeft = right - 19 - keyWidth;
             return Math.max(8, controlsLeft - left - 8);

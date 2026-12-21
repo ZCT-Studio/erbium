@@ -11,7 +11,12 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 <br> 将打开 Erbium 的默认快捷键改为未绑定，避免与 Modern UI 的 `Ctrl+K` 快捷键冲突。
   - [Issue#38]
 
+- Removed the disabled Single trigger button from Erbium Profiles shortcut rows.
+<br> 移除 Erbium Profiles 档案快捷键行中不可点击的「单击」触发方式按钮。
+  - [Issue#42]
+
 [Issue#38]: https://github.com/ZCT-Studio/erbium/issues/38
+[Issue#42]: https://github.com/ZCT-Studio/erbium/issues/42
 
 ## [1.3.0] - 2026-12-19
 
