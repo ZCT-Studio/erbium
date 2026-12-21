@@ -44,6 +44,9 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 <br> 修复 SAPI 及服务端下发按键（含重定向按键）未显示且无法编辑触发方式的问题，并将启用开关移至按键绑定按钮之前以与 Masa 系列布局保持一致。
   - [Issue#41]
 
+- Fixed vanilla debug modifier chords (such as `F3+G` and `F3+B`) accidentally triggering single-key rebound bindings.
+<br> 修复按下原版调试修饰键组合键（如 `F3+G`、`F3+B` 等）时误触发已改键单键绑定的问题。
+
 [Issue#19]: https://github.com/ZCT-Studio/erbium/issues/19
 [Issue#20]: https://github.com/ZCT-Studio/erbium/issues/20
 [Issue#38]: https://github.com/ZCT-Studio/erbium/issues/38
