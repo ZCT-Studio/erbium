@@ -57,6 +57,10 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 - Fixed vanilla debug modifier chords (such as `F3+G` and `F3+B`) accidentally triggering single-key rebound bindings.
 <br> 修复按下原版调试修饰键组合键（如 `F3+G`、`F3+B` 等）时误触发已改键单键绑定的问题。
 
+- Fixed Effortless Structure's build mode radial wheel closing immediately after rebinding its key in Erbium (supporting single keys, chords, and both upstream and ported builds).
+<br> 修复 Effortless Structure 的「显示建造模式环形菜单」在 Erbium 中改键后无法呼出的问题（兼容单键、组合键以及原版与各移植版本）。
+  - [Issue#45]
+
 [Issue#19]: https://github.com/ZCT-Studio/erbium/issues/19
 [Issue#20]: https://github.com/ZCT-Studio/erbium/issues/20
 [Issue#38]: https://github.com/ZCT-Studio/erbium/issues/38
@@ -65,6 +69,7 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 [Issue#40]: https://github.com/ZCT-Studio/erbium/issues/40
 [Issue#39]: https://github.com/ZCT-Studio/erbium/issues/39
 [Issue#43]: https://github.com/ZCT-Studio/erbium/issues/43
+[Issue#45]: https://github.com/ZCT-Studio/erbium/issues/45
 
 ## [1.3.0] - 2026-12-19
 
