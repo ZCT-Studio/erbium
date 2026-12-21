@@ -793,10 +793,11 @@ public final class ClientErbium {
         if (defaults == null) return false;
         Shortcut current = ref.equals(SCREEN_VANILLA_CONTROLS) ? defaults : liveShortcut(ref, defaults);
         if (current == null) return false;
-        Set<String> heldKeys = new HashSet<>(physicalKeys);
+        Set<String> heldKeys = new java.util.LinkedHashSet<>(physicalKeys);
         heldKeys.add(key);
         EnumSet<Modifier> held = input != null ? modifiers(input) : currentModifiers();
-        return current.matches(key, heldKeys, held);
+        boolean strictOrder = config.liveValues().conflicts().triggers().strictOrder();
+        return InputDispatcher.matchesShortcut(current, key, heldKeys, held, strictOrder);
     }
     //? else
 //?~     boolean matchesScreenShortcut(String ref, String key, int modifiers) {
@@ -804,10 +805,11 @@ public final class ClientErbium {
 //?~         if (defaults == null) return false;
 //?~         Shortcut current = ref.equals(SCREEN_VANILLA_CONTROLS) ? defaults : liveShortcut(ref, defaults);
 //?~         if (current == null) return false;
-//?~         Set<String> heldKeys = new HashSet<>(physicalKeys);
+//?~         Set<String> heldKeys = new java.util.LinkedHashSet<>(physicalKeys);
 //?~         heldKeys.add(key);
 //?~         EnumSet<Modifier> held = modifiers >= 0 ? modifiers(modifiers) : currentModifiers();
-//?~         return current.matches(key, heldKeys, held);
+//?~         boolean strictOrder = config.liveValues().conflicts().triggers().strictOrder();
+//?~         return InputDispatcher.matchesShortcut(current, key, heldKeys, held, strictOrder);
 //?~     }
     //? end
 
@@ -837,10 +839,11 @@ public final class ClientErbium {
         Shortcut fallback = KumaKeys.isManaged(mapping) ? KumaKeys.shortcut(mapping, false) : mappingShortcut(mapping, false);
         Shortcut current = KumaKeys.isManaged(mapping) ? fallback : liveShortcut(id, fallback);
         if (current == null) return false;
-        Set<String> heldKeys = new HashSet<>(redirectedDebugKeys == null ? physicalKeys : redirectedDebugKeys);
+        Set<String> heldKeys = new java.util.LinkedHashSet<>(redirectedDebugKeys == null ? physicalKeys : redirectedDebugKeys);
         heldKeys.add(key);
         EnumSet<Modifier> held = input != null ? modifiers(input) : currentModifiers();
-        return current.matches(key, heldKeys, held);
+        boolean strictOrder = redirectedDebugKeys == null && config.liveValues().conflicts().triggers().strictOrder();
+        return InputDispatcher.matchesShortcut(current, key, heldKeys, held, strictOrder);
     }
     //? else
 //?~     public boolean matchesVanilla(KeyMapping mapping, String key, int modifiers) {
@@ -849,19 +852,21 @@ public final class ClientErbium {
 //?~         Shortcut fallback = KumaKeys.isManaged(mapping) ? KumaKeys.shortcut(mapping, false) : mappingShortcut(mapping, false);
 //?~         Shortcut current = KumaKeys.isManaged(mapping) ? fallback : liveShortcut(id, fallback);
 //?~         if (current == null) return false;
-//?~         Set<String> heldKeys = new HashSet<>(redirectedDebugKeys == null ? physicalKeys : redirectedDebugKeys);
+//?~         Set<String> heldKeys = new java.util.LinkedHashSet<>(redirectedDebugKeys == null ? physicalKeys : redirectedDebugKeys);
 //?~         heldKeys.add(key);
 //?~         EnumSet<Modifier> held = modifiers >= 0 ? modifiers(modifiers) : currentModifiers();
-//?~         return current.matches(key, heldKeys, held);
+//?~         boolean strictOrder = redirectedDebugKeys == null && config.liveValues().conflicts().triggers().strictOrder();
+//?~         return InputDispatcher.matchesShortcut(current, key, heldKeys, held, strictOrder);
 //?~     }
     //? end
 
     public boolean matchesNativeVanilla(KeyMapping mapping, String keyName) {
         Shortcut nativeShortcut = KumaKeys.isManaged(mapping) ? KumaKeys.shortcut(mapping, false) : mappingShortcut(mapping, false);
         if (nativeShortcut == null) return false;
-        Set<String> heldKeys = new HashSet<>(redirectedDebugKeys == null ? physicalKeys : redirectedDebugKeys);
+        Set<String> heldKeys = new java.util.LinkedHashSet<>(redirectedDebugKeys == null ? physicalKeys : redirectedDebugKeys);
         heldKeys.add(keyName);
-        return nativeShortcut.matches(keyName, heldKeys, currentModifiers());
+        boolean strictOrder = redirectedDebugKeys == null && config.liveValues().conflicts().triggers().strictOrder();
+        return InputDispatcher.matchesShortcut(nativeShortcut, keyName, heldKeys, currentModifiers(), strictOrder);
     }
 
     private EnumSet<Modifier> currentModifiers() {
