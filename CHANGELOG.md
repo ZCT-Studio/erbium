@@ -10,9 +10,12 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 - Added compatibility for rebinding Modern UI's Open Center shortcut (`key.modernui.openCenter`) across Fabric, Forge, and NeoForge, including overriding Fabric's hardcoded `Ctrl+K` with custom keys, chords, mouse buttons, and trigger gestures.
 <br> 新增对 Modern UI 中心界面快捷键（`key.modernui.openCenter`）的完整改键兼容，支持 Fabric、Forge 与 NeoForge，可在 Fabric 上覆盖原版写死的 `Ctrl+K` 并自由修改为单键、组合键、鼠标键及任意触发方式。
 
-- Added a "Conflicts Only" toggle to the visual keybinder to highlight only conflicting keys using the current conflict threshold.
-<br> 在可视化键盘中新增「仅看冲突」开关，按当前冲突阈值仅高亮并列出存在冲突的键位。
+- Linked the visual keybinder directly to the main Conflicts and Unbound filter modes (highlighting only conflicting or unbound keys respectively) and added a "Single" toggle to hide chords and display single-key bindings only.
+<br> 可视化键盘改为直接联动主筛选器的「冲突」与「未绑定」模式（分别仅高亮冲突键位或未绑定键位），并新增「单键」切换按钮以过滤组合键、方便查看可用单键。
   - [Issue#39]
+
+- Added a Personalization option (enabled by default) to display current key bindings after action names in visual keybinder and conflict tooltips.
+<br> 在个性化中新增「悬浮提示显示按键绑定」选项（默认开启），在可视化键盘与冲突提示的按键名称后尾随当前绑定。
 
 ### Changed / 变更
 
