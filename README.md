@@ -15,6 +15,12 @@ Release targets cover Minecraft 1.20, 1.20.1, 1.21, 1.21.1, 1.21.9–1.21.11, an
 
 Custom bindings can send chat messages, run commands, or redirect to another key. For example, bind **R** to send **Space**, or bind a shortcut to a command you use regularly.
 
+## Visual keyboard and personalization
+
+The visual keyboard follows the main Conflicts and Unbound filters. Enable Single to hide combinations and inspect individual key availability. Tooltips can display current bindings alongside action names.
+
+Settings also include strict combination order, optional themes and decorations, and achievements. Strict order is disabled by default; when enabled, combinations must be pressed in their configured order. Achievement and theme unlock records are stored at user level under `~/.erbium/data/`, shared across instances.
+
 ## Modpack defaults
 
 Open Erbium and select **Settings → Profiles → Default** to use and edit the Default profile. If you change it, Erbium offers **Sync to your profile** or **Save only** when you switch profiles or close the keybinding screen.
