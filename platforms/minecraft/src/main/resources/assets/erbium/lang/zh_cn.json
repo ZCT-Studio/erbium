@@ -212,9 +212,12 @@
   "erbium.visual_keyboard.tab.right": "右",
   "erbium.visual_keyboard.tab.mouse": "鼠标",
   "erbium.visual_keyboard.tab.virtual": "拓展",
-  "erbium.visual_keyboard.conflicts_only": "仅看冲突",
-  "erbium.visual_keyboard.conflicts_only_hint": "仅显示存在冲突的键位（沿用当前冲突阈值设置）",
+  "erbium.visual_keyboard.single_only": "单键",
+  "erbium.visual_keyboard.single_only_hint": "过滤掉组合键，仅显示单键绑定，方便查看可用单键",
+  "erbium.visual_keyboard.no_single_key": "无单键绑定",
   "erbium.visual_keyboard.no_conflicts": "无冲突",
+  "erbium.tooltip_show_bindings": "悬浮提示显示按键绑定",
+  "erbium.tooltip_show_bindings_hint": "在可视化键盘与冲突提示的按键名称后显示当前绑定，例如 (左Ctrl + B)",
   "erbium.profiles.search": "搜索档案",
   "erbium.profiles.locate": "定位当前档案"
 }

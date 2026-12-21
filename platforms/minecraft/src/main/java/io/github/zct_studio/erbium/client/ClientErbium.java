@@ -1936,6 +1936,8 @@ public final class ClientErbium {
     void setSaveThirdParty(boolean value) throws IOException { config.setSaveThirdParty(value); }
     boolean rememberCategoryCollapse() { return config.rememberCategoryCollapse(); }
     void setRememberCategoryCollapse(boolean value) throws IOException { config.setRememberCategoryCollapse(value); }
+    boolean tooltipShowBindings() { return config.tooltipShowBindings(); }
+    void setTooltipShowBindings(boolean value) throws IOException { config.setTooltipShowBindings(value); }
     boolean categoryCollapsed(String id, boolean defaultValue) { return config.categoryCollapsed(id, defaultValue); }
     void saveCategoryCollapsed(String id, boolean collapsed) throws IOException {
         config.saveCategoryCollapsed(id, collapsed);

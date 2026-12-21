@@ -296,6 +296,14 @@ final class ClientConfig {
         if (rememberCategoryCollapse()) saveSetting("categoryCollapsed." + id, collapsed);
     }
 
+    boolean tooltipShowBindings() {
+        return Boolean.parseBoolean(settings.getProperty("tooltipShowBindings", "true"));
+    }
+
+    void setTooltipShowBindings(boolean value) throws IOException {
+        saveSetting("tooltipShowBindings", value);
+    }
+
     private void saveSetting(String key, boolean value) throws IOException {
         var updated = new Properties();
         updated.putAll(settings);

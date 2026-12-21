@@ -168,7 +168,7 @@ final class ErbiumScreen extends Screen {
         BindingConflict.NONE, BindingConflict.PARTIAL, BindingConflict.TIMING, BindingConflict.EXACT
     };
 
-    private record ConflictItem(BindingConflict severity, String ref, String category, String name) {}
+    private record ConflictItem(BindingConflict severity, String ref, String category, String name, Shortcut shortcut) {}
     private record ConflictTarget(BindingConflict severity, String ref, String label) {}
 
 //? if mc < 26
@@ -1383,7 +1383,7 @@ final class ErbiumScreen extends Screen {
     private final Map<AbstractWidget, VisualKeySummary> visualKeySummaries = new HashMap<>();
     private final List<AbstractWidget> visualWidgets = new ArrayList<>();
     private VisualKeyboardLayout.Tab visualTab = VisualKeyboardLayout.Tab.LEFT;
-    private FilterMode filterBeforeVisualConflicts;
+    private boolean visualSingleOnly;
     private int visualX, visualY, visualW, visualH;
     private int mouseBodyX, mouseBodyY, mouseBodyW, mouseBodyH;
     private boolean visualKeyboardOpen;
@@ -1691,7 +1691,6 @@ final class ErbiumScreen extends Screen {
     private void cycleFilter() {
         commitDrafts();
         cancelCapture();
-        filterBeforeVisualConflicts = null;
         var modes = FilterMode.values();
         filterMode = modes[(filterMode.ordinal() + 1) % modes.length];
         updateFilterButton();
@@ -1840,7 +1839,7 @@ final class ErbiumScreen extends Screen {
                 case CONFLICTS -> 192;
                 case PROFILES -> profileGridHeight();
                 case BINDINGS -> 14 + erbiumBindings().size() * ROW;
-                case PERSONALIZATION -> 140;
+                case PERSONALIZATION -> 166;
             };
         } else if (page == Page.ABOUT) {
             top = (creditsCollapsed ? 120 : 144) + 64;
@@ -1922,7 +1921,7 @@ final class ErbiumScreen extends Screen {
                     conflict = BindingConflict.UNKNOWN_SCOPE;
                 } else if (!client.contextsConflict(first, second)) continue;
                 if (client.conflictOptions().category().shows(conflict)) severity = higher(severity, conflict);
-                items.add(new ConflictItem(conflict, other.ref(), other.category(), other.name().isBlank() ? label("unnamed").getString() : other.name()));
+                items.add(new ConflictItem(conflict, other.ref(), other.category(), other.name().isBlank() ? label("unnamed").getString() : other.name(), other.shortcut()));
             }
             if (items.isEmpty()) continue;
             conflicts.put(row.ref(), items);
@@ -3060,6 +3059,12 @@ final class ErbiumScreen extends Screen {
                             client.rememberCategoryCollapse(),
                             () -> update(() -> client.setRememberCategoryCollapse(!client.rememberCategoryCollapse())));
                     }
+                    if (visible(top + 130)) {
+                        var bindingBox = checkbox(label("tooltip_show_bindings"), left, top + 130, w,
+                            client.tooltipShowBindings(),
+                            () -> update(() -> client.setTooltipShowBindings(!client.tooltipShowBindings())));
+                        setThemedTooltip(bindingBox, label("tooltip_show_bindings_hint"));
+                    }
                 }
             }
             return;
@@ -3904,9 +3909,19 @@ final class ErbiumScreen extends Screen {
         BindingConflict.EXACT, BindingConflict.TIMING, BindingConflict.PARTIAL, BindingConflict.UNKNOWN_SCOPE
     };
 
+    private String formatTooltipEntryLabel(String category, String name, Shortcut shortcut,
+                                           boolean showCategory, boolean showBinding) {
+        String text = showCategory ? category + ":" + name : name;
+        if (showBinding && shortcut != null) {
+            text += " (" + displayShortcut(shortcut) + ")";
+        }
+        return text;
+    }
+
     private void applyBindingConflict(OutlineButton button, ClientErbium.Row row) {
         var opts = client.conflictOptions();
         var threshold = opts.binding();
+        boolean showBindings = client.tooltipShowBindings();
         var items = conflicts.get(row.ref());
         BindingConflict highest = BindingConflict.NONE;
         var grouped = new java.util.EnumMap<BindingConflict, List<ConflictTarget>>(BindingConflict.class);
@@ -3914,7 +3929,8 @@ final class ErbiumScreen extends Screen {
             for (var item : items) {
                 if (!threshold.shows(item.severity())) continue;
                 if (item.severity().ordinal() > highest.ordinal()) highest = item.severity();
-                String text = opts.conflictShowCategory() ? item.category() + ":" + item.name() : item.name();
+                String text = formatTooltipEntryLabel(item.category(), item.name(), item.shortcut(),
+                    opts.conflictShowCategory(), showBindings);
                 grouped.computeIfAbsent(item.severity(), ignored -> new ArrayList<>())
                     .add(new ConflictTarget(item.severity(), item.ref(), text));
             }
@@ -5765,25 +5781,17 @@ final class ErbiumScreen extends Screen {
             tx += tw + 3;
         }
 
-        Component conflictsText = label("visual_keyboard.conflicts_only");
-        int cw = Math.max(36, font.width(conflictsText) + 10);
-        int conflictsX = visualX + visualW - 23 - cw;
-        var conflictsToggle = new VisualToggleButton(conflictsText, conflictsX, visualY + 2, cw, 14,
-            () -> filterMode == FilterMode.CONFLICTS, () -> {
-                if (filterMode != FilterMode.CONFLICTS) {
-                    filterBeforeVisualConflicts = filterMode;
-                    filterMode = FilterMode.CONFLICTS;
-                } else {
-                    filterMode = filterBeforeVisualConflicts != null ? filterBeforeVisualConflicts : FilterMode.ALL;
-                    filterBeforeVisualConflicts = null;
-                }
-                updateFilterButton();
-                scroll = navScroll = 0;
+        Component singleText = label("visual_keyboard.single_only");
+        int sw = Math.max(28, font.width(singleText) + 10);
+        int singleX = visualX + visualW - 23 - sw;
+        var singleToggle = new VisualToggleButton(singleText, singleX, visualY + 2, sw, 14,
+            () -> visualSingleOnly, () -> {
+                visualSingleOnly = !visualSingleOnly;
                 rebuild(false);
             });
-        setThemedTooltip(conflictsToggle, label("visual_keyboard.conflicts_only_hint"));
-        addWidget(conflictsToggle);
-        visualWidgets.add(conflictsToggle);
+        setThemedTooltip(singleToggle, label("visual_keyboard.single_only_hint"));
+        addWidget(singleToggle);
+        visualWidgets.add(singleToggle);
 
         var help = new VisualHelpButton(visualX + visualW - 20, visualY + 2, 16, 14);
         setThemedTooltip(help, label("visual_keyboard.hint"));
@@ -5803,7 +5811,7 @@ final class ErbiumScreen extends Screen {
         int swatchSize = 9;
         int swatchGap = 3;
         int legendW = legendColors.length * swatchSize + (legendColors.length - 1) * swatchGap;
-        int startX = conflictsX - 5 - legendW;
+        int startX = singleX - 5 - legendW;
         if (startX >= tx + 4) {
             for (int i = 0; i < legendColors.length; i++) {
                 var swatch = new VisualLegendSwatch(legendColors[i], startX + i * (swatchSize + swatchGap),
@@ -5817,9 +5825,11 @@ final class ErbiumScreen extends Screen {
         Map<String, List<ConflictTarget>> byKey = new HashMap<>();
         var bindingThreshold = client.conflictOptions().binding();
         boolean showCategory = client.conflictOptions().conflictShowCategory();
+        boolean showBindings = client.tooltipShowBindings();
         for (var row : allRows) {
             Shortcut sc = row.shortcut();
             if (sc == null) continue;
+            if (visualSingleOnly && (sc.size() != 1 || !sc.modifiers().isEmpty())) continue;
             BindingConflict highest = BindingConflict.NONE;
             for (var item : conflicts.getOrDefault(row.ref(), List.of())) {
                 if (bindingThreshold.shows(item.severity())) {
@@ -5827,7 +5837,7 @@ final class ErbiumScreen extends Screen {
                 }
             }
             if (filterMode == FilterMode.CONFLICTS && highest == BindingConflict.NONE) continue;
-            String text = showCategory ? row.category() + ":" + row.name() : row.name();
+            String text = formatTooltipEntryLabel(row.category(), row.name(), sc, showCategory, showBindings);
             var target = new ConflictTarget(highest, row.ref(), text);
             for (String keyName : sc.keys()) {
                 byKey.computeIfAbsent(keyName, ignored -> new ArrayList<>()).add(target);
@@ -6005,7 +6015,6 @@ final class ErbiumScreen extends Screen {
         String keyQuery = "#{" + displayKey(spec.keyName()) + "}";
         if (filterMode != FilterMode.ALL && filterMode != FilterMode.CONFLICTS) {
             filterMode = FilterMode.ALL;
-            filterBeforeVisualConflicts = null;
             updateFilterButton();
         }
         if (page == Page.SETTINGS || page == Page.ABOUT || page == Page.DEBUG) {
@@ -6036,7 +6045,10 @@ final class ErbiumScreen extends Screen {
         }
         lines.add(header);
         if (entries.isEmpty()) {
-            lines.add(label(filterMode == FilterMode.CONFLICTS ? "visual_keyboard.no_conflicts" : "visual_keyboard.unbound_key").copy().withStyle(ChatFormatting.GRAY));
+            String emptyKey = filterMode == FilterMode.CONFLICTS
+                ? "visual_keyboard.no_conflicts"
+                : visualSingleOnly ? "visual_keyboard.no_single_key" : "visual_keyboard.unbound_key";
+            lines.add(label(emptyKey).copy().withStyle(ChatFormatting.GRAY));
             return lines;
         }
         if (selecting) {
@@ -6229,7 +6241,17 @@ final class ErbiumScreen extends Screen {
             int fill;
             int stroke;
             int textColor;
-            if (!bound) {
+            if (filterMode == FilterMode.UNBOUND) {
+                if (!bound) {
+                    fill = 0x993e2438;
+                    stroke = ACCENT;
+                    textColor = INK;
+                } else {
+                    fill = 0x661a121a;
+                    stroke = 0x804a3444;
+                    textColor = 0xff8f7484;
+                }
+            } else if (!bound) {
                 fill = 0x661a121a;
                 stroke = 0x804a3444;
                 textColor = 0xff8f7484;

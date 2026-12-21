@@ -212,9 +212,12 @@
   "erbium.visual_keyboard.tab.right": "Right",
   "erbium.visual_keyboard.tab.mouse": "Mouse",
   "erbium.visual_keyboard.tab.virtual": "Extended",
-  "erbium.visual_keyboard.conflicts_only": "Conflicts Only",
-  "erbium.visual_keyboard.conflicts_only_hint": "Show only keys with conflicts (uses current conflict threshold)",
+  "erbium.visual_keyboard.single_only": "Single",
+  "erbium.visual_keyboard.single_only_hint": "Hide chords and show single-key bindings only to spot free keys",
+  "erbium.visual_keyboard.no_single_key": "No single-key binding",
   "erbium.visual_keyboard.no_conflicts": "No conflicts",
+  "erbium.tooltip_show_bindings": "Show key bindings in tooltips",
+  "erbium.tooltip_show_bindings_hint": "Append the current key binding after action names in visual keyboard and conflict tooltips, e.g. (LCtrl + B)",
   "erbium.profiles.search": "Search profiles",
   "erbium.profiles.locate": "Locate active profile"
 }
