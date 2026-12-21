@@ -117,6 +117,9 @@ class StrictChordOrderTest {
         assertEquals(List.of("long"), press("CTRL+a", "lctrl+a+b", "lctrl+a+b"));
         assertEquals(List.of("short"), press("CTRL+a", "lctrl+a+b", "rctrl+a"));
         assertEquals(List.of("short"), press("lctrl+a", "rctrl+a+b", "lctrl+a"));
+        // Two modifiers: matching order waits for longer chord; reversed order fires shorter immediately
+        assertEquals(List.of("long"), press("CTRL+SHIFT+a", "lctrl+lshift+a+b", "lctrl+lshift+a+b"));
+        assertEquals(List.of("short"), press("CTRL+SHIFT+a", "lctrl+lshift+a+b", "lshift+lctrl+a"));
     }
 
     private static List<String> press(String shorter, String longer, String sequence) {
@@ -127,13 +130,18 @@ class StrictChordOrderTest {
             new InputDispatcher.Binding("short", Shortcut.parse(shorter), () -> fired.add("short"), () -> {}),
             new InputDispatcher.Binding("long", Shortcut.parse(longer), () -> fired.add("long"), () -> {}));
         var held = new LinkedHashSet<String>();
+        var mods = EnumSet.noneOf(Modifier.class);
         for (String key : Shortcut.parse(sequence).keys()) {
             held.add(key);
-            dispatcher.press(key, held, Set.of(Modifier.CTRL), null, () -> {}, bindings, held.size() * 10L);
+            if (key.endsWith(".control")) mods.add(Modifier.CTRL);
+            else if (key.endsWith(".shift")) mods.add(Modifier.SHIFT);
+            else if (key.endsWith(".alt")) mods.add(Modifier.ALT);
+            else if (key.endsWith(".win") || key.endsWith(".super")) mods.add(Modifier.SUPER);
+            dispatcher.press(key, held, mods, null, () -> {}, bindings, held.size() * 10L);
         }
         return fired;
     }
-
+    
     @Test
     void heldStateUsesPressOrderEvenWithOtherKeysDown() {
         var ab = Shortcut.parse("a+b");
