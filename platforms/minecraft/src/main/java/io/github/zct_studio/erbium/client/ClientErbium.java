@@ -2011,6 +2011,7 @@ public final class ClientErbium {
     void setThemeDecorations(boolean value) throws IOException { config.setThemeDecorations(value); }
     boolean tooltipShowBindings() { return config.tooltipShowBindings(); }
     void setTooltipShowBindings(boolean value) throws IOException { config.setTooltipShowBindings(value); }
+    String contributorGithubUsername() { return ErbiumContributors.currentGithubUsername(minecraft); }
 
     boolean unlockAchievement(ErbiumAchievement achievement) {
         if (achievement == null) return false;
