@@ -1382,6 +1382,7 @@ public final class ClientErbium {
             checkSeasonalAchievements();
         }
         ErbiumToast.flushPendingSound(minecraft);
+        MuoniumCompat.flushPendingSearch(minecraft, currentScreen());
         if (!MuoniumCompat.isDispatchPatched()) MuoniumCompat.patchDispatch();
         var listener = minecraft.getConnection();
         if (listener == null) {
