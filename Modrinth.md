@@ -1,19 +1,27 @@
 # Erbium
 
-Erbium gives Minecraft Java Edition players one place to manage keyboard and mouse shortcuts. Press **Left Ctrl + K** or go to **Options → Controls → Key Binds** to open the manager.
+Erbium is a keyboard and mouse binding manager and keybinding API for Minecraft Java Edition. Local key management works with the client mod alone; servers can optionally offer additional shortcuts.
 
-## What you can do
+## Features
 
-- Search by action or category, then edit bindings directly in the list.
-- Combine up to four inputs. For example, use **Left Alt + R** for an action that would otherwise share **R** with another binding.
-- Choose single press, double press, or hold. Adjust the hold threshold in Erbium's settings.
-- Check conflicts before committing to a new layout. For example, the manager can flag two shortcuts that use the same input in overlapping contexts.
-- Create shortcuts for chat messages, commands such as `/spawn` on servers that provide it, or redirects to another key combination.
+- Search and edit bindings by action or category, with combinations of up to four inputs.
+- Choose Single, Double, Hold, Release, or Change (press and release) where supported.
+- Adjust chord timing, hold and double-press thresholds, strict combination order, and preference for longer combinations.
+- Inspect context-aware conflicts and available keys with the visual keyboard, including conflict, unbound, and single-key filters.
+- Create shortcuts for chat messages, commands, or redirects to other keys.
+- Create, switch, import, and export profiles, including defaults for modpacks.
+- Personalize the interface with themes and decorations, and unlock achievements and collectible themes.
 
-## Which file to install
+## Getting started
 
-**Players:** Choose the mod file marked for your Minecraft version and loader, then place it in `mods`. Local key management works in singleplayer and when the server has no Erbium installation.
+Install the mod JAR matching your Minecraft version and loader in `mods`. Open **Options → Controls → Key Binds**. You can optionally assign a shortcut to **Open Erbium**; it is unbound by default in 1.4.0.
 
-**Server owners:** Install the corresponding mod in `mods` on a dedicated modded server, or install the Bukkit plugin in `plugins` on a supported Bukkit-based server. Players need the client mod to receive server bindings. They can review the offered bindings, change their keys locally, or disable them.
+## Server setup
 
-Server owners can define command and redirect mappings in `config/erbium/server.json`. Commands run as the player and follow the server's permission rules.
+Local bindings do not require a server installation. To offer server-defined bindings, install the corresponding Erbium mod on a dedicated modded server or the Erbium plugin in `plugins` on Bukkit, Spigot, Paper, Purpur, or Folia. Participating players need the client mod.
+
+Server owners can define command and redirect mappings in `config/erbium/server.json`. Commands run with the player's existing permissions. Players can review, rebind, or disable server bindings locally. Server mods and Bukkit plugins can also register shortcuts through the server API and receive press and release events with the player's UUID.
+
+Choose release files by their Minecraft version and platform tags.
+
+For detailed setup, profile sharing, and development information, see the [GitHub README](https://github.com/ZCT-Studio/erbium).
