@@ -117,6 +117,7 @@ public final class ClientErbium {
             case "scancode.285" -> "key.keyboard.right.control";
             case "scancode.56" -> "key.keyboard.left.alt";
             case "scancode.312" -> "key.keyboard.right.alt";
+            case "scancode.118" -> "key.keyboard.f24";
             default -> key;
         };
     }
@@ -192,6 +193,8 @@ public final class ClientErbium {
 
     private final Minecraft minecraft;
     private final ClientConfig config;
+    private final ErbiumUserData userData = new ErbiumUserData();
+    private boolean seasonalAchievementsChecked;
     final ThirdPartyProfiles thirdParty;
 //? if mc >= 1.20.3
     private static final SystemToast.SystemToastId PROFILE_SWITCH_TOAST = new SystemToast.SystemToastId();
@@ -449,6 +452,11 @@ public final class ClientErbium {
             return true;
         }
         boolean gameplay = active == null && minecraft.player != null;
+        if (!(active instanceof ErbiumScreen) && ErbiumAchievements.isF24Key(key)
+                && !hasAchievement(ErbiumAchievements.LEGENDARY_F24.id())
+                && hasAnyBoundKey(ErbiumAchievements.F24_KEY)) {
+            unlockAchievement(ErbiumAchievements.LEGENDARY_F24);
+        }
         EnumSet<Modifier> held = input;
         syncDebugModifier(held);
         Shortcut manager = config.liveValues().manager();
@@ -456,6 +464,7 @@ public final class ClientErbium {
             pendingEscape = false;
             consumedKeys.add(key);
             var binding = new InputDispatcher.Binding("manager", manager, liveGesture("manager"), () -> {
+                ErbiumAchievements.checkShortcutTriggered(this, manager);
                 Screen parent = currentScreen();
                 resetBindings();
                 screen(new ErbiumScreen(this, parent, null));
@@ -683,7 +692,11 @@ public final class ClientErbium {
                 if (shortcut == null) continue;
                 if (profileShortcuts.containsKey(ref)) {
                     var state = binding.state();
-                    bindings.add(new InputDispatcher.Binding(ref, shortcut, Gesture.SINGLE, state::press, state::release,
+                    Runnable onPress = ErbiumAchievements.tracksTrigger(shortcut) ? () -> {
+                        ErbiumAchievements.checkShortcutTriggered(this, shortcut);
+                        state.press();
+                    } : state::press;
+                    bindings.add(new InputDispatcher.Binding(ref, shortcut, Gesture.SINGLE, onPress, state::release,
                         order -> {
                             if (state.consumeClicks() > 0) profilePresses.offer(ref, order);
                         }));
@@ -720,8 +733,14 @@ public final class ClientErbium {
             var gesture = remote.gesture(definition);
             String ref = "remote:" + definition.key();
             switch (definition.kind()) {
-                case CALLBACK -> result.add(new InputDispatcher.Binding(ref, shortcut, gesture,
-                    () -> remote.input(definition.key(), true), () -> remote.input(definition.key(), false)));
+                case CALLBACK -> {
+                    Runnable onPress = ErbiumAchievements.tracksTrigger(shortcut) ? () -> {
+                        ErbiumAchievements.checkShortcutTriggered(this, shortcut);
+                        remote.input(definition.key(), true);
+                    } : () -> remote.input(definition.key(), true);
+                    result.add(new InputDispatcher.Binding(ref, shortcut, gesture,
+                        onPress, () -> remote.input(definition.key(), false)));
+                }
                 case COMMAND -> add(result, ref, shortcut, new Action.Command(definition.action().substring(1)), null, null, gesture);
                 case REDIRECT -> add(result, ref, shortcut, new Action.Macro(definition.action()), null, null, gesture);
             }
@@ -1082,7 +1101,12 @@ public final class ClientErbium {
                 };
             }
         }
-        result.add(new InputDispatcher.Binding(id, shortcut, trigger, press, release));
+        Runnable basePress = press;
+        Runnable onPress = ErbiumAchievements.tracksTrigger(shortcut) ? () -> {
+            ErbiumAchievements.checkShortcutTriggered(this, shortcut);
+            basePress.run();
+        } : basePress;
+        result.add(new InputDispatcher.Binding(id, shortcut, trigger, onPress, release));
     }
 
     private static List<String> macroTargets(Shortcut shortcut) {
@@ -1339,7 +1363,11 @@ public final class ClientErbium {
     }
 
     public void tick() {
-        if (minecraft.options != null) initializeThirdParty();
+        if (minecraft.options != null) {
+            initializeThirdParty();
+            checkSeasonalAchievements();
+        }
+        ErbiumToast.flushPendingSound(minecraft);
         if (!MuoniumCompat.isDispatchPatched()) MuoniumCompat.patchDispatch();
         var listener = minecraft.getConnection();
         if (listener == null) {
@@ -1936,8 +1964,92 @@ public final class ClientErbium {
     void setSaveThirdParty(boolean value) throws IOException { config.setSaveThirdParty(value); }
     boolean rememberCategoryCollapse() { return config.rememberCategoryCollapse(); }
     void setRememberCategoryCollapse(boolean value) throws IOException { config.setRememberCategoryCollapse(value); }
+
+    boolean hasAchievement(String id) { return userData.hasAchievement(id); }
+    String achievementUnlockedAt(String id) { return userData.achievementUnlockedAt(id); }
+    int unlockedAchievementCount() { return userData.unlockedAchievementCount(); }
+    boolean hasTheme(String id) { return userData.hasTheme(id); }
+    int unlockedThemeCount() { return userData.unlockedThemeCount(); }
+
+    ErbiumTheme activeTheme() {
+        String id = config.selectedTheme();
+        return hasTheme(id) ? ErbiumThemes.byId(id) : ErbiumThemes.defaultTheme();
+    }
+
+    void selectTheme(String id) throws IOException {
+        if (!hasTheme(id)) return;
+        config.setSelectedTheme(id);
+    }
+
+    boolean themeDecorations() { return config.themeDecorations(); }
+    void setThemeDecorations(boolean value) throws IOException { config.setThemeDecorations(value); }
     boolean tooltipShowBindings() { return config.tooltipShowBindings(); }
     void setTooltipShowBindings(boolean value) throws IOException { config.setTooltipShowBindings(value); }
+
+    boolean unlockAchievement(ErbiumAchievement achievement) {
+        if (achievement == null) return false;
+        java.time.Instant now = java.time.Instant.now();
+        boolean isTimeTravel = ErbiumAchievements.TIME_TRAVEL.id().equals(achievement.id());
+        java.time.Instant previousLatest = isTimeTravel
+            ? null : userData.latestAchievementTimeExcluding(ErbiumAchievements.TIME_TRAVEL.id());
+        if (!userData.recordAchievement(achievement.id(), now)) return false;
+        ErbiumToast.show(minecraft, ErbiumToast.achievement(achievement));
+        if (achievement.unlocksThemeId() != null) {
+            ErbiumTheme theme = ErbiumThemes.byId(achievement.unlocksThemeId());
+            if (theme.id().equals(achievement.unlocksThemeId()) && userData.recordTheme(theme.id())) {
+                ErbiumToast.show(minecraft, ErbiumToast.theme(theme));
+            }
+        }
+        if (!isTimeTravel && previousLatest != null && now.isBefore(previousLatest)) {
+            unlockAchievement(ErbiumAchievements.TIME_TRAVEL);
+        }
+        return true;
+    }
+
+    private void checkSeasonalAchievements() {
+        if (seasonalAchievementsChecked) return;
+        seasonalAchievementsChecked = true;
+        ErbiumAchievements.checkStartup(this);
+    }
+
+    private boolean hasAnyBoundKey(String targetKey) {
+        var values = config.liveValues();
+        if (values.manager() != null && values.manager().keys().contains(targetKey)) return true;
+        for (var user : values.users()) {
+            if (user.shortcut() != null && user.shortcut().keys().contains(targetKey)) return true;
+        }
+        for (String raw : values.overrides().values()) {
+            if (raw != null && raw.contains(targetKey)) {
+                try {
+                    if (Shortcut.parse(raw).keys().contains(targetKey)) return true;
+                } catch (IllegalArgumentException ignored) {
+                }
+            }
+        }
+        for (KeyMapping mapping : KeyMappingMixin.erbium$all().values()) {
+            String ref = "minecraft:" + mapping.getName();
+            if (values.overrides().containsKey(ref)) continue;
+            Shortcut current = KumaKeys.isManaged(mapping)
+                ? KumaKeys.shortcut(mapping, false)
+                : mappingShortcut(mapping, false);
+            if (current != null && current.keys().contains(targetKey)) return true;
+        }
+        for (String ref : profileShortcuts.keySet()) {
+            Shortcut sc = config.profileShortcut(ref);
+            if (sc != null && sc.keys().contains(targetKey)) return true;
+        }
+        for (var def : remote.definitions()) {
+            if (!remote.selected(def.key())) continue;
+            Shortcut sc = remote.shortcut(def);
+            if (sc != null && sc.keys().contains(targetKey)) return true;
+        }
+        return false;
+    }
+
+    // [CHRISTMAS_1_4_0] START
+    boolean christmasGreetingShown() { return config.christmasGreetingShown(); }
+    void setChristmasGreetingShown(boolean value) throws IOException { config.setChristmasGreetingShown(value); }
+    // [CHRISTMAS_1_4_0] END
     boolean categoryCollapsed(String id, boolean defaultValue) { return config.categoryCollapsed(id, defaultValue); }
     void saveCategoryCollapsed(String id, boolean collapsed) throws IOException {
         config.saveCategoryCollapsed(id, collapsed);
@@ -2061,11 +2173,13 @@ public final class ClientErbium {
             config.saveProfileShortcut(row.ref(), shortcut);
             indexedConfig = null;
             resetBindings();
+            if (!delete && !restoreDefault) ErbiumAchievements.checkShortcutSaved(this, row.ref(), shortcut);
             return;
         }
         if (ThirdPartyProfiles.handles(row)) {
             thirdParty.edit(row, shortcut, restoreDefault);
             resetBindings();
+            if (!delete && !restoreDefault) ErbiumAchievements.checkShortcutSaved(this, row.ref(), shortcut);
             return;
         }
         if (shortcut != null) shortcut.keys().forEach(ClientErbium::validateBindingKey);
@@ -2099,5 +2213,6 @@ public final class ClientErbium {
         }
         config.save(new ClientConfig.Values(manager, users, overrides, gestures, current.conflicts()));
         resetBindings();
+        if (!delete && !restoreDefault) ErbiumAchievements.checkShortcutSaved(this, row.ref(), shortcut);
     }
 }

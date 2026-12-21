@@ -296,6 +296,24 @@ final class ClientConfig {
         if (rememberCategoryCollapse()) saveSetting("categoryCollapsed." + id, collapsed);
     }
 
+    String selectedTheme() {
+        return settings.getProperty("selectedTheme", ErbiumThemes.defaultTheme().id());
+    }
+
+    void setSelectedTheme(String id) throws IOException {
+        saveSetting("selectedTheme", id == null || id.isBlank() ? ErbiumThemes.defaultTheme().id() : id);
+    }
+
+    boolean themeDecorations() {
+        String stored = settings.getProperty("themeDecorations");
+        if (stored != null) return Boolean.parseBoolean(stored);
+        return Boolean.parseBoolean(settings.getProperty("christmasSnow", "true"));
+    }
+
+    void setThemeDecorations(boolean value) throws IOException {
+        saveSetting("themeDecorations", value);
+    }
+
     boolean tooltipShowBindings() {
         return Boolean.parseBoolean(settings.getProperty("tooltipShowBindings", "true"));
     }
@@ -304,11 +322,28 @@ final class ClientConfig {
         saveSetting("tooltipShowBindings", value);
     }
 
+    // [CHRISTMAS_1_4_0] START
+    private static final String SETTINGS_COMMENT =
+        "Erbium\n[Temporary 1.4.0+christmas] Christmas greeting marker (christmasGreetingShown) will be automatically removed in the next version update.";
+
+    boolean christmasGreetingShown() {
+        return Boolean.parseBoolean(settings.getProperty("christmasGreetingShown", "false"));
+    }
+
+    void setChristmasGreetingShown(boolean value) throws IOException {
+        saveSetting("christmasGreetingShown", value);
+    }
+    // [CHRISTMAS_1_4_0] END
+
     private void saveSetting(String key, boolean value) throws IOException {
+        saveSetting(key, Boolean.toString(value));
+    }
+
+    private void saveSetting(String key, String value) throws IOException {
         var updated = new Properties();
         updated.putAll(settings);
-        updated.setProperty(key, Boolean.toString(value));
-        writeProperties(settingsFile, updated);
+        updated.setProperty(key, value);
+        writeProperties(settingsFile, updated, SETTINGS_COMMENT); // [CHRISTMAS_1_4_0]
         settings = updated;
     }
 
@@ -381,15 +416,21 @@ final class ClientConfig {
     }
 
     static void writeProperties(Path file, Properties properties) throws IOException {
+        writeProperties(file, properties, "Erbium");
+    }
+
+    // [CHRISTMAS_1_4_0] START
+    static void writeProperties(Path file, Properties properties, String comment) throws IOException {
         Files.createDirectories(file.getParent());
         Path candidate = Files.createTempFile(file.getParent(), ".erbium-", ".tmp");
         try {
-            try (var writer = Files.newBufferedWriter(candidate)) { properties.store(writer, "Erbium"); }
+            try (var writer = Files.newBufferedWriter(candidate)) { properties.store(writer, comment); }
             replaceFile(candidate, file);
         } finally {
             Files.deleteIfExists(candidate);
         }
     }
+    // [CHRISTMAS_1_4_0] END
 
     static void replaceFile(Path source, Path target) throws IOException {
         try {

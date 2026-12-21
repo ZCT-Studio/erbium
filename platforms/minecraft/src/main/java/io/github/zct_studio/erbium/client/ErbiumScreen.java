@@ -14,6 +14,7 @@ import io.github.zct_studio.erbium.compats.malilib.MaLiLibKeys;
 import io.github.zct_studio.erbium.compats.rei.ReiKeys;
 import io.github.zct_studio.erbium.compats.ipn.IpnKeys;
 import io.github.zct_studio.erbium.core.BindingConflict;
+import io.github.zct_studio.erbium.core.ErbiumLog; // [CHRISTMAS_1_4_0]
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -63,24 +64,44 @@ final class ErbiumScreen extends Screen {
         PERSONALIZATION("........XX.", ".......XXXX", "......XX.XX", ".....XX.XX.", "....XX.XX..",
             "...XX.XX...", "..XX.XX....", ".XX.XX.....", ".XXXX......", ".XXX.......", "XXX........"),
         CONFLICTS(".....X.....", "....X.X....", "....X.X....", "...X.X.X...", "...X.X.X...",
-            "..X..X..X..", "..X.....X..", ".X...X...X.", ".X.......X.", "XXXXXXXXXXX", "...........");
+            "..X..X..X..", "..X.....X..", ".X...X...X.", ".X.......X.", "XXXXXXXXXXX", "..........."),
+        THEMES("..XXXXXXX..", ".XX.....XX.", "XX.XX.XX.XX", "X..XX.XX..X", "X.........X",
+            "X.XX...XX.X", "X.XX...XX.X", "XX.....XXX.", ".XX...XX...", "..XXXXX....", "..........."),
+        ACHIEVEMENTS(".XXXXXXXXX.", "XX.XXXXX.XX", "X..XXXXX..X", "X..XXXXX..X", ".XX.XXX.XX.",
+            "...XXXXX...", "....XXX....", "....XXX....", "...XXXXX...", "..XXXXXXX..", "...........");
 
         private final String[] icon;
 
         SettingsTab(String... icon) { this.icon = icon; }
     }
-    private static final int WARNING = 0xffffdf57;
-    private static final int INK = 0xffffedf5;
-    private static final int MUTED = 0xffd3a4ba;
-    private static final int ACCENT = 0xffffadc9;
-    private static final int BORDER = 0x80654458;
-    private static final int SURFACE = 0x70160f15;
-    private static final int SIDEBAR_SURFACE = 0xb8140d14;
-    private static final int TOOLBAR_SURFACE = 0xa81c121a;
-    private static final int BUTTON_SURFACE = 0x70160f15;
-    private static final int BUTTON_HOVER = 0x993b2938;
-    private static final int TOOLTIP_SURFACE = 0xff221620;
-    private static final int TOOLTIP_BORDER = 0xff9b637e;
+    private static ErbiumTheme ACTIVE_THEME = ErbiumThemes.defaultTheme();
+    private static int WARNING = ACTIVE_THEME.warning();
+    private static int INK = ACTIVE_THEME.ink();
+    private static int MUTED = ACTIVE_THEME.muted();
+    private static int ACCENT = ACTIVE_THEME.accent();
+    private static int BORDER = ACTIVE_THEME.border();
+    private static int SURFACE = ACTIVE_THEME.surface();
+    private static int SIDEBAR_SURFACE = ACTIVE_THEME.sidebarSurface();
+    private static int TOOLBAR_SURFACE = ACTIVE_THEME.toolbarSurface();
+    private static int BUTTON_SURFACE = ACTIVE_THEME.buttonSurface();
+    private static int BUTTON_HOVER = ACTIVE_THEME.buttonHover();
+    private static int TOOLTIP_SURFACE = ACTIVE_THEME.tooltipSurface();
+    private static int TOOLTIP_BORDER = ACTIVE_THEME.tooltipBorder();
+    private static int ACTIVE_FILL = ACTIVE_THEME.activeFill();
+    private static int SOFT_HOVER_FILL = ACTIVE_THEME.softHoverFill();
+    private static int ROW_HOVER_FILL = ACTIVE_THEME.rowHoverFill();
+    private static int KEY_ON_FILL = ACTIVE_THEME.keyOnFill();
+    private static int TAB_ON_FILL = ACTIVE_THEME.tabOnFill();
+    private static int HOVER_STROKE = ACTIVE_THEME.hoverStroke();
+    private static boolean TEXT_SHADOW = ACTIVE_THEME.textShadow();
+    private static int HILITE = ACTIVE_THEME.highlight();
+    private static int CAP_HOVER_STROKE = ACTIVE_THEME.capHoverStroke();
+    private static int CAP_HOVER_OVERLAY = ACTIVE_THEME.capHoverOverlay();
+    private static int CAP_UNBOUND_FILL = ACTIVE_THEME.capUnboundFill();
+    private static int CAP_UNBOUND_STROKE = ACTIVE_THEME.capUnboundStroke();
+    private static int CAP_UNBOUND_TEXT = ACTIVE_THEME.capUnboundText();
+    private static int CAP_BOUND_FILL = ACTIVE_THEME.capBoundFill();
+    private static int MOUSE_BODY_FILL = ACTIVE_THEME.mouseBodyFill();
     private static final int EDGE_MARGIN = 8;
     private static final long AUTOSAVE_DELAY_NANOS = 350_000_000L;
     private static final int BODY_TOP = 48;
@@ -256,7 +277,7 @@ final class ErbiumScreen extends Screen {
             int left = getX();
             int top = getY();
             if (active || (isHovered() || isFocused()))
-                g.fill(left, top, left + getWidth(), top + getHeight(), active ? 0xcc54334a : 0x883b2938);
+                g.fill(left, top, left + getWidth(), top + getHeight(), active ? ACTIVE_FILL : SOFT_HOVER_FILL);
             if (active) g.fill(left, top + 3, left + 2, top + 17, ACCENT);
             boolean remote = section != null && section.remote();
             boolean externalPage = externalProvider != null || remote;
@@ -266,9 +287,9 @@ final class ErbiumScreen extends Screen {
             int color = client.conflictOptions().category().shows(severity)
                 ? conflictColor(severity) : active ? ACCENT : INK;
 //? if mc >= 26
-            g.text(font, text, left + 8, top + 6, color);
+            g.text(font, text, left + 8, top + 6, color, TEXT_SHADOW);
 //? else
-//?~             g.drawString(font, text, left + 8, top + 6, color);
+//?~             g.drawString(font, text, left + 8, top + 6, color, TEXT_SHADOW);
 //? end
             if (externalPage) {
                 int iconHitLeft = left + getWidth() - 20;
@@ -342,7 +363,7 @@ final class ErbiumScreen extends Screen {
             int top = getY();
             int right = left + getWidth();
             boolean selected = section.id().equals(activeSection);
-            if ((isHovered() || isFocused())) g.fill(left, top + 2, right, top + 19, 0x553b2938);
+            if ((isHovered() || isFocused())) g.fill(left, top + 2, right, top + 19, ROW_HOVER_FILL);
             int color = selected || (isHovered() || isFocused()) ? ACCENT : INK;
 
             int rightCursor = right - 2;
@@ -387,9 +408,9 @@ final class ErbiumScreen extends Screen {
                 int drawW = Math.min(maxProvider, font.width(providerComp));
                 int providerX = Math.max(left + 12, rightCursor - drawW);
 //? if mc >= 26
-                g.text(font, fitText(providerComp, maxProvider, providerX, top, drawW, 20, providerComp), providerX, top + 8, MUTED);
+                g.text(font, fitText(providerComp, maxProvider, providerX, top, drawW, 20, providerComp), providerX, top + 8, MUTED, TEXT_SHADOW);
 //? else
-//?~                 g.drawString(font, fitText(providerComp, maxProvider, providerX, top, drawW, 20, providerComp), providerX, top + 8, MUTED);
+//?~                 g.drawString(font, fitText(providerComp, maxProvider, providerX, top, drawW, 20, providerComp), providerX, top + 8, MUTED, TEXT_SHADOW);
 //? end
                 rightCursor = providerX - 6;
             }
@@ -400,16 +421,16 @@ final class ErbiumScreen extends Screen {
             int titleX = left + 14;
             int maxTitle = Math.max(8, rightCursor - titleX - countW);
 //? if mc >= 26
-            g.text(font, fitText(this, Component.literal(section.title()), maxTitle), titleX, top + 8, color);
+            g.text(font, fitText(this, Component.literal(section.title()), maxTitle), titleX, top + 8, color, TEXT_SHADOW);
 //? else
-//?~             g.drawString(font, fitText(this, Component.literal(section.title()), maxTitle), titleX, top + 8, color);
+//?~             g.drawString(font, fitText(this, Component.literal(section.title()), maxTitle), titleX, top + 8, color, TEXT_SHADOW);
 //? end
             if (!countSuffix.isEmpty()) {
                 int sx = titleX + Math.min(maxTitle, font.width(section.title()));
 //? if mc >= 26
-                if (sx + countW <= rightCursor) g.text(font, countSuffix, sx, top + 8, MUTED);
+                if (sx + countW <= rightCursor) g.text(font, countSuffix, sx, top + 8, MUTED, TEXT_SHADOW);
 //? else
-//?~                 if (sx + countW <= rightCursor) g.drawString(font, countSuffix, sx, top + 8, MUTED);
+//?~                 if (sx + countW <= rightCursor) g.drawString(font, countSuffix, sx, top + 8, MUTED, TEXT_SHADOW);
 //? end
             }
             graphicsLine(g, left, right, top + 19);
@@ -437,9 +458,9 @@ final class ErbiumScreen extends Screen {
             g.fill(left + 1, top + 1, left + 13, top + 13, 0xff242424);
             if (checked) g.fill(left + 3, top + 3, left + 11, top + 11, INK);
 //? if mc >= 26
-            g.text(font, fitText(this, getMessage(), getWidth() - 33), getX() + 8, getY() + 6, INK);
+            g.text(font, fitText(this, getMessage(), getWidth() - 33), getX() + 8, getY() + 6, INK, TEXT_SHADOW);
 //? else
-//?~             g.drawString(font, fitText(this, getMessage(), getWidth() - 33), getX() + 8, getY() + 6, INK);
+//?~             g.drawString(font, fitText(this, getMessage(), getWidth() - 33), getX() + 8, getY() + 6, INK, TEXT_SHADOW);
 //? end
         }
 
@@ -583,9 +604,9 @@ final class ErbiumScreen extends Screen {
 //? end
             String text = fitText(this, value, valueWidth());
 //? if mc >= 26
-            g.text(font, text, getX() + getWidth() - 8 - font.width(text), getY() + 6, color);
+            g.text(font, text, getX() + getWidth() - 8 - font.width(text), getY() + 6, color, TEXT_SHADOW);
 //? else
-//?~             g.drawString(font, text, getX() + getWidth() - 8 - font.width(text), getY() + 6, color);
+//?~             g.drawString(font, text, getX() + getWidth() - 8 - font.width(text), getY() + 6, color, TEXT_SHADOW);
 //? end
         }
     }
@@ -685,7 +706,7 @@ final class ErbiumScreen extends Screen {
             int right = left + getWidth();
             int bottom = top + getHeight();
             g.fill(left, top, right, bottom, highlighted ? BUTTON_HOVER : BUTTON_SURFACE);
-            int stroke = 0x40000000 | ((highlighted ? 0x00fff1f8 : ACCENT) & 0xffffff);
+            int stroke = 0x40000000 | ((highlighted ? (HILITE & 0xffffff) : ACCENT) & 0xffffff);
             g.fill(left, top, right, top + 1, stroke);
             g.fill(left, bottom - 1, right, bottom, stroke);
             g.fill(left, top + 1, left + 1, bottom - 1, stroke);
@@ -700,9 +721,9 @@ final class ErbiumScreen extends Screen {
             int fillColor = value == BindingConflict.NONE ? MUTED : conflictColor(value);
 
 //? if mc >= 26
-            g.text(font, fitText(this, getMessage(), Math.max(8, tLeft - left - 16)), left + 8, top + 6, INK);
+            g.text(font, fitText(this, getMessage(), Math.max(8, tLeft - left - 16)), left + 8, top + 6, INK, TEXT_SHADOW);
 //? else
-//?~             g.drawString(font, fitText(this, getMessage(), Math.max(8, tLeft - left - 16)), left + 8, top + 6, INK);
+//?~             g.drawString(font, fitText(this, getMessage(), Math.max(8, tLeft - left - 16)), left + 8, top + 6, INK, TEXT_SHADOW);
 //? end
             g.fill(tLeft, cy - 1, tRight, cy + 1, BORDER);
             if (thumbX > tLeft) g.fill(tLeft, cy - 1, thumbX, cy + 1, fillColor);
@@ -710,7 +731,7 @@ final class ErbiumScreen extends Screen {
                 int tickX = tLeft + span * i / maxOrdinal;
                 g.fill(tickX, cy - 3, tickX + 1, cy + 3, i <= java.util.Arrays.asList(ALERT_LEVELS).indexOf(value) ? fillColor : BORDER);
             }
-            g.fill(thumbX - 3, cy - 5, thumbX + 3, cy + 5, highlighted ? 0xfffff1f8 : ACCENT);
+            g.fill(thumbX - 3, cy - 5, thumbX + 3, cy + 5, highlighted ? HILITE : ACCENT);
 
             drawValue(g, conflictLevelLabel(value), fillColor);
         }
@@ -835,9 +856,9 @@ final class ErbiumScreen extends Screen {
             int thumb = trackLeft() + (milliseconds - 50) * trackSpan() / 1950;
             drawSettingsFrame(g, this);
 //? if mc >= 26
-            g.text(font, fitText(this, getMessage(), trackLeft() - getX() - 14), getX() + 8, getY() + 6, INK);
+            g.text(font, fitText(this, getMessage(), trackLeft() - getX() - 14), getX() + 8, getY() + 6, INK, TEXT_SHADOW);
 //? else
-//?~             g.drawString(font, fitText(this, getMessage(), trackLeft() - getX() - 14), getX() + 8, getY() + 6, INK);
+//?~             g.drawString(font, fitText(this, getMessage(), trackLeft() - getX() - 14), getX() + 8, getY() + 6, INK, TEXT_SHADOW);
 //? end
             g.fill(trackLeft(), center - 1, trackRight(), center + 1, BORDER);
             g.fill(trackLeft(), center - 1, thumb, center + 1, ACCENT);
@@ -887,7 +908,7 @@ final class ErbiumScreen extends Screen {
 //?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
 //? end
             boolean highlighted = active && ((isHovered() || isFocused()) || recordingButton == this);
-            int rgb = (!active ? MUTED : highlighted ? 0x00fff1f8 : ACCENT) & 0xffffff;
+            int rgb = (!active ? MUTED : highlighted ? (HILITE & 0xffffff) : ACCENT) & 0xffffff;
             int opacity = !active ? 0x26000000 : style == ButtonStyle.ADD ? 0x80000000 : 0x40000000;
             int left = getX();
             int top = getY();
@@ -903,15 +924,15 @@ final class ErbiumScreen extends Screen {
             int color = !active ? MUTED : bindingColor != 0 ? bindingColor : highlighted || style == ButtonStyle.ADD ? ACCENT : INK;
             if (style == ButtonStyle.ADD) {
 //? if mc >= 26
-                g.centeredText(font, fitText(this, getMessage(), getWidth() - 8), left + getWidth() / 2, top + 6, color);
+                centeredPlain(g, fitText(this, getMessage(), getWidth() - 8), left + getWidth() / 2, top + 6, color);
 //? else
-//?~                 g.drawCenteredString(font, fitText(this, getMessage(), getWidth() - 8), left + getWidth() / 2, top + 6, color);
+//?~                 centeredPlain(g, fitText(this, getMessage(), getWidth() - 8), left + getWidth() / 2, top + 6, color);
 //? end
             } else if (style == ButtonStyle.LINK) {
 //? if mc >= 26
-                g.text(font, fitText(this, getMessage(), getWidth() - 26), left + 9, top + 6, color);
+                g.text(font, fitText(this, getMessage(), getWidth() - 26), left + 9, top + 6, color, TEXT_SHADOW);
 //? else
-//?~                 g.drawString(font, fitText(this, getMessage(), getWidth() - 26), left + 9, top + 6, color);
+//?~                 g.drawString(font, fitText(this, getMessage(), getWidth() - 26), left + 9, top + 6, color, TEXT_SHADOW);
 //? end
                 for (int column = 0; column < 5; column++) {
                     int arrow = right - 13 + column;
@@ -938,9 +959,9 @@ final class ErbiumScreen extends Screen {
                     g.fill(iconX + 3, iconY + 4, iconX + 6, iconY + 5, color);
                 }
 //? if mc >= 26
-                g.centeredText(font, fitComponent(this, message, getWidth() - inset - 6), left + (getWidth() + inset) / 2, top + 6, color);
+                centeredPlain(g, fitComponent(this, message, getWidth() - inset - 6), left + (getWidth() + inset) / 2, top + 6, color);
 //? else
-//?~                 g.drawCenteredString(font, fitComponent(this, message, getWidth() - inset - 6), left + (getWidth() + inset) / 2, top + 6, color);
+//?~                 centeredPlain(g, fitComponent(this, message, getWidth() - inset - 6), left + (getWidth() + inset) / 2, top + 6, color);
 //? end
             }
         }
@@ -1042,7 +1063,7 @@ final class ErbiumScreen extends Screen {
 //? end
             if (visualKeyboardOpen) {
                 int l = getX(), t = getY(), r = l + getWidth(), b = t + getHeight();
-                g.fill(l + 1, t + 1, r - 1, b - 1, 0x6654334a);
+                g.fill(l + 1, t + 1, r - 1, b - 1, KEY_ON_FILL);
                 g.fill(l, t, r, t + 1, ACCENT);
                 g.fill(l, b - 1, r, b, ACCENT);
                 g.fill(l, t + 1, l + 1, b - 1, ACCENT);
@@ -1096,9 +1117,9 @@ final class ErbiumScreen extends Screen {
             g.fill(left, top, left + 1, top + 5, color);
             g.fill(left, top + 4, left + 5, top + 5, color);
 //? if mc >= 26
-            if (getWidth() >= 24) g.text(font, fitText(this, getMessage(), getWidth() - 27), getX() + 8, getY() + 6, color);
+            if (getWidth() >= 24) g.text(font, fitText(this, getMessage(), getWidth() - 27), getX() + 8, getY() + 6, color, TEXT_SHADOW);
 //? else
-//?~             if (getWidth() >= 24) g.drawString(font, fitText(this, getMessage(), getWidth() - 27), getX() + 8, getY() + 6, color);
+//?~             if (getWidth() >= 24) g.drawString(font, fitText(this, getMessage(), getWidth() - 27), getX() + 8, getY() + 6, color, TEXT_SHADOW);
 //? end
         }
     }
@@ -1201,6 +1222,7 @@ final class ErbiumScreen extends Screen {
         private static final int HORIZONTAL_INSET = 5;
         private static final int VERTICAL_INSET = 6;
         private static final int CLEAR_WIDTH = 14;
+        private final Component prompt; // [CHRISTMAS_1_4_0]
 
         SearchField(int x, int y, int width, int height) {
             this(x, y, width, height, label("search"));
@@ -1209,10 +1231,21 @@ final class ErbiumScreen extends Screen {
         SearchField(int x, int y, int width, int height, Component prompt) {
             super(font, x + HORIZONTAL_INSET, y + VERTICAL_INSET, Math.max(1, width - 2 * HORIZONTAL_INSET - CLEAR_WIDTH),
                 height - 2 * VERTICAL_INSET, prompt);
+            this.prompt = prompt; // [CHRISTMAS_1_4_0]
             setBordered(false);
-            setHint(prompt.copy().withStyle(s -> s.withColor(MUTED & 0xffffff)));
-            setTextColor(INK);
+            refreshTheme(); // [CHRISTMAS_1_4_0]
         }
+
+        // [CHRISTMAS_1_4_0] START
+        void refreshTheme() {
+            setHint(TEXT_SHADOW ? prompt.copy().withStyle(s -> s.withColor(MUTED & 0xffffff)) : Component.empty());
+            setTextColor(INK);
+            setTextColorUneditable(MUTED);
+//? if mc >= 1.21.9
+            setTextShadow(TEXT_SHADOW);
+//? end
+        }
+        // [CHRISTMAS_1_4_0] END
 
         void show(boolean shown) { visible = shown; }
 
@@ -1263,7 +1296,7 @@ final class ErbiumScreen extends Screen {
             int right = outerRight();
             int bottom = getY() + getHeight() + VERTICAL_INSET;
             boolean highlighted = isFocused() || isHovered();
-            int stroke = 0x40000000 | ((highlighted ? 0x00fff1f8 : ACCENT) & 0xffffff);
+            int stroke = 0x40000000 | ((highlighted ? (HILITE & 0xffffff) : ACCENT) & 0xffffff);
             graphics.fill(left, top, right, bottom, highlighted ? BUTTON_HOVER : BUTTON_SURFACE);
             graphics.fill(left, top, right, top + 1, stroke);
             graphics.fill(left, bottom - 1, right, bottom, stroke);
@@ -1279,11 +1312,18 @@ final class ErbiumScreen extends Screen {
 //? else
 //?~             super.renderWidget(graphics, x, y, delta);
 //? end
+            if (!TEXT_SHADOW && getValue().isEmpty() && !isFocused()) {
+//? if mc >= 26
+                graphics.text(font, prompt, getX(), getY(), MUTED, false);
+//? else
+//?~                 graphics.drawString(font, prompt, getX(), getY(), MUTED, false);
+//? end
+            }
             graphics.disableScissor();
 //? if mc >= 26
-            if (canClear()) graphics.centeredText(font, "×", right - CLEAR_WIDTH / 2, top + 6,
+            if (canClear()) centeredPlain(graphics, "×", right - CLEAR_WIDTH / 2, top + 6,
 //? else
-//?~             if (canClear()) graphics.drawCenteredString(font, "×", right - CLEAR_WIDTH / 2, top + 6,
+//?~             if (canClear()) centeredPlain(graphics, "×", right - CLEAR_WIDTH / 2, top + 6,
 //? end
                 clearHit(x, y) ? INK : MUTED);
         }
@@ -1357,9 +1397,9 @@ final class ErbiumScreen extends Screen {
             Component title = getValue().isBlank() ? label("unnamed") : Component.literal(getValue());
             String text = fitText(this, title, getWidth());
 //? if mc >= 26
-            g.text(font, text, getX(), getY(), color);
+            g.text(font, text, getX(), getY(), color, TEXT_SHADOW);
 //? else
-//?~             g.drawString(font, text, getX(), getY(), color);
+//?~             g.drawString(font, text, getX(), getY(), color, TEXT_SHADOW);
 //? end
             g.fill(getX(), getY() + 9, getX() + font.width(text), getY() + 10, color);
         }
@@ -1443,7 +1483,7 @@ final class ErbiumScreen extends Screen {
     private Button recordingButton;
     private Component error;
     private long saveAfter = Long.MAX_VALUE;
-    private EditBox search;
+    private SearchField search; // [CHRISTMAS_1_4_0] (was EditBox)
     private Button done;
     private Button leaveServer;
     private long errorUntil;
@@ -1471,6 +1511,10 @@ final class ErbiumScreen extends Screen {
 //? end
     private int bodyHeight;
     private int contentEnd;
+    // [CHRISTMAS_1_4_0] START
+    private boolean christmasGreetingOpen;
+    private List<FormattedCharSequence> christmasGreetingLines = List.of();
+    // [CHRISTMAS_1_4_0] END
 
     ErbiumScreen(ClientErbium client, Screen parent, KeyBindsScreen vanilla) {
         this(client, parent, vanilla, false);
@@ -1507,7 +1551,64 @@ final class ErbiumScreen extends Screen {
         return String.join(" + ", parts);
     }
 
+    // [CHRISTMAS_1_4_0] START shadowless text helpers (centeredText/drawCenteredString have no shadow overload)
+//? if mc >= 26
+    private void centeredPlain(GuiGraphicsExtractor g, String text, int cx, int y, int color) {
+        g.text(font, text, cx - font.width(text) / 2, y, color, TEXT_SHADOW);
+    }
+
+    private void centeredPlain(GuiGraphicsExtractor g, Component text, int cx, int y, int color) {
+        g.text(font, text, cx - font.width(text) / 2, y, color, TEXT_SHADOW);
+    }
+//? else
+//?~     private void centeredPlain(GuiGraphics g, String text, int cx, int y, int color) {
+//?~         g.drawString(font, text, cx - font.width(text) / 2, y, color, TEXT_SHADOW);
+//?~     }
+//?~
+//?~     private void centeredPlain(GuiGraphics g, Component text, int cx, int y, int color) {
+//?~         g.drawString(font, text, cx - font.width(text) / 2, y, color, TEXT_SHADOW);
+//?~     }
+//? end
+    // [CHRISTMAS_1_4_0] END
+
+    private void applyThemeColors() {
+        ErbiumTheme theme = client.activeTheme();
+        ACTIVE_THEME = theme;
+        WARNING = theme.warning();
+        INK = theme.ink();
+        MUTED = theme.muted();
+        ACCENT = theme.accent();
+        BORDER = theme.border();
+        SURFACE = theme.surface();
+        SIDEBAR_SURFACE = theme.sidebarSurface();
+        TOOLBAR_SURFACE = theme.toolbarSurface();
+        BUTTON_SURFACE = theme.buttonSurface();
+        BUTTON_HOVER = theme.buttonHover();
+        TOOLTIP_SURFACE = theme.tooltipSurface();
+        TOOLTIP_BORDER = theme.tooltipBorder();
+        ACTIVE_FILL = theme.activeFill();
+        SOFT_HOVER_FILL = theme.softHoverFill();
+        ROW_HOVER_FILL = theme.rowHoverFill();
+        KEY_ON_FILL = theme.keyOnFill();
+        TAB_ON_FILL = theme.tabOnFill();
+        HOVER_STROKE = theme.hoverStroke();
+        TEXT_SHADOW = theme.textShadow();
+        HILITE = theme.highlight();
+        CAP_HOVER_STROKE = theme.capHoverStroke();
+        CAP_HOVER_OVERLAY = theme.capHoverOverlay();
+        CAP_UNBOUND_FILL = theme.capUnboundFill();
+        CAP_UNBOUND_STROKE = theme.capUnboundStroke();
+        CAP_UNBOUND_TEXT = theme.capUnboundText();
+        CAP_BOUND_FILL = theme.capBoundFill();
+        MOUSE_BODY_FILL = theme.mouseBodyFill();
+        if (search != null) search.refreshTheme();
+        if (profileSearch != null) profileSearch.refreshTheme();
+        if (profilePromptField != null) profilePromptField.refreshTheme();
+        if (visualKeyboardOpen) buildVisualKeyboardDrawer();
+    }
+
     @Override protected void init() {
+        applyThemeColors(); // [CHRISTMAS_1_4_0]
         sidebar = Math.max(76, Math.min(152, width / 4));
         bodyBottom = height - EDGE_MARGIN;
         bodyHeight = Math.max(1, bodyBottom - BODY_TOP);
@@ -1563,9 +1664,9 @@ final class ErbiumScreen extends Screen {
 //?~                 g.pose().scale(titleScale, titleScale, 1f);
 //? end
 //? if mc >= 26
-                g.text(font, getMessage(), 0, 0, ACCENT);
+                g.text(font, getMessage(), 0, 0, ACCENT, TEXT_SHADOW);
 //? else
-//?~                 g.drawString(font, getMessage(), 0, 0, ACCENT);
+//?~                 g.drawString(font, getMessage(), 0, 0, ACCENT, TEXT_SHADOW);
 //? end
 //? if mc >= 1.21.6
                 g.pose().popMatrix();
@@ -1574,9 +1675,9 @@ final class ErbiumScreen extends Screen {
 //? end
                 if (!versionText.isBlank()) {
 //? if mc >= 26
-                    g.text(font, versionText, TITLE_X, VERSION_Y, MUTED);
+                    g.text(font, versionText, TITLE_X, VERSION_Y, MUTED, TEXT_SHADOW);
 //? else
-//?~                     g.drawString(font, versionText, TITLE_X, VERSION_Y, MUTED);
+//?~                     g.drawString(font, versionText, TITLE_X, VERSION_Y, MUTED, TEXT_SHADOW);
 //? end
                 }
             }
@@ -1590,6 +1691,7 @@ final class ErbiumScreen extends Screen {
 //?~             @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
 //? end
                 drawCrystal(g, getX(), getY());
+                ACTIVE_THEME.drawLogoOverlay(g, getX(), getY());
             }
         });
         setThemedTooltip(logoButton, label("open_settings"));
@@ -1643,6 +1745,17 @@ final class ErbiumScreen extends Screen {
         conflictJumpWidget = null;
         conflictJumpIndex = 0;
         rebuild();
+        // [CHRISTMAS_1_4_0] START
+        if (!popupOpen() && ChristmasEdition.isChristmasDay() && !client.christmasGreetingShown()) {
+            christmasGreetingOpen = true;
+            try {
+                client.setChristmasGreetingShown(true);
+            } catch (IOException e) {
+                ErbiumLog.warn("Could not persist Christmas greeting marker", e);
+            }
+            buildPopup();
+        }
+        // [CHRISTMAS_1_4_0] END
     }
 
     private void openPage(Page target) {
@@ -1839,12 +1952,14 @@ final class ErbiumScreen extends Screen {
                 case CONFLICTS -> 192;
                 case PROFILES -> profileGridHeight();
                 case BINDINGS -> 14 + erbiumBindings().size() * ROW;
-                case PERSONALIZATION -> 166;
+                case PERSONALIZATION -> 192;
+                case THEMES -> 28 + client.unlockedThemeCount() * 48;
+                case ACHIEVEMENTS -> 28 + ErbiumAchievements.all().size() * 54;
             };
         } else if (page == Page.ABOUT) {
             top = (creditsCollapsed ? 120 : 144) + 64;
         } else if (page == Page.DEBUG) {
-            top = 102;
+            top = 134;
         } else if (page != Page.BINDINGS && page != Page.SERVER) {
             top = 0;
         }
@@ -1902,6 +2017,7 @@ final class ErbiumScreen extends Screen {
                 byKey.computeIfAbsent(key, ignored -> new ArrayList<>()).add(row);
             }
         }
+        boolean hasAnyConflict = false;
         for (var row : activeRows) {
             BindingConflict severity = BindingConflict.NONE;
             var items = new ArrayList<ConflictItem>();
@@ -1917,9 +2033,11 @@ final class ErbiumScreen extends Screen {
                 if (row.ref().startsWith("erbium:") || other.ref().startsWith("erbium:")) {
                     if (!client.contextsConflict(first, second)) continue;
                 } else if (first.unknown() || second.unknown()) {
+                    hasAnyConflict = true;
                     if (!client.conflictOptions().unknownWarning()) continue;
                     conflict = BindingConflict.UNKNOWN_SCOPE;
                 } else if (!client.contextsConflict(first, second)) continue;
+                hasAnyConflict = true;
                 if (client.conflictOptions().category().shows(conflict)) severity = higher(severity, conflict);
                 items.add(new ConflictItem(conflict, other.ref(), other.category(), other.name().isBlank() ? label("unnamed").getString() : other.name(), other.shortcut()));
             }
@@ -1927,6 +2045,21 @@ final class ErbiumScreen extends Screen {
             conflicts.put(row.ref(), items);
             if (row.user() != null) customConflict = higher(customConflict, severity);
             else categoryConflicts.merge(categoryId(row), severity, ErbiumScreen::higher);
+        }
+        if (!allRows.isEmpty() && conflicts.values().stream()
+                .flatMap(List::stream).noneMatch(item -> item.severity() == BindingConflict.EXACT)) {
+            client.unlockAchievement(ErbiumAchievements.KEYBOARD_PEACE);
+        }
+        var editableRows = allRows.stream()
+            .filter(row -> !row.isReadOnly() && !row.isExternalLibrary())
+            .toList();
+        if (!editableRows.isEmpty()) {
+            if (!hasAnyConflict && editableRows.stream().allMatch(row -> row.shortcut() != null)) {
+                client.unlockAchievement(ErbiumAchievements.PERFECTIONIST);
+            }
+            if (editableRows.stream().allMatch(row -> row.shortcut() == null)) {
+                client.unlockAchievement(ErbiumAchievements.SILENCE_AT_LAST);
+            }
         }
     }
 
@@ -1953,13 +2086,7 @@ final class ErbiumScreen extends Screen {
     }
 
     private static int conflictColor(BindingConflict conflict) {
-        return switch (conflict) {
-            case EXACT -> 0xffff636d;
-            case TIMING -> 0xffffa152;
-            case PARTIAL -> 0xfff2e6b5;
-            case UNKNOWN_SCOPE -> 0xffa6b4c8;
-            case NONE -> 0xffffffff;
-        };
+        return ACTIVE_THEME.conflictColor(conflict);
     }
 
     private void openManagerBinding() {
@@ -2339,13 +2466,13 @@ final class ErbiumScreen extends Screen {
 //? end
             int left = getX(), top = getY(), right = left + getWidth();
             boolean hot = isHovered() || isFocused();
-            if (hot) g.fill(left, top + 2, right, top + 19, 0x553b2938);
+            if (hot) g.fill(left, top + 2, right, top + 19, ROW_HOVER_FILL);
             int color = hot ? ACCENT : INK;
             drawFoldArrow(g, left + 2, top + 7, collapsed, color);
 //? if mc >= 26
-            g.text(font, fitText(this, getMessage(), Math.max(8, getWidth() - 16)), left + 14, top + 8, color);
+            g.text(font, fitText(this, getMessage(), Math.max(8, getWidth() - 16)), left + 14, top + 8, color, TEXT_SHADOW);
 //? else
-//?~             g.drawString(font, fitText(this, getMessage(), Math.max(8, getWidth() - 16)), left + 14, top + 8, color);
+//?~             g.drawString(font, fitText(this, getMessage(), Math.max(8, getWidth() - 16)), left + 14, top + 8, color, TEXT_SHADOW);
 //? end
             graphicsLine(g, left, right, top + 19);
         }
@@ -2378,9 +2505,9 @@ final class ErbiumScreen extends Screen {
 //?~             g.pose().scale(1.5f, 1.5f, 1f);
 //? end
 //? if mc >= 26
-            g.text(font, Component.literal("Erbium"), 0, 0, ACCENT);
+            g.text(font, Component.literal("Erbium"), 0, 0, ACCENT, TEXT_SHADOW);
 //? else
-//?~             g.drawString(font, Component.literal("Erbium"), 0, 0, ACCENT);
+//?~             g.drawString(font, Component.literal("Erbium"), 0, 0, ACCENT, TEXT_SHADOW);
 //? end
 //? if mc >= 1.21.6
             g.pose().popMatrix();
@@ -2390,9 +2517,9 @@ final class ErbiumScreen extends Screen {
             if (!VERSION.isBlank()) {
                 String ver = VERSION.startsWith("v") || VERSION.startsWith("V") ? VERSION : "v" + VERSION;
 //? if mc >= 26
-                g.text(font, fitText(Component.literal(ver), Math.max(8, width - 48)), getX() + 40, getY() + 24, MUTED);
+                g.text(font, fitText(Component.literal(ver), Math.max(8, width - 48)), getX() + 40, getY() + 24, MUTED, TEXT_SHADOW);
 //? else
-//?~                 g.drawString(font, fitText(Component.literal(ver), Math.max(8, width - 48)), getX() + 40, getY() + 24, MUTED);
+//?~                 g.drawString(font, fitText(Component.literal(ver), Math.max(8, width - 48)), getX() + 40, getY() + 24, MUTED, TEXT_SHADOW);
 //? end
             }
         }
@@ -2651,13 +2778,13 @@ final class ErbiumScreen extends Screen {
             int textX = x + 29;
             int nameWidth = Math.max(8, getWidth() - 54);
 //? if mc >= 26
-            if (!card.id().equals(namingProfile)) g.text(font, fitText(this, getMessage(), nameWidth), textX, y + 10, INK);
-            g.text(font, fitText(this, profileNote(card), getWidth() - 14), x + 7, y + 29, MUTED);
-            if (current) g.text(font, fitText(this, label("profiles.current"), Math.max(8, getWidth() / 2 - 8)), x + 7, y + 44, ACCENT);
+            if (!card.id().equals(namingProfile)) g.text(font, fitText(this, getMessage(), nameWidth), textX, y + 10, INK, TEXT_SHADOW);
+            g.text(font, fitText(this, profileNote(card), getWidth() - 14), x + 7, y + 29, MUTED, TEXT_SHADOW);
+            if (current) g.text(font, fitText(this, label("profiles.current"), Math.max(8, getWidth() / 2 - 8)), x + 7, y + 44, ACCENT, TEXT_SHADOW);
 //? else
-//?~             if (!card.id().equals(namingProfile)) g.drawString(font, fitText(this, getMessage(), nameWidth), textX, y + 10, INK);
-//?~             g.drawString(font, fitText(this, profileNote(card), getWidth() - 14), x + 7, y + 29, MUTED);
-//?~             if (current) g.drawString(font, fitText(this, label("profiles.current"), Math.max(8, getWidth() / 2 - 8)), x + 7, y + 44, ACCENT);
+//?~             if (!card.id().equals(namingProfile)) g.drawString(font, fitText(this, getMessage(), nameWidth), textX, y + 10, INK, TEXT_SHADOW);
+//?~             g.drawString(font, fitText(this, profileNote(card), getWidth() - 14), x + 7, y + 29, MUTED, TEXT_SHADOW);
+//?~             if (current) g.drawString(font, fitText(this, label("profiles.current"), Math.max(8, getWidth() / 2 - 8)), x + 7, y + 44, ACCENT, TEXT_SHADOW);
 //? end
         }
     }
@@ -2692,11 +2819,11 @@ final class ErbiumScreen extends Screen {
                 }
 //? if mc >= 26
                 g.enableScissor(x, y, x + 19, y + 18);
-                g.text(font, text, x, y + 3, theme);
+                g.text(font, text, x, y + 3, theme, TEXT_SHADOW);
                 g.disableScissor();
 //? else
 //?~                 g.enableScissor(x, y, x + 19, y + 18);
-//?~                 g.drawString(font, text, x, y + 3, theme);
+//?~                 g.drawString(font, text, x, y + 3, theme, TEXT_SHADOW);
 //?~                 g.disableScissor();
 //? end
             }
@@ -2914,6 +3041,20 @@ final class ErbiumScreen extends Screen {
                         rebuild(false);
                     });
             }
+            if (visible(top + 104)) {
+                var rarities = ErbiumAchievement.Rarity.values();
+                int gap = 4;
+                int totalW = right - left;
+                int btnW = (totalW - gap * (rarities.length - 1)) / rarities.length;
+                for (int i = 0; i < rarities.length; i++) {
+                    var rarity = rarities[i];
+                    int bx = left + i * (btnW + gap);
+                    int bw = i == rarities.length - 1 ? right - bx : btnW;
+                    Component text = Component.literal(rarity.stars() + "★ ").append(label(rarity.labelKey()));
+                    control(text, bx, top + 104, bw, ButtonStyle.STANDARD,
+                        () -> ErbiumToast.playSound(minecraft, rarity.sound()));
+                }
+            }
             return;
         }
         if (page == Page.SETTINGS) {
@@ -3060,12 +3201,19 @@ final class ErbiumScreen extends Screen {
                             () -> update(() -> client.setRememberCategoryCollapse(!client.rememberCategoryCollapse())));
                     }
                     if (visible(top + 130)) {
-                        var bindingBox = checkbox(label("tooltip_show_bindings"), left, top + 130, w,
+                        checkbox(label("theme_decorations"), left, top + 130, w,
+                            client.themeDecorations(),
+                            () -> update(() -> client.setThemeDecorations(!client.themeDecorations())));
+                    }
+                    if (visible(top + 156)) {
+                        var bindingBox = checkbox(label("tooltip_show_bindings"), left, top + 156, w,
                             client.tooltipShowBindings(),
                             () -> update(() -> client.setTooltipShowBindings(!client.tooltipShowBindings())));
                         setThemedTooltip(bindingBox, label("tooltip_show_bindings_hint"));
                     }
                 }
+                case THEMES -> buildThemesTab(left, top, w);
+                case ACHIEVEMENTS -> buildAchievementsTab(left, top, w);
             }
             return;
         }
@@ -4253,6 +4401,7 @@ final class ErbiumScreen extends Screen {
         if (commitDrafts()) {
             cancelCapture();
             Compats.flushAll();
+            client.unlockAchievement(ErbiumAchievements.BACK_TO_PAST);
             client.openVanilla(vanilla != null ? vanilla : new KeyBindsScreen(this, minecraft.options));
         }
     }
@@ -4435,7 +4584,10 @@ final class ErbiumScreen extends Screen {
 //? end
         if (debugClicks > 0 && now - lastDebugClick >= TimeUnit.SECONDS.toNanos(1)) debugClicks = 0;
         lastDebugClick = now;
-        if (++debugClicks == 7) openDebugPage();
+        if (++debugClicks == 7) {
+            client.unlockAchievement(ErbiumAchievements.ANDROID_DEV);
+            openDebugPage();
+        }
         return true;
     }
 
@@ -4694,7 +4846,8 @@ final class ErbiumScreen extends Screen {
             return true;
         }
         if (popupOpen()) {
-            if (key.equals(Shortcut.ESCAPE)) {
+            if (key.equals(Shortcut.ESCAPE)
+                    || (christmasGreetingOpen && (key.equals("key.keyboard.enter") || key.equals("key.keyboard.space")))) { // [CHRISTMAS_1_4_0]
                 dismissPopup();
                 return true;
             }
@@ -4760,7 +4913,8 @@ final class ErbiumScreen extends Screen {
 //?~             return true;
 //?~         }
 //?~         if (popupOpen()) {
-//?~             if (key.equals(Shortcut.ESCAPE)) {
+//?~             if (key.equals(Shortcut.ESCAPE)
+//?~                     || (christmasGreetingOpen && (key.equals("key.keyboard.enter") || key.equals("key.keyboard.space")))) { // [CHRISTMAS_1_4_0]
 //?~                 dismissPopup();
 //?~                 return true;
 //?~             }
@@ -4888,6 +5042,7 @@ final class ErbiumScreen extends Screen {
         graphics.fill(sidebar, 0, sidebar + 1, height, BORDER);
         graphics.fill(sidebar + 1, 0, width, BODY_TOP - 1, TOOLBAR_SURFACE);
         graphics.fill(sidebar + 1, BODY_TOP - 1, width, BODY_TOP, BORDER);
+        if (client.themeDecorations()) ACTIVE_THEME.renderBackgroundDecor(graphics, width, height);
         renderError(graphics);
         graphicsLine(graphics, 0, sidebar, BODY_TOP - 1);
         int bgMouseX = popupOpen() ? -1 : mouseX;
@@ -4930,9 +5085,9 @@ final class ErbiumScreen extends Screen {
             String fitted = fitText(license, areaW);
             int lx = sidebar + 12 + Math.max(0, (areaW - font.width(fitted)) / 2);
 //? if mc >= 26
-            graphics.text(font, fitted, lx, footerTop + 5, MUTED);
+            graphics.text(font, fitted, lx, footerTop + 5, MUTED, TEXT_SHADOW);
 //? else
-//?~             graphics.drawString(font, fitted, lx, footerTop + 5, MUTED);
+//?~             graphics.drawString(font, fitted, lx, footerTop + 5, MUTED, TEXT_SHADOW);
 //? end
         }
         scrollbar(graphics, width - 5, curPaneTop, curPaneBottom - curPaneTop, scroll, maxScroll());
@@ -4994,7 +5149,7 @@ final class ErbiumScreen extends Screen {
         buildPopup();
     }
 
-    private boolean popupOpen() { return confirmation != null || popupRef != null || profileMenu != null || profilePrompt != null; }
+    private boolean popupOpen() { return confirmation != null || popupRef != null || profileMenu != null || profilePrompt != null || christmasGreetingOpen; } // [CHRISTMAS_1_4_0]
 
     private void dismissPopup() {
         if (confirmation == null) closePopup();
@@ -5022,6 +5177,10 @@ final class ErbiumScreen extends Screen {
         profilePromptField = null;
         popupRef = null;
         popupRow = null;
+        // [CHRISTMAS_1_4_0] START
+        christmasGreetingOpen = false;
+        christmasGreetingLines = List.of();
+        // [CHRISTMAS_1_4_0] END
         clearPopupWidgets();
     }
 
@@ -5046,6 +5205,12 @@ final class ErbiumScreen extends Screen {
             buildConfirmation();
             return;
         }
+        // [CHRISTMAS_1_4_0] START
+        if (christmasGreetingOpen) {
+            buildChristmasGreeting();
+            return;
+        }
+        // [CHRISTMAS_1_4_0] END
         if (popupRef == null) return;
         var row = allRows.stream().filter(r -> r.ref().equals(popupRef) && (r.isMalilib() || r.ref().startsWith("ipn:"))).findFirst().orElse(null);
         if (row == null) {
@@ -5197,9 +5362,9 @@ final class ErbiumScreen extends Screen {
 //?~                 super.drawThemedContents(g, mx, my, delta);
 //? end
 //? if mc >= 26
-                g.text(font, fitText(title, labelWidth, x, y, labelWidth + 4, 20, title), x + 4, y + 6, INK);
+                g.text(font, fitText(title, labelWidth, x, y, labelWidth + 4, 20, title), x + 4, y + 6, INK, TEXT_SHADOW);
 //? else
-//?~                 g.drawString(font, fitText(title, labelWidth, x, y, labelWidth + 4, 20, title), x + 4, y + 6, INK);
+//?~                 g.drawString(font, fitText(title, labelWidth, x, y, labelWidth + 4, 20, title), x + 4, y + 6, INK, TEXT_SHADOW);
 //? end
             }
         };
@@ -5234,24 +5399,46 @@ final class ErbiumScreen extends Screen {
         graphicsLine(g, popupX + 8, popupX + popupW - 8, popupY + 26);
         var row = popupRow;
         int maxTitle = Math.max(16, popupW - (row != null && row.malilib() != null && row.malilib().settingsModified() ? 56 : 36));
-        Component titleComp = profilePrompt != null ? profilePrompt.title() : profileMenu != null ? Component.literal(profileMenu.name())
+        Component titleComp = christmasGreetingOpen ? label("christmas.greeting.title") // [CHRISTMAS_1_4_0]
+            : profilePrompt != null ? profilePrompt.title() : profileMenu != null ? Component.literal(profileMenu.name())
             : confirmation != null ? confirmation.title() : Component.literal(row.name());
+        // [CHRISTMAS_1_4_0] START
+        int titleX = popupX + 10;
+        if (christmasGreetingOpen) {
+            ChristmasEdition.drawTreeIcon(g, popupX + 10, popupY + 8);
+            titleX += 13;
+            maxTitle = Math.max(16, maxTitle - 13);
+        }
+        // [CHRISTMAS_1_4_0] END
 //? if mc >= 26
-        g.text(font, fitText(titleComp, maxTitle, popupX + 10, popupY + 6, maxTitle, 16, titleComp), popupX + 10, popupY + 10, ACCENT);
+        g.text(font, fitText(titleComp, maxTitle, titleX, popupY + 6, maxTitle, 16, titleComp), titleX, popupY + 10, ACCENT, TEXT_SHADOW);
 //? else
-//?~         g.drawString(font, fitText(titleComp, maxTitle, popupX + 10, popupY + 6, maxTitle, 16, titleComp), popupX + 10, popupY + 10, ACCENT);
+//?~         g.drawString(font, fitText(titleComp, maxTitle, titleX, popupY + 6, maxTitle, 16, titleComp), titleX, popupY + 10, ACCENT, TEXT_SHADOW);
 //? end
         if (confirmation != null) {
             int lineY = popupY + 34;
             for (var line : confirmationLines) {
 //? if mc >= 26
-                g.text(font, line, popupX + 10, lineY, INK);
+                g.text(font, line, popupX + 10, lineY, INK, TEXT_SHADOW);
 //? else
-//?~                 g.drawString(font, line, popupX + 10, lineY, INK);
+//?~                 g.drawString(font, line, popupX + 10, lineY, INK, TEXT_SHADOW);
 //? end
                 lineY += font.lineHeight + 2;
             }
         }
+        // [CHRISTMAS_1_4_0] START
+        if (christmasGreetingOpen) {
+            int lineY = popupY + 34;
+            for (var line : christmasGreetingLines) {
+//? if mc >= 26
+                g.text(font, line, popupX + 10, lineY, INK, TEXT_SHADOW);
+//? else
+//?~                 g.drawString(font, line, popupX + 10, lineY, INK, TEXT_SHADOW);
+//? end
+                lineY += font.lineHeight + 3;
+            }
+        }
+        // [CHRISTMAS_1_4_0] END
 //? if mc >= 26
         for (var widget : popupWidgets) extractWidget26(widget, g, mouseX, mouseY, delta);
 //? else
@@ -5329,14 +5516,14 @@ final class ErbiumScreen extends Screen {
 //? end
         for (TooltipLine line : visual) {
 //? if mc >= 26
-            if (line.prefixed()) g.text(font, prefix, x + pad, ty, ACCENT);
+            if (line.prefixed()) g.text(font, prefix, x + pad, ty, ACCENT, TEXT_SHADOW);
 //? else
-//?~             if (line.prefixed()) g.drawString(font, prefix, x + pad, ty, ACCENT);
+//?~             if (line.prefixed()) g.drawString(font, prefix, x + pad, ty, ACCENT, TEXT_SHADOW);
 //? end
 //? if mc >= 26
-            g.text(font, line.text(), x + pad + prefixW, ty, INK);
+            g.text(font, line.text(), x + pad + prefixW, ty, INK, TEXT_SHADOW);
 //? else
-//?~             g.drawString(font, line.text(), x + pad + prefixW, ty, INK);
+//?~             g.drawString(font, line.text(), x + pad + prefixW, ty, INK, TEXT_SHADOW);
 //? end
             ty += 11;
         }
@@ -5440,7 +5627,7 @@ final class ErbiumScreen extends Screen {
 //? else
 //?~         if (hint != null) g.drawString(font, fitText(hint, width - left - 14, left, 36, width - left - 14, 12, hint),
 //? end
-            left, 38, error == null ? MUTED : WARNING);
+            left, 38, error == null ? MUTED : WARNING, TEXT_SHADOW);
     }
 
 //? if mc >= 26
@@ -5513,9 +5700,9 @@ final class ErbiumScreen extends Screen {
         if (page == Page.DEBUG) {
             int top = contentTop() - (int) scroll;
 //? if mc >= 26
-            g.text(font, Component.literal("Debug"), left, top + 8, INK);
+            g.text(font, Component.literal("Debug"), left, top + 8, INK, TEXT_SHADOW);
 //? else
-//?~             g.drawString(font, Component.literal("Debug"), left, top + 8, INK);
+//?~             g.drawString(font, Component.literal("Debug"), left, top + 8, INK, TEXT_SHADOW);
 //? end
             return;
         }
@@ -5523,6 +5710,27 @@ final class ErbiumScreen extends Screen {
             int top = paneTop() + 6 - (int) scroll;
             switch (settingsTab) {
                 case GENERAL, PERSONALIZATION, PROFILES -> {}
+                case THEMES -> {
+                    Component summary = label("themes.summary", client.unlockedThemeCount(), ErbiumThemes.all().size());
+                    if (visible(top)) {
+//? if mc >= 26
+                        g.text(font, summary, left, top + 4, MUTED, TEXT_SHADOW);
+//? else
+//?~                         g.drawString(font, summary, left, top + 4, MUTED, TEXT_SHADOW);
+//? end
+                    }
+                }
+                case ACHIEVEMENTS -> {
+                    Component summary = label("achievements.summary",
+                        client.unlockedAchievementCount(), ErbiumAchievements.all().size());
+                    if (visible(top)) {
+//? if mc >= 26
+                        g.text(font, summary, left, top + 4, MUTED, TEXT_SHADOW);
+//? else
+//?~                         g.drawString(font, summary, left, top + 4, MUTED, TEXT_SHADOW);
+//? end
+                    }
+                }
                 case BINDINGS -> {
                     var rows = erbiumBindings();
                     for (int i = 0; i < rows.size(); i++) {
@@ -5532,9 +5740,9 @@ final class ErbiumScreen extends Screen {
                         int textWidth = rowLabelWidth(row, left, right);
                         Component nameComp = Component.literal(row.name());
 //? if mc >= 26
-                        g.text(font, fitText(nameComp, textWidth, left, rowY, textWidth, 20, nameComp), left, rowY + 6, INK);
+                        g.text(font, fitText(nameComp, textWidth, left, rowY, textWidth, 20, nameComp), left, rowY + 6, INK, TEXT_SHADOW);
 //? else
-//?~                         g.drawString(font, fitText(nameComp, textWidth, left, rowY, textWidth, 20, nameComp), left, rowY + 6, INK);
+//?~                         g.drawString(font, fitText(nameComp, textWidth, left, rowY, textWidth, 20, nameComp), left, rowY + 6, INK, TEXT_SHADOW);
 //? end
                     }
                 }
@@ -5546,18 +5754,18 @@ final class ErbiumScreen extends Screen {
                     if (visible(headerSepY)) {
                         Component headerSepLabel = label("conflict_header_separator");
 //? if mc >= 26
-                        g.text(font, fitText(headerSepLabel, labelW, left, headerSepY, labelW, 20, headerSepLabel), left, headerSepY + 6, INK);
+                        g.text(font, fitText(headerSepLabel, labelW, left, headerSepY, labelW, 20, headerSepLabel), left, headerSepY + 6, INK, TEXT_SHADOW);
 //? else
-//?~                         g.drawString(font, fitText(headerSepLabel, labelW, left, headerSepY, labelW, 20, headerSepLabel), left, headerSepY + 6, INK);
+//?~                         g.drawString(font, fitText(headerSepLabel, labelW, left, headerSepY, labelW, 20, headerSepLabel), left, headerSepY + 6, INK, TEXT_SHADOW);
 //? end
                     }
                     int sepY = top + 156;
                     if (visible(sepY)) {
                         Component sepLabel = label("conflict_separator");
 //? if mc >= 26
-                        g.text(font, fitText(sepLabel, labelW, left, sepY, labelW, 20, sepLabel), left, sepY + 6, INK);
+                        g.text(font, fitText(sepLabel, labelW, left, sepY, labelW, 20, sepLabel), left, sepY + 6, INK, TEXT_SHADOW);
 //? else
-//?~                         g.drawString(font, fitText(sepLabel, labelW, left, sepY, labelW, 20, sepLabel), left, sepY + 6, INK);
+//?~                         g.drawString(font, fitText(sepLabel, labelW, left, sepY, labelW, 20, sepLabel), left, sepY + 6, INK, TEXT_SHADOW);
 //? end
                     }
                 }
@@ -5568,11 +5776,11 @@ final class ErbiumScreen extends Screen {
             int top = paneTop() + 6 - (int) scroll;
         graphicsLine(g, left, right, top + 46);
 //? if mc >= 26
-        g.text(font, label("about.authors"), left, top + 54, ACCENT);
-        g.text(font, fitText(Component.literal(AUTHORS), Math.max(8, right - left)), left, top + 68, INK);
+        g.text(font, label("about.authors"), left, top + 54, ACCENT, TEXT_SHADOW);
+        g.text(font, fitText(Component.literal(AUTHORS), Math.max(8, right - left)), left, top + 68, INK, TEXT_SHADOW);
 //? else
-//?~                     g.drawString(font, label("about.authors"), left, top + 54, ACCENT);
-//?~                     g.drawString(font, fitText(Component.literal(AUTHORS), Math.max(8, right - left)), left, top + 68, INK);
+//?~                     g.drawString(font, label("about.authors"), left, top + 54, ACCENT, TEXT_SHADOW);
+//?~                     g.drawString(font, fitText(Component.literal(AUTHORS), Math.max(8, right - left)), left, top + 68, INK, TEXT_SHADOW);
 //? end
         graphicsLine(g, left, right, top + 84);
         if (!creditsCollapsed) {
@@ -5583,24 +5791,24 @@ final class ErbiumScreen extends Screen {
                 int descW = Math.max(8, right - descX);
                 Component desc = Component.literal("- ").append(label("about.credits_sodium"));
 //? if mc >= 26
-                g.text(font, fitText(desc, descW, descX, sodiumY, descW, 20, desc), descX, sodiumY + 6, MUTED);
+                g.text(font, fitText(desc, descW, descX, sodiumY, descW, 20, desc), descX, sodiumY + 6, MUTED, TEXT_SHADOW);
 //? else
-//?~                             g.drawString(font, fitText(desc, descW, descX, sodiumY, descW, 20, desc), descX, sodiumY + 6, MUTED);
+//?~                             g.drawString(font, fitText(desc, descW, descX, sodiumY, descW, 20, desc), descX, sodiumY + 6, MUTED, TEXT_SHADOW);
 //? end
             }
         }
         int linksTop = top + (creditsCollapsed ? 120 : 144);
 //? if mc >= 26
-        g.text(font, label("about.links"), left, linksTop, ACCENT);
+        g.text(font, label("about.links"), left, linksTop, ACCENT, TEXT_SHADOW);
 //? else
-//?~                     g.drawString(font, label("about.links"), left, linksTop, ACCENT);
+//?~                     g.drawString(font, label("about.links"), left, linksTop, ACCENT, TEXT_SHADOW);
 //? end
             return;
         }
 //? if mc >= 26
-        if (sections.isEmpty()) g.text(font, label("no_results"), left, contentTop() + (page == Page.SERVER ? 38 : 14), MUTED);
+        if (sections.isEmpty()) g.text(font, label("no_results"), left, contentTop() + (page == Page.SERVER ? 38 : 14), MUTED, TEXT_SHADOW);
 //? else
-//?~         if (sections.isEmpty()) g.drawString(font, label("no_results"), left, contentTop() + (page == Page.SERVER ? 38 : 14), MUTED);
+//?~         if (sections.isEmpty()) g.drawString(font, label("no_results"), left, contentTop() + (page == Page.SERVER ? 38 : 14), MUTED, TEXT_SHADOW);
 //? end
         for (var section : sections) {
             int y = contentTop() + section.top() - (int) scroll;
@@ -5608,9 +5816,9 @@ final class ErbiumScreen extends Screen {
                 Component titleComp = Component.literal(section.title());
                 int titleW = Math.max(8, right - left);
 //? if mc >= 26
-                g.text(font, fitText(titleComp, titleW, left, y, titleW, 20, titleComp), left, y + 8, ACCENT);
+                g.text(font, fitText(titleComp, titleW, left, y, titleW, 20, titleComp), left, y + 8, ACCENT, TEXT_SHADOW);
 //? else
-//?~                 g.drawString(font, fitText(titleComp, titleW, left, y, titleW, 20, titleComp), left, y + 8, ACCENT);
+//?~                 g.drawString(font, fitText(titleComp, titleW, left, y, titleW, 20, titleComp), left, y + 8, ACCENT, TEXT_SHADOW);
 //? end
                 graphicsLine(g, left, right, y + 19);
             }
@@ -5634,9 +5842,9 @@ final class ErbiumScreen extends Screen {
                     }
                 }
 //? if mc >= 26
-                g.text(font, fitText(nameComp, textWidth, left, rowY, textWidth, 20, nameComp), left, rowY + 6, INK);
+                g.text(font, fitText(nameComp, textWidth, left, rowY, textWidth, 20, nameComp), left, rowY + 6, INK, TEXT_SHADOW);
 //? else
-//?~                 g.drawString(font, fitText(nameComp, textWidth, left, rowY, textWidth, 20, nameComp), left, rowY + 6, INK);
+//?~                 g.drawString(font, fitText(nameComp, textWidth, left, rowY, textWidth, 20, nameComp), left, rowY + 6, INK, TEXT_SHADOW);
 //? end
             }
         }
@@ -5695,6 +5903,32 @@ final class ErbiumScreen extends Screen {
             popupWidgets.add(button);
         }
     }
+
+    // [CHRISTMAS_1_4_0] START
+    private void buildChristmasGreeting() {
+        popupW = Math.min(Math.max(1, width - 16), 300);
+        int textWidth = Math.max(1, popupW - 20);
+        var wrapped = new ArrayList<FormattedCharSequence>();
+        for (String paragraph : label("christmas.greeting.body").getString().split("\n")) {
+            wrapped.addAll(font.split(Component.literal(paragraph), textWidth));
+        }
+        christmasGreetingLines = List.copyOf(wrapped);
+        popupH = 68 + christmasGreetingLines.size() * (font.lineHeight + 3);
+        popupX = (width - popupW) / 2;
+        popupY = Math.max(8, (height - popupH) / 2);
+        int buttonWidth = Math.min(Math.max(60, popupW - 20), 120);
+        int buttonX = popupX + (popupW - buttonWidth) / 2;
+        int buttonY = popupY + popupH - 28;
+        var ok = new OutlineButton(label("christmas.greeting.ok"), buttonX, buttonY, buttonWidth,
+            ButtonStyle.STANDARD, this::closePopup);
+        var close = new PopupCloseButton(popupX + popupW - 24, popupY + 5, this::closePopup);
+        setThemedTooltip(close, label("close"));
+        for (var button : List.of(ok, close)) {
+            addWidget(button);
+            popupWidgets.add(button);
+        }
+    }
+    // [CHRISTMAS_1_4_0] END
 
     private void resolveConfirmation(Boolean answer) {
         if (confirmation == null) return;
@@ -5799,7 +6033,7 @@ final class ErbiumScreen extends Screen {
         visualWidgets.add(help);
 
         int[] legendColors = {
-            0xff6a5262, ACCENT, conflictColor(BindingConflict.UNKNOWN_SCOPE),
+            ACTIVE_THEME.legendUnbound(), ACCENT, conflictColor(BindingConflict.UNKNOWN_SCOPE),
             conflictColor(BindingConflict.PARTIAL),
             conflictColor(BindingConflict.TIMING), conflictColor(BindingConflict.EXACT)
         };
@@ -5961,7 +6195,7 @@ final class ErbiumScreen extends Screen {
 //?~     private void renderVisualKeyboardDrawer(GuiGraphics g, int mouseX, int mouseY, float delta) {
 //? end
         if (!visualKeyboardOpen) return;
-        g.fill(visualX, visualY, visualX + visualW, visualY + visualH, 0xff160f15);
+        g.fill(visualX, visualY, visualX + visualW, visualY + visualH, ACTIVE_THEME.visualBg());
         graphicsLine(g, visualX + 6, visualX + visualW - 6, visualY + 18);
         g.fill(visualX, visualY + visualH - 1, visualX + visualW, visualY + visualH, TOOLTIP_BORDER);
         if (visualTab == VisualKeyboardLayout.Tab.MOUSE && mouseBodyW > 12 && mouseBodyH > 16) {
@@ -5983,7 +6217,7 @@ final class ErbiumScreen extends Screen {
 //? else
 //?~     private static void renderMouseSilhouette(GuiGraphics g, int x, int y, int w, int h) {
 //? end
-        int fill = 0xff211622;
+        int fill = MOUSE_BODY_FILL;
         int r = x + w;
         int b = y + h;
         // Rounded/chamfered mouse body (3px top corners, 5px bottom corners)
@@ -6102,7 +6336,7 @@ final class ErbiumScreen extends Screen {
 //?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
 //? end
             int left = getX(), top = getY(), right = left + getWidth(), bottom = top + getHeight();
-            int stroke = (isHovered() || isFocused()) ? 0xffffffff : BORDER;
+            int stroke = (isHovered() || isFocused()) ? CAP_HOVER_STROKE : BORDER;
             g.fill(left, top, right, bottom, color);
             g.fill(left, top, right, top + 1, stroke);
             g.fill(left, bottom - 1, right, bottom, stroke);
@@ -6129,7 +6363,7 @@ final class ErbiumScreen extends Screen {
 //? end
             boolean hover = isHovered() || isFocused();
             int left = getX(), top = getY(), right = left + getWidth(), bottom = top + getHeight();
-            int stroke = hover ? 0xa0fff1f8 : BORDER;
+            int stroke = hover ? HOVER_STROKE : BORDER;
             g.fill(left, top, right, bottom, hover ? BUTTON_HOVER : BUTTON_SURFACE);
             g.fill(left, top, right, top + 1, stroke);
             g.fill(left, bottom - 1, right, bottom, stroke);
@@ -6138,9 +6372,9 @@ final class ErbiumScreen extends Screen {
             int tx = left + (getWidth() - font.width(getMessage()) + 1) / 2;
             int ty = top + Math.max(1, (getHeight() - 7) / 2);
 //? if mc >= 26
-            g.text(font, getMessage(), tx, ty, hover ? ACCENT : MUTED);
+            g.text(font, getMessage(), tx, ty, hover ? ACCENT : MUTED, TEXT_SHADOW);
 //? else
-//?~             g.drawString(font, getMessage(), tx, ty, hover ? ACCENT : MUTED);
+//?~             g.drawString(font, getMessage(), tx, ty, hover ? ACCENT : MUTED, TEXT_SHADOW);
 //? end
         }
     }
@@ -6166,8 +6400,8 @@ final class ErbiumScreen extends Screen {
             boolean on = visualTab == tab;
             boolean hover = isHovered() || isFocused();
             int left = getX(), top = getY(), right = left + getWidth(), bottom = top + getHeight();
-            int fill = on ? 0xcc5a3048 : hover ? BUTTON_HOVER : BUTTON_SURFACE;
-            int stroke = on ? ACCENT : hover ? 0xa0fff1f8 : BORDER;
+            int fill = on ? TAB_ON_FILL : hover ? BUTTON_HOVER : BUTTON_SURFACE;
+            int stroke = on ? ACCENT : hover ? HOVER_STROKE : BORDER;
             g.fill(left, top, right, bottom, fill);
             g.fill(left, top, right, top + 1, stroke);
             g.fill(left, bottom - 1, right, bottom, stroke);
@@ -6177,9 +6411,9 @@ final class ErbiumScreen extends Screen {
             int tx = left + (getWidth() - font.width(getMessage()) + 1) / 2;
             int ty = top + Math.max(1, (getHeight() - 7) / 2);
 //? if mc >= 26
-            g.text(font, getMessage(), tx, ty, textColor);
+            g.text(font, getMessage(), tx, ty, textColor, TEXT_SHADOW);
 //? else
-//?~             g.drawString(font, getMessage(), tx, ty, textColor);
+//?~             g.drawString(font, getMessage(), tx, ty, textColor, TEXT_SHADOW);
 //? end
         }
     }
@@ -6201,8 +6435,8 @@ final class ErbiumScreen extends Screen {
             boolean on = activeState.getAsBoolean();
             boolean hover = isHovered() || isFocused();
             int left = getX(), top = getY(), right = left + getWidth(), bottom = top + getHeight();
-            int fill = on ? 0xcc5a3048 : hover ? BUTTON_HOVER : BUTTON_SURFACE;
-            int stroke = on ? ACCENT : hover ? 0xa0fff1f8 : BORDER;
+            int fill = on ? TAB_ON_FILL : hover ? BUTTON_HOVER : BUTTON_SURFACE;
+            int stroke = on ? ACCENT : hover ? HOVER_STROKE : BORDER;
             g.fill(left, top, right, bottom, fill);
             g.fill(left, top, right, top + 1, stroke);
             g.fill(left, bottom - 1, right, bottom, stroke);
@@ -6212,9 +6446,9 @@ final class ErbiumScreen extends Screen {
             int tx = left + (getWidth() - font.width(getMessage()) + 1) / 2;
             int ty = top + Math.max(1, (getHeight() - 7) / 2);
 //? if mc >= 26
-            g.text(font, getMessage(), tx, ty, textColor);
+            g.text(font, getMessage(), tx, ty, textColor, TEXT_SHADOW);
 //? else
-//?~             g.drawString(font, getMessage(), tx, ty, textColor);
+//?~             g.drawString(font, getMessage(), tx, ty, textColor, TEXT_SHADOW);
 //? end
         }
     }
@@ -6243,20 +6477,20 @@ final class ErbiumScreen extends Screen {
             int textColor;
             if (filterMode == FilterMode.UNBOUND) {
                 if (!bound) {
-                    fill = 0x993e2438;
+                    fill = CAP_BOUND_FILL;
                     stroke = ACCENT;
                     textColor = INK;
                 } else {
-                    fill = 0x661a121a;
-                    stroke = 0x804a3444;
-                    textColor = 0xff8f7484;
+                    fill = CAP_UNBOUND_FILL;
+                    stroke = CAP_UNBOUND_STROKE;
+                    textColor = CAP_UNBOUND_TEXT;
                 }
             } else if (!bound) {
-                fill = 0x661a121a;
-                stroke = 0x804a3444;
-                textColor = 0xff8f7484;
+                fill = CAP_UNBOUND_FILL;
+                stroke = CAP_UNBOUND_STROKE;
+                textColor = CAP_UNBOUND_TEXT;
             } else if (highest == BindingConflict.NONE) {
-                fill = 0x993e2438;
+                fill = CAP_BOUND_FILL;
                 stroke = ACCENT;
                 textColor = INK;
             } else {
@@ -6266,10 +6500,10 @@ final class ErbiumScreen extends Screen {
                 textColor = c;
             }
             if (hover || jumpTarget) {
-                stroke = jumpTarget ? ACCENT : 0xffffffff;
+                stroke = jumpTarget ? ACCENT : CAP_HOVER_STROKE;
             }
             g.fill(left, top, right, bottom, fill);
-            if (hover || jumpTarget) g.fill(left, top, right, bottom, 0x28ffffff);
+            if (hover || jumpTarget) g.fill(left, top, right, bottom, CAP_HOVER_OVERLAY);
             g.fill(left, top, right, top + 1, stroke);
             g.fill(left, bottom - 1, right, bottom, stroke);
             g.fill(left, top + 1, left + 1, bottom - 1, stroke);
@@ -6314,15 +6548,334 @@ final class ErbiumScreen extends Screen {
                 int tx = left + (getWidth() - font.width(label) + 1) / 2;
                 int ty = top + Math.max(1, (getHeight() - 7) / 2);
 //? if mc >= 26
-                g.text(font, label, tx, ty, textColor);
+                g.text(font, label, tx, ty, textColor, TEXT_SHADOW);
 //? else
-//?~                 g.drawString(font, label, tx, ty, textColor);
+//?~                 g.drawString(font, label, tx, ty, textColor, TEXT_SHADOW);
 //? end
             }
             if (summary.entries().size() > 1) {
                 int dot = highest != BindingConflict.NONE ? conflictColor(highest) : ACCENT;
                 g.fill(right - 4, top + 2, right - 2, top + 4, dot);
             }
+        }
+    }
+
+    private static final String[] PIXEL_STAR = {
+        "..X..",
+        ".XXX.",
+        "XXXXX",
+        ".XXX.",
+        ".X.X."
+    };
+
+    private void buildThemesTab(int left, int top, int width) {
+        int y = top + 20;
+        for (ErbiumTheme theme : ErbiumThemes.all()) {
+            if (!client.hasTheme(theme.id())) continue;
+            if (visible(y, 42)) {
+                boolean active = ACTIVE_THEME.id().equals(theme.id());
+                var card = new ThemeCardButton(theme, left, y, width, 42, true, active, () -> {
+                    if (active) return;
+                    update(() -> {
+                        client.selectTheme(theme.id());
+                        applyThemeColors();
+                    });
+                });
+                addWidget(card);
+                paneWidgets.add(card);
+            }
+            y += 48;
+        }
+    }
+
+    private void buildAchievementsTab(int left, int top, int width) {
+        int y = top + 20;
+        for (ErbiumAchievement achievement : ErbiumAchievements.sortedForDisplay(client)) {
+            if (visible(y, 48)) {
+                boolean unlocked = client.hasAchievement(achievement.id());
+                var card = new AchievementCardButton(achievement, left, y, width, 48, unlocked);
+                addWidget(card);
+                paneWidgets.add(card);
+            }
+            y += 54;
+        }
+    }
+
+//? if mc >= 26
+    private static void drawPixelStar(GuiGraphicsExtractor g, int x, int y, int color) {
+//? else
+//?~     private static void drawPixelStar(GuiGraphics g, int x, int y, int color) {
+//? end
+        for (int row = 0; row < PIXEL_STAR.length; row++) {
+            String line = PIXEL_STAR[row];
+            for (int col = 0; col < line.length(); col++) {
+                if (line.charAt(col) == 'X') g.fill(x + col, y + row, x + col + 1, y + row + 1, color);
+            }
+        }
+    }
+
+    private final class ThemeCardButton extends ThemedButton {
+        private final ErbiumTheme theme;
+        private final boolean unlocked;
+        private final boolean selected;
+
+        ThemeCardButton(ErbiumTheme theme, int x, int y, int width, int height,
+                        boolean unlocked, boolean selected, Runnable click) {
+            super(x, y, width, height, label(theme.nameKey()), ignored -> click.run(), DEFAULT_NARRATION);
+            this.theme = theme;
+            this.unlocked = unlocked;
+            this.selected = selected;
+            this.active = unlocked;
+        }
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
+//? end
+            int left = getX(), top = getY(), right = left + getWidth(), bottom = top + getHeight();
+            boolean hover = unlocked && (isHovered() || isFocused());
+            int fill = selected ? ACTIVE_FILL : hover ? BUTTON_HOVER : BUTTON_SURFACE;
+            int stroke = selected ? ACCENT : hover ? HOVER_STROKE : BORDER;
+            g.fill(left, top, right, bottom, fill);
+            g.fill(left, top, right, top + 1, stroke);
+            g.fill(left, bottom - 1, right, bottom, stroke);
+            g.fill(left, top + 1, left + 1, bottom - 1, stroke);
+            g.fill(right - 1, top + 1, right, bottom - 1, stroke);
+            if (selected) g.fill(left + 1, top + 1, left + 3, bottom - 1, ACCENT);
+
+            ErbiumToast.drawThemeSwatchIcon(g, theme.previewColors(), left + 10, top + (getHeight() - 16) / 2);
+
+            Component status = label(selected ? "themes.active" : unlocked ? "themes.owned" : "themes.locked");
+            int statusW = font.width(status);
+            int statusX = right - statusW - 10;
+            int statusColor = selected ? ACCENT : unlocked ? INK : MUTED;
+//? if mc >= 26
+            g.text(font, status, statusX, top + 8, statusColor, TEXT_SHADOW);
+//? else
+//?~             g.drawString(font, status, statusX, top + 8, statusColor, TEXT_SHADOW);
+//? end
+
+            int textX = left + 34;
+            int titleW = Math.max(16, statusX - textX - 8);
+            Component nameComp = label(theme.nameKey());
+            if (selected) nameComp = nameComp.copy().withStyle(ChatFormatting.BOLD);
+            String fittedName = fitText(nameComp, titleW, textX, top + 6, titleW, 12, nameComp);
+//? if mc >= 26
+            g.text(font, fittedName, textX, top + 8, unlocked ? (selected ? ACCENT : INK) : MUTED, TEXT_SHADOW);
+//? else
+//?~             g.drawString(font, fittedName, textX, top + 8, unlocked ? (selected ? ACCENT : INK) : MUTED, TEXT_SHADOW);
+//? end
+
+            int descW = Math.max(16, right - textX - 10);
+            Component hintComp = label(theme.unlockHintKey());
+            String fittedHint = fitText(hintComp, descW, textX, top + 22, descW, 12, hintComp);
+//? if mc >= 26
+            g.text(font, fittedHint, textX, top + 24, MUTED, TEXT_SHADOW);
+//? else
+//?~             g.drawString(font, fittedHint, textX, top + 24, MUTED, TEXT_SHADOW);
+//? end
+        }
+    }
+
+    private final class AchievementCardButton extends ThemedButton {
+        private final ErbiumAchievement achievement;
+        private final boolean unlocked;
+
+        AchievementCardButton(ErbiumAchievement achievement, int x, int y, int width, int height, boolean unlocked) {
+            super(x, y, width, height, label(achievement.titleKey()), ignored -> {}, DEFAULT_NARRATION);
+            this.achievement = achievement;
+            this.unlocked = unlocked;
+            this.active = false;
+        }
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
+//? end
+            int left = getX(), top = getY(), right = left + getWidth(), bottom = top + getHeight();
+            int cardW = right - left;
+            int cardH = bottom - top;
+            boolean hover = isMouseOver(x, y);
+            ErbiumAchievement.Rarity rarity = achievement.rarity();
+            int rarityColor = rarity.color(ACTIVE_THEME.isLight());
+            int accentRgb = rarityColor & 0xffffff;
+            double seconds = System.nanoTime() * 1.0e-9;
+
+            g.fill(left, top, right, bottom, hover ? BUTTON_HOVER : BUTTON_SURFACE);
+
+            int stroke = BORDER;
+            if (unlocked) {
+                int tintAlpha = hover ? 0x26000000 : 0x16000000;
+                g.fill(left + 1, top + 1, right - 1, bottom - 1, tintAlpha | accentRgb);
+                stroke = switch (rarity) {
+                    case COMMON -> 0xc8000000 | accentRgb;
+                    case UNCOMMON -> {
+                        float breath = 0.45f + 0.55f * (0.5f + 0.5f * (float) Math.sin(seconds * 1.75));
+                        yield (Math.round(breath * 255f) << 24) | accentRgb;
+                    }
+                    default -> 0xb8000000 | accentRgb;
+                };
+            }
+
+            // 4-star (Epic) & 5-star (Legendary): periodic background light sweep
+            if (unlocked && rarity.stars() >= 4) {
+                double period = rarity == ErbiumAchievement.Rarity.LEGENDARY ? 3.8 : 4.4;
+                double phase = (seconds % period) / period;
+                if (phase < 0.42) {
+                    double progress = phase / 0.42;
+                    int sweepCenter = left + (int) Math.round(progress * (cardW + 64)) - 32;
+                    int bright = lightenRgb(accentRgb);
+                    drawBackgroundSweep(g, left + 1, top + 1, right - 1, bottom - 1, sweepCenter, bright);
+                }
+            }
+
+            // 5-star (Legendary): subtle twinkling starlight particles
+            if (unlocked && rarity == ErbiumAchievement.Rarity.LEGENDARY && cardW > 48) {
+                int sparkleRgb = lightenRgb(accentRgb);
+                for (int i = 0; i < 6; i++) {
+                    double wave = Math.sin(seconds * (2.1 + i * 0.43) + i * 1.7);
+                    if (wave <= 0.25) continue;
+                    int alpha = Math.min(220, (int) Math.round(((wave - 0.25) / 0.75) * 200)) << 24;
+                    int px = left + 36 + ((i * 53 + 17) % Math.max(12, cardW - 48));
+                    int py = top + 6 + ((i * 29 + 7) % Math.max(8, cardH - 12));
+                    int c = alpha | sparkleRgb;
+                    g.fill(px, py, px + 1, py + 1, c);
+                    if (wave > 0.75) {
+                        int soft = (alpha >>> 1) & 0xff000000 | sparkleRgb;
+                        g.fill(px - 1, py, px, py + 1, soft);
+                        g.fill(px + 1, py, px + 2, py + 1, soft);
+                        g.fill(px, py - 1, px + 1, py, soft);
+                        g.fill(px, py + 1, px + 1, py + 2, soft);
+                    }
+                }
+            }
+
+            // Card border
+            g.fill(left, top, right, top + 1, stroke);
+            g.fill(left, bottom - 1, right, bottom, stroke);
+            g.fill(left, top + 1, left + 1, bottom - 1, stroke);
+            g.fill(right - 1, top + 1, right, bottom - 1, stroke);
+
+            if (unlocked) {
+                if (rarity == ErbiumAchievement.Rarity.UNCOMMON) {
+                    // 2-star: slow breathing border glow & left stripe
+                    float breath = 0.55f + 0.45f * (0.5f + 0.5f * (float) Math.sin(seconds * 1.75));
+                    int barAlpha = Math.round(breath * 255f) << 24;
+                    int glowAlpha = Math.round(breath * 70f) << 24;
+                    g.fill(left + 1, top + 1, left + 4, bottom - 1, barAlpha | accentRgb);
+                    g.fill(left + 1, top + 1, right - 1, top + 2, glowAlpha | accentRgb);
+                    g.fill(left + 1, bottom - 2, right - 1, bottom - 1, glowAlpha | accentRgb);
+                } else if (rarity.stars() >= 3) {
+                    // 3/4/5-star: looping border sheen
+                    g.fill(left + 1, top + 1, left + 4, bottom - 1, 0xff000000 | accentRgb);
+                    int span = Math.max(1, cardW + 44);
+                    int pos = (int) Math.floorMod(Math.round(seconds * 72.0), span) - 22;
+                    drawBorderSheen(g, left + 1, right - 1, top, left + pos, accentRgb);
+                    drawBorderSheen(g, left + 1, right - 1, bottom - 1, right - pos, accentRgb);
+                } else {
+                    // 1-star (Common): static clean stripe, no animation
+                    g.fill(left + 1, top + 1, left + 4, bottom - 1, 0xff000000 | accentRgb);
+                }
+            }
+
+            ErbiumToast.drawAchievementIcon(g, achievement.icon(), left + 10, top + (cardH - 16) / 2, !unlocked);
+
+            // Top-right rarity stars (x/5) + optional "Retired" badge for expired limited achievements
+            String rarityLabel = rarity.stars() + "/" + ErbiumAchievement.MAX_RARITY;
+            int rarityTextW = font.width(rarityLabel);
+            int starsW = ErbiumAchievement.MAX_RARITY * 7 - 2;
+            int rarityRight = right - 10;
+            int starsX = rarityRight - rarityTextW - 5 - starsW;
+            int starColor = unlocked ? rarityColor : 0xff8a7d65;
+            for (int i = 0; i < ErbiumAchievement.MAX_RARITY; i++) {
+                drawPixelStar(g, starsX + i * 7, top + 9, i < rarity.stars() ? starColor : BORDER);
+            }
+//? if mc >= 26
+            g.text(font, rarityLabel, rarityRight - rarityTextW, top + 8, unlocked ? starColor : MUTED, TEXT_SHADOW);
+//? else
+//?~             g.drawString(font, rarityLabel, rarityRight - rarityTextW, top + 8, unlocked ? starColor : MUTED, TEXT_SHADOW);
+//? end
+
+            int textX = left + 34;
+            int rightLimit = starsX - 8;
+            if (!unlocked && achievement.isRetired()) {
+                Component retired = label("achievements.retired");
+                int rw = font.width(retired);
+                int rx = rightLimit - rw;
+                if (rx > textX + 24) {
+//? if mc >= 26
+                    g.text(font, retired, rx, top + 8, WARNING, TEXT_SHADOW);
+//? else
+//?~                     g.drawString(font, retired, rx, top + 8, WARNING, TEXT_SHADOW);
+//? end
+                    rightLimit = rx - 6;
+                }
+            }
+
+            boolean showTitle = unlocked || achievement.showsTitleWhenLocked();
+            boolean showDesc = unlocked || achievement.showsDescWhenLocked();
+
+            int titleW = Math.max(16, rightLimit - textX);
+            Component titleComp = showTitle
+                ? (unlocked ? label(achievement.titleKey()).copy().withStyle(ChatFormatting.BOLD) : label(achievement.titleKey()))
+                : label("achievements.locked_title");
+            int titleColor = unlocked ? rarityColor : MUTED;
+            String fittedTitle = fitText(titleComp, titleW, textX, top + 6, titleW, 12, titleComp);
+//? if mc >= 26
+            g.text(font, fittedTitle, textX, top + 8, titleColor, TEXT_SHADOW);
+//? else
+//?~             g.drawString(font, fittedTitle, textX, top + 8, titleColor, TEXT_SHADOW);
+//? end
+
+            int descW = Math.max(16, right - textX - 10);
+            Component descComp = showDesc ? label(achievement.descriptionKey()) : label("achievements.locked_desc");
+            String fittedDesc = fitText(descComp, descW, textX, top + 24, descW, 14, descComp);
+//? if mc >= 26
+            g.text(font, fittedDesc, textX, top + 26, unlocked ? INK : MUTED, TEXT_SHADOW);
+//? else
+//?~             g.drawString(font, fittedDesc, textX, top + 26, unlocked ? INK : MUTED, TEXT_SHADOW);
+//? end
+        }
+
+//? if mc >= 26
+        private void drawBackgroundSweep(GuiGraphicsExtractor g, int minX, int minY, int maxX, int maxY, int center, int rgb) {
+//? else
+//?~         private void drawBackgroundSweep(GuiGraphics g, int minX, int minY, int maxX, int maxY, int center, int rgb) {
+//? end
+            int bands = 4;
+            int stepH = Math.max(1, (maxY - minY) / bands);
+            for (int row = 0; row < bands; row++) {
+                int y0 = minY + row * stepH;
+                int y1 = row == bands - 1 ? maxY : Math.min(maxY, y0 + stepH);
+                int cx = center - row * 4;
+                int a1 = Math.max(minX, cx - 18), b1 = Math.min(maxX, cx + 18);
+                if (b1 > a1) g.fill(a1, y0, b1, y1, 0x16000000 | rgb);
+                int a2 = Math.max(minX, cx - 8), b2 = Math.min(maxX, cx + 8);
+                if (b2 > a2) g.fill(a2, y0, b2, y1, 0x24000000 | rgb);
+            }
+        }
+
+//? if mc >= 26
+        private void drawBorderSheen(GuiGraphicsExtractor g, int minX, int maxX, int y, int center, int rgb) {
+//? else
+//?~         private void drawBorderSheen(GuiGraphics g, int minX, int maxX, int y, int center, int rgb) {
+//? end
+            int bright = lightenRgb(rgb);
+            int a1 = Math.max(minX, center - 16), b1 = Math.min(maxX, center + 16);
+            if (b1 > a1) g.fill(a1, y, b1, y + 1, 0x55000000 | bright);
+            int a2 = Math.max(minX, center - 8), b2 = Math.min(maxX, center + 8);
+            if (b2 > a2) g.fill(a2, y, b2, y + 1, 0xaa000000 | bright);
+            int a3 = Math.max(minX, center - 3), b3 = Math.min(maxX, center + 3);
+            if (b3 > a3) g.fill(a3, y, b3, y + 1, 0xff000000 | bright);
+        }
+
+        private int lightenRgb(int rgb) {
+            int r = Math.min(255, ((rgb >>> 16) & 0xff) + 75);
+            int g = Math.min(255, ((rgb >>> 8) & 0xff) + 75);
+            int b = Math.min(255, (rgb & 0xff) + 75);
+            return (r << 16) | (g << 8) | b;
         }
     }
 
