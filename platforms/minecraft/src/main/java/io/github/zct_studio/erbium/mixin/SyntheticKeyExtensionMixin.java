@@ -5,6 +5,7 @@ package io.github.zct_studio.erbium.mixin;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.zct_studio.erbium.client.ClientErbium;
+import io.github.zct_studio.erbium.compats.modernui.ModernUiCompat;
 import io.github.zct_studio.erbium.client.SyntheticInputBridge;
 import java.lang.invoke.MethodHandles;
 import net.minecraft.client.KeyMapping;
@@ -29,6 +30,9 @@ abstract class SyntheticKeyExtensionMixin {
             if (scoped != null) {
                 return scoped && SyntheticInputBridge.isConflictContextActive(self);
             }
+        }
+        if (ModernUiCompat.isOpenCenter(self) && ModernUiCompat.available()) {
+            return false;
         }
         return SyntheticInputBridge.invokeNativeIsActiveAndMatches(self, keyCode, MethodHandles.lookup());
     }

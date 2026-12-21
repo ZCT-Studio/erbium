@@ -6,6 +6,7 @@ package io.github.zct_studio.erbium.mixin;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.zct_studio.erbium.client.ClientErbium;
 import io.github.zct_studio.erbium.client.ExplicitKeyContext;
+import io.github.zct_studio.erbium.compats.modernui.ModernUiCompat;
 import java.util.function.Consumer;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.network.chat.Component;
@@ -131,6 +132,10 @@ abstract class MinecraftInputMixin implements ExplicitKeyContext {
             callback.setReturnValue(scoped);
             return;
         }
+        if (ModernUiCompat.isOpenCenter(self) && ModernUiCompat.available()) {
+            callback.setReturnValue(false);
+            return;
+        }
         if (client.isCustomVanilla(self)) {
             callback.setReturnValue(client.matchesVanilla(self, supplied.getName(), event));
         }
@@ -161,6 +166,10 @@ abstract class MinecraftInputMixin implements ExplicitKeyContext {
 //?~         Boolean scoped = client.scopedSyntheticMatch(self, supplied);
 //?~         if (scoped != null) {
 //?~             callback.setReturnValue(scoped);
+//?~             return;
+//?~         }
+//?~         if (ModernUiCompat.isOpenCenter(self) && ModernUiCompat.available()) {
+//?~             callback.setReturnValue(false);
 //?~             return;
 //?~         }
 //?~         if (client.isCustomVanilla(self)) {
@@ -194,6 +203,10 @@ abstract class MinecraftInputMixin implements ExplicitKeyContext {
         Boolean scoped = client.scopedSyntheticMatch(self, key);
         if (scoped != null) {
             callback.setReturnValue(scoped);
+            return;
+        }
+        if (ModernUiCompat.isOpenCenter(self) && ModernUiCompat.available()) {
+            callback.setReturnValue(false);
             return;
         }
         if (client.isCustomVanilla(self)) {

@@ -9,6 +9,7 @@ import io.github.zct_studio.erbium.compats.muonium.MuoniumTitle;
 import io.github.zct_studio.erbium.compats.jei.JeiKeys;
 import io.github.zct_studio.erbium.compats.kuma.KumaKeys;
 import io.github.zct_studio.erbium.compats.malilib.MaLiLibKeys;
+import io.github.zct_studio.erbium.compats.modernui.ModernUiCompat;
 import io.github.zct_studio.erbium.compats.rei.ReiKeys;
 import io.github.zct_studio.erbium.compats.amecs.AmecsKeys;
 import io.github.zct_studio.erbium.compats.ipn.IpnKeys;
@@ -544,6 +545,7 @@ public final class ClientErbium {
             boolean createKey = isCreateKey(binding.id().substring("minecraft:".length()));
             if (!createKey && (binding.shortcut().size() != 1 || !binding.shortcut().modifiers().isEmpty())) return true;
             KeyMapping mapping = KeyMappingMixin.erbium$all().get(binding.id().substring("minecraft:".length()));
+            if (ModernUiCompat.isOpenCenter(mapping) && ModernUiCompat.available()) return true;
             // An event-driven mod can match both the synthetic event and the physical override.
             if (!createKey && binding.shortcut().size() == 1 && binding.shortcut().modifiers().isEmpty()
                     && hasVanillaOverride(mapping) && !isVanillaMinecraftMapping(mapping)
@@ -612,9 +614,11 @@ public final class ClientErbium {
                 dynamicInputs.add(mapping);
                 continue;
             }
-            Shortcut current = liveShortcut(ref, mappingShortcut(mapping, false));
+            Shortcut nativeBinding = ModernUiCompat.effectiveNativeShortcut(mapping, mappingShortcut(mapping, false));
+            Shortcut current = liveShortcut(ref, nativeBinding);
             if (current == null) continue;
-            var binding = new VanillaInput(mapping, ref, current, trigger, isCustomVanilla(mapping));
+            boolean custom = isCustomVanilla(mapping) || (ModernUiCompat.isOpenCenter(mapping) && ModernUiCompat.available());
+            var binding = new VanillaInput(mapping, ref, current, trigger, custom);
             Set<String> keys = new HashSet<>(current.keys());
             if (!current.modifiers().isEmpty()) {
                 var held = Set.copyOf(current.keys());
@@ -946,6 +950,9 @@ public final class ClientErbium {
     }
 
     private boolean canTriggerGlobal(KeyMapping mapping, Screen active) {
+        if (ModernUiCompat.isOpenCenter(mapping) && ModernUiCompat.available()) {
+            return !(active instanceof ErbiumScreen) && ModernUiCompat.canOpen(active);
+        }
         if (!isGlobalKey(mapping)) return false;
         if (!mapping.getName().equals("key.friends") || active == null) return true;
         if (active.getFocused() instanceof net.minecraft.client.gui.components.EditBox box && box.canConsumeInput()) return false;
@@ -1018,6 +1025,15 @@ public final class ClientErbium {
             if (state != null) {
                 press = state::press;
                 release = state::release;
+            } else if (ModernUiCompat.isOpenCenter(mapping) && ModernUiCompat.available()) {
+                press = () -> {
+                    Screen active = currentScreen();
+                    if (!(active instanceof ErbiumScreen) && ModernUiCompat.canOpen(active)) {
+                        resetBindings();
+                        ModernUiCompat.openCenter(minecraft);
+                    }
+                };
+                release = () -> {};
             } else if (isGlobalKey(mapping)) {
                 press = () -> triggerGlobal(mapping);
                 release = () -> {};
@@ -1643,8 +1659,8 @@ public final class ClientErbium {
             current = KumaKeys.shortcut(mapping, false);
             defaults = KumaKeys.shortcut(mapping, true);
         } else {
-            current = AmecsKeys.display(mapping, mappingShortcut(mapping, false), false);
-            defaults = AmecsKeys.display(mapping, mappingShortcut(mapping, true), true);
+            current = ModernUiCompat.effectiveNativeShortcut(mapping, AmecsKeys.display(mapping, mappingShortcut(mapping, false), false));
+            defaults = ModernUiCompat.effectiveNativeShortcut(mapping, AmecsKeys.display(mapping, mappingShortcut(mapping, true), true));
         }
         //? if mc >= 1.21.9
         String categoryLabel = mapping.getCategory().label().getString();
