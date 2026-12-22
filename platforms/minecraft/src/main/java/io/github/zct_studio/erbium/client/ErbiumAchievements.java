@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import net.minecraft.network.chat.Component;
 
 /**
  * Central registry, trigger helpers, and display sorting for Erbium achievements.
@@ -183,7 +184,20 @@ final class ErbiumAchievements {
         null
     );
 
+    static final ErbiumAchievement CONTRIBUTOR = new ErbiumAchievement(
+        "contributor",
+        "achievement.contributor.title",
+        "achievement.contributor.desc",
+        ErbiumAchievement.Category.PUBLIC,
+        ErbiumAchievement.Rarity.COLLECTOR,
+        0xffffc4e2,
+        ErbiumAchievement.Icon.PEARL_BLOCK,
+        ErbiumThemes.ER2O3.id(),
+        null
+    );
+
     private static final List<ErbiumAchievement> ALL = List.of(
+        CONTRIBUTOR,
         CHRISTMAS_2026,
         ANDROID_DEV,
         KEYBOARD_PEACE,
@@ -210,9 +224,20 @@ final class ErbiumAchievements {
         return null;
     }
 
+    static Component titleComponent(ErbiumAchievement achievement, ClientErbium client, boolean unlocked) {
+        if (CONTRIBUTOR.id().equals(achievement.id()) && unlocked) {
+            String gh = client != null ? client.contributorGithubUsername() : null;
+            if (gh != null && !gh.isBlank()) {
+                return Translations.label("achievement.contributor.title_named", gh);
+            }
+            return Translations.label("achievement.contributor.title_unknown");
+        }
+        return Translations.label(achievement.titleKey());
+    }
+
     /**
-     * Unlocked achievements first (ordered by unlock timestamp, newest first),
-     * then locked achievements ordered by rarity ascending (rarer ones further down).
+     * Unlocked achievements first (5-star Collector pinned at the very top, then ordered by unlock
+     * timestamp newest first), then locked achievements ordered by rarity ascending.
      */
     static List<ErbiumAchievement> sortedForDisplay(ClientErbium client) {
         var list = new ArrayList<>(ALL);
@@ -221,6 +246,9 @@ final class ErbiumAchievements {
             .thenComparing((a, b) -> {
                 boolean ua = client.hasAchievement(a.id());
                 if (ua) {
+                    boolean ca = a.rarity().isCollector();
+                    boolean cb = b.rarity().isCollector();
+                    if (ca != cb) return ca ? -1 : 1;
                     String ta = client.achievementUnlockedAt(a.id());
                     String tb = client.achievementUnlockedAt(b.id());
                     if (ta == null) ta = "";
@@ -228,7 +256,7 @@ final class ErbiumAchievements {
                     int cmp = tb.compareTo(ta);
                     if (cmp != 0) return cmp;
                 } else {
-                    int cmp = Integer.compare(a.rarity().stars(), b.rarity().stars());
+                    int cmp = Integer.compare(a.rarity().ordinal(), b.rarity().ordinal());
                     if (cmp != 0) return cmp;
                 }
                 return Integer.compare(ALL.indexOf(a), ALL.indexOf(b));
@@ -237,6 +265,9 @@ final class ErbiumAchievements {
     }
 
     static void checkStartup(ClientErbium client) {
+        if (client.contributorGithubUsername() != null) {
+            client.unlockAchievement(CONTRIBUTOR);
+        }
         LocalDate today = LocalDate.now();
         if (today.getYear() == 2026 && today.getMonth() == Month.DECEMBER && today.getDayOfMonth() == 25) {
             client.unlockAchievement(CHRISTMAS_2026);

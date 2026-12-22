@@ -4,6 +4,7 @@
 package io.github.zct_studio.erbium.client;
 
 import io.github.zct_studio.erbium.core.BindingConflict;
+import net.minecraft.network.chat.Component;
 //? if mc >= 26
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 //? else
@@ -83,11 +84,23 @@ abstract class ErbiumTheme {
         };
     }
 
+    boolean replacesLogo() { return false; }
+
+    Component searchPlaceholder(ClientErbium client, int seed) { return null; }
+
 //? if mc >= 26
+    void drawCustomLogo(GuiGraphicsExtractor g, int logoX, int logoY) {}
     void drawLogoOverlay(GuiGraphicsExtractor g, int logoX, int logoY) {}
     void renderBackgroundDecor(GuiGraphicsExtractor g, int width, int height) {}
+    boolean drawSelectedCardFill(GuiGraphicsExtractor g, int left, int top, int right, int bottom) { return false; }
+    boolean drawControlFill(GuiGraphicsExtractor g, int left, int top, int right, int bottom, boolean highlighted, boolean selected) { return false; }
+    boolean drawInputFill(GuiGraphicsExtractor g, int left, int top, int right, int bottom, boolean focused) { return false; }
 //? else
+//?~     void drawCustomLogo(GuiGraphics g, int logoX, int logoY) {}
 //?~     void drawLogoOverlay(GuiGraphics g, int logoX, int logoY) {}
 //?~     void renderBackgroundDecor(GuiGraphics g, int width, int height) {}
+//?~     boolean drawSelectedCardFill(GuiGraphics g, int left, int top, int right, int bottom) { return false; }
+//?~     boolean drawControlFill(GuiGraphics g, int left, int top, int right, int bottom, boolean highlighted, boolean selected) { return false; }
+//?~     boolean drawInputFill(GuiGraphics g, int left, int top, int right, int bottom, boolean focused) { return false; }
 //? end
 }

@@ -276,8 +276,11 @@ final class ErbiumScreen extends Screen {
             boolean active = selected.getAsBoolean();
             int left = getX();
             int top = getY();
-            if (active || (isHovered() || isFocused()))
-                g.fill(left, top, left + getWidth(), top + getHeight(), active ? ACTIVE_FILL : SOFT_HOVER_FILL);
+            if (active) {
+                fillControl(g, left, top, left + getWidth(), top + getHeight(), false, true, ACTIVE_FILL);
+            } else if (isHovered() || isFocused()) {
+                g.fill(left, top, left + getWidth(), top + getHeight(), SOFT_HOVER_FILL);
+            }
             if (active) g.fill(left, top + 3, left + 2, top + 17, ACCENT);
             boolean remote = section != null && section.remote();
             boolean externalPage = externalProvider != null || remote;
@@ -453,10 +456,19 @@ final class ErbiumScreen extends Screen {
             drawSettingsFrame(g, this);
             int left = getX() + getWidth() - 17;
             int top = getY() + 3;
-            int border = (isHovered() || isFocused()) ? INK : MUTED;
-            g.fill(left, top, left + 14, top + 14, border);
-            g.fill(left + 1, top + 1, left + 13, top + 13, 0xff242424);
-            if (checked) g.fill(left + 3, top + 3, left + 11, top + 11, INK);
+            boolean hot = isHovered() || isFocused();
+            if (ACTIVE_THEME.isLight()) {
+                int border = checked || hot ? ACCENT : MUTED;
+                int boxBg = 0xff000000 | (BUTTON_SURFACE & 0xffffff);
+                g.fill(left, top, left + 14, top + 14, border);
+                g.fill(left + 1, top + 1, left + 13, top + 13, boxBg);
+                if (checked) g.fill(left + 3, top + 3, left + 11, top + 11, ACCENT);
+            } else {
+                int border = hot ? INK : MUTED;
+                g.fill(left, top, left + 14, top + 14, border);
+                g.fill(left + 1, top + 1, left + 13, top + 13, 0xff242424);
+                if (checked) g.fill(left + 3, top + 3, left + 11, top + 11, INK);
+            }
 //? if mc >= 26
             g.text(font, fitText(this, getMessage(), getWidth() - 33), getX() + 8, getY() + 6, INK, TEXT_SHADOW);
 //? else
@@ -487,10 +499,19 @@ final class ErbiumScreen extends Screen {
             drawSettingsFrame(g, this);
             int left = getX() + 3;
             int top = getY() + 3;
-            int border = (isHovered() || isFocused()) ? INK : MUTED;
-            g.fill(left, top, left + 14, top + 14, border);
-            g.fill(left + 1, top + 1, left + 13, top + 13, 0xff242424);
-            if (checked) g.fill(left + 3, top + 3, left + 11, top + 11, INK);
+            boolean hot = isHovered() || isFocused();
+            if (ACTIVE_THEME.isLight()) {
+                int border = checked || hot ? ACCENT : MUTED;
+                int boxBg = 0xff000000 | (BUTTON_SURFACE & 0xffffff);
+                g.fill(left, top, left + 14, top + 14, border);
+                g.fill(left + 1, top + 1, left + 13, top + 13, boxBg);
+                if (checked) g.fill(left + 3, top + 3, left + 11, top + 11, ACCENT);
+            } else {
+                int border = hot ? INK : MUTED;
+                g.fill(left, top, left + 14, top + 14, border);
+                g.fill(left + 1, top + 1, left + 13, top + 13, 0xff242424);
+                if (checked) g.fill(left + 3, top + 3, left + 11, top + 11, INK);
+            }
         }
     }
 
@@ -705,7 +726,7 @@ final class ErbiumScreen extends Screen {
             int top = getY();
             int right = left + getWidth();
             int bottom = top + getHeight();
-            g.fill(left, top, right, bottom, highlighted ? BUTTON_HOVER : BUTTON_SURFACE);
+            fillControl(g, left, top, right, bottom, highlighted, false, highlighted ? BUTTON_HOVER : BUTTON_SURFACE);
             int stroke = 0x40000000 | ((highlighted ? (HILITE & 0xffffff) : ACCENT) & 0xffffff);
             g.fill(left, top, right, top + 1, stroke);
             g.fill(left, bottom - 1, right, bottom, stroke);
@@ -872,14 +893,42 @@ final class ErbiumScreen extends Screen {
     }
 
 //? if mc >= 26
+    private static void fillControl(GuiGraphicsExtractor g, int left, int top, int right, int bottom,
+                                    boolean highlighted, boolean selected, int fallback) {
+        if (!ACTIVE_THEME.drawControlFill(g, left, top, right, bottom, highlighted, selected)) {
+            g.fill(left, top, right, bottom, fallback);
+        }
+    }
+
+    private static void fillInput(GuiGraphicsExtractor g, int left, int top, int right, int bottom,
+                                  boolean focused, int fallback) {
+        if (!ACTIVE_THEME.drawInputFill(g, left, top, right, bottom, focused)) {
+            g.fill(left, top, right, bottom, fallback);
+        }
+    }
+
     private static void drawSettingsFrame(GuiGraphicsExtractor g, AbstractWidget widget) {
 //? else
+//?~     private static void fillControl(GuiGraphics g, int left, int top, int right, int bottom,
+//?~                                     boolean highlighted, boolean selected, int fallback) {
+//?~         if (!ACTIVE_THEME.drawControlFill(g, left, top, right, bottom, highlighted, selected)) {
+//?~             g.fill(left, top, right, bottom, fallback);
+//?~         }
+//?~     }
+//?~
+//?~     private static void fillInput(GuiGraphics g, int left, int top, int right, int bottom,
+//?~                                   boolean focused, int fallback) {
+//?~         if (!ACTIVE_THEME.drawInputFill(g, left, top, right, bottom, focused)) {
+//?~             g.fill(left, top, right, bottom, fallback);
+//?~         }
+//?~     }
+//?~
 //?~     private static void drawSettingsFrame(GuiGraphics g, AbstractWidget widget) {
 //? end
         int left = widget.getX(), top = widget.getY(), right = left + widget.getWidth(), bottom = top + widget.getHeight();
         boolean focused = widget.isHovered() || widget.isFocused();
         int stroke = focused ? 0x40fff1f8 : (ACCENT & 0xffffff) | 0x40000000;
-        g.fill(left, top, right, bottom, focused ? BUTTON_HOVER : BUTTON_SURFACE);
+        fillControl(g, left, top, right, bottom, focused, false, focused ? BUTTON_HOVER : BUTTON_SURFACE);
         g.fill(left, top, right, top + 1, stroke);
         g.fill(left, bottom - 1, right, bottom, stroke);
         g.fill(left, top + 1, left + 1, bottom - 1, stroke);
@@ -914,7 +963,7 @@ final class ErbiumScreen extends Screen {
             int top = getY();
             int right = left + getWidth();
             int bottom = top + getHeight();
-            g.fill(left, top, right, bottom, highlighted ? BUTTON_HOVER : BUTTON_SURFACE);
+            fillControl(g, left, top, right, bottom, highlighted, false, highlighted ? BUTTON_HOVER : BUTTON_SURFACE);
             int stroke = opacity | rgb;
             g.fill(left, top, right, top + 1, stroke);
             g.fill(left, bottom - 1, right, bottom, stroke);
@@ -1063,7 +1112,7 @@ final class ErbiumScreen extends Screen {
 //? end
             if (visualKeyboardOpen) {
                 int l = getX(), t = getY(), r = l + getWidth(), b = t + getHeight();
-                g.fill(l + 1, t + 1, r - 1, b - 1, KEY_ON_FILL);
+                fillControl(g, l + 1, t + 1, r - 1, b - 1, false, true, KEY_ON_FILL);
                 g.fill(l, t, r, t + 1, ACCENT);
                 g.fill(l, b - 1, r, b, ACCENT);
                 g.fill(l, t + 1, l + 1, b - 1, ACCENT);
@@ -1223,22 +1272,37 @@ final class ErbiumScreen extends Screen {
         private static final int VERTICAL_INSET = 6;
         private static final int CLEAR_WIDTH = 14;
         private final Component prompt; // [CHRISTMAS_1_4_0]
+        private final boolean mainSearch;
 
         SearchField(int x, int y, int width, int height) {
-            this(x, y, width, height, label("search"));
+            this(x, y, width, height, label("search"), true);
         }
 
         SearchField(int x, int y, int width, int height, Component prompt) {
+            this(x, y, width, height, prompt, false);
+        }
+
+        SearchField(int x, int y, int width, int height, Component prompt, boolean mainSearch) {
             super(font, x + HORIZONTAL_INSET, y + VERTICAL_INSET, Math.max(1, width - 2 * HORIZONTAL_INSET - CLEAR_WIDTH),
                 height - 2 * VERTICAL_INSET, prompt);
             this.prompt = prompt; // [CHRISTMAS_1_4_0]
+            this.mainSearch = mainSearch;
             setBordered(false);
             refreshTheme(); // [CHRISTMAS_1_4_0]
         }
 
+        private Component activePrompt() {
+            if (mainSearch) {
+                Component themed = ACTIVE_THEME.searchPlaceholder(client, searchHintSeed);
+                if (themed != null) return themed;
+            }
+            return prompt;
+        }
+
         // [CHRISTMAS_1_4_0] START
         void refreshTheme() {
-            setHint(TEXT_SHADOW ? prompt.copy().withStyle(s -> s.withColor(MUTED & 0xffffff)) : Component.empty());
+            Component hintText = activePrompt();
+            setHint(TEXT_SHADOW ? hintText.copy().withStyle(s -> s.withColor(MUTED & 0xffffff)) : Component.empty());
             setTextColor(INK);
             setTextColorUneditable(MUTED);
 //? if mc >= 1.21.9
@@ -1297,7 +1361,7 @@ final class ErbiumScreen extends Screen {
             int bottom = getY() + getHeight() + VERTICAL_INSET;
             boolean highlighted = isFocused() || isHovered();
             int stroke = 0x40000000 | ((highlighted ? (HILITE & 0xffffff) : ACCENT) & 0xffffff);
-            graphics.fill(left, top, right, bottom, highlighted ? BUTTON_HOVER : BUTTON_SURFACE);
+            fillInput(graphics, left, top, right, bottom, highlighted, highlighted ? BUTTON_HOVER : BUTTON_SURFACE);
             graphics.fill(left, top, right, top + 1, stroke);
             graphics.fill(left, bottom - 1, right, bottom, stroke);
             graphics.fill(left, top + 1, left + 1, bottom - 1, stroke);
@@ -1314,9 +1378,9 @@ final class ErbiumScreen extends Screen {
 //? end
             if (!TEXT_SHADOW && getValue().isEmpty() && !isFocused()) {
 //? if mc >= 26
-                graphics.text(font, prompt, getX(), getY(), MUTED, false);
+                graphics.text(font, activePrompt(), getX(), getY(), MUTED, false);
 //? else
-//?~                 graphics.drawString(font, prompt, getX(), getY(), MUTED, false);
+//?~                 graphics.drawString(font, activePrompt(), getX(), getY(), MUTED, false);
 //? end
             }
             graphics.disableScissor();
@@ -1484,6 +1548,7 @@ final class ErbiumScreen extends Screen {
     private Component error;
     private long saveAfter = Long.MAX_VALUE;
     private SearchField search; // [CHRISTMAS_1_4_0] (was EditBox)
+    private final int searchHintSeed = java.util.concurrent.ThreadLocalRandom.current().nextInt(3);
     private Button done;
     private Button leaveServer;
     private long errorUntil;
@@ -1690,7 +1755,8 @@ final class ErbiumScreen extends Screen {
 //? else
 //?~             @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
 //? end
-                drawCrystal(g, getX(), getY());
+                if (ACTIVE_THEME.replacesLogo()) ACTIVE_THEME.drawCustomLogo(g, getX(), getY());
+                else drawCrystal(g, getX(), getY());
                 ACTIVE_THEME.drawLogoOverlay(g, getX(), getY());
             }
         });
@@ -2416,9 +2482,10 @@ final class ErbiumScreen extends Screen {
 //?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
 //? end
             boolean selected = settingsTab == tab;
-            int fill = selected ? BUTTON_HOVER : isHovered() || isFocused() ? BUTTON_HOVER : BUTTON_SURFACE;
-            int border = selected ? ACCENT : isHovered() || isFocused() ? ACCENT : BORDER;
-            g.fill(getX(), getY(), getX() + width, getY() + height, fill);
+            boolean hot = isHovered() || isFocused();
+            int fill = selected ? BUTTON_HOVER : hot ? BUTTON_HOVER : BUTTON_SURFACE;
+            int border = selected ? ACCENT : hot ? ACCENT : BORDER;
+            fillControl(g, getX(), getY(), getX() + width, getY() + height, hot, selected, fill);
             g.fill(getX(), getY(), getX() + width, getY() + 1, border);
             g.fill(getX(), getY() + height - 1, getX() + width, getY() + height, selected ? ACCENT : border);
             g.fill(getX(), getY() + 1, getX() + 1, getY() + height - 1, border);
@@ -2492,7 +2559,7 @@ final class ErbiumScreen extends Screen {
             boolean hot = isHovered() || isFocused();
             int fill = hot ? BUTTON_HOVER : BUTTON_SURFACE;
             int border = hot ? ACCENT : BORDER;
-            g.fill(getX(), getY(), getX() + width, getY() + height, fill);
+            fillControl(g, getX(), getY(), getX() + width, getY() + height, hot, false, fill);
             g.fill(getX(), getY(), getX() + width, getY() + 1, border);
             g.fill(getX(), getY() + height - 1, getX() + width, getY() + height, border);
             g.fill(getX(), getY() + 1, getX() + 1, getY() + height - 1, border);
@@ -3051,7 +3118,8 @@ final class ErbiumScreen extends Screen {
                     var rarity = rarities[i];
                     int bx = left + i * (btnW + gap);
                     int bw = i == rarities.length - 1 ? right - bx : btnW;
-                    Component text = Component.literal(rarity.stars() + "★ ").append(label(rarity.labelKey()));
+                    Component text = Component.literal(rarity.isCollector() ? "◆ " : rarity.stars() + "★ ")
+                        .append(label(rarity.labelKey()));
                     control(text, bx, top + 104, bw, ButtonStyle.STANDARD,
                         () -> ErbiumToast.playSound(minecraft, rarity.sound()));
                 }
@@ -5718,7 +5786,7 @@ final class ErbiumScreen extends Screen {
             switch (settingsTab) {
                 case GENERAL, PERSONALIZATION, PROFILES -> {}
                 case THEMES -> {
-                    Component summary = label("themes.summary", client.unlockedThemeCount(), ErbiumThemes.all().size());
+                    Component summary = label("themes.summary", client.unlockedThemeCount());
                     if (visible(top)) {
 //? if mc >= 26
                         g.text(font, summary, left, top + 4, MUTED, TEXT_SHADOW);
@@ -6371,7 +6439,7 @@ final class ErbiumScreen extends Screen {
             boolean hover = isHovered() || isFocused();
             int left = getX(), top = getY(), right = left + getWidth(), bottom = top + getHeight();
             int stroke = hover ? HOVER_STROKE : BORDER;
-            g.fill(left, top, right, bottom, hover ? BUTTON_HOVER : BUTTON_SURFACE);
+            fillControl(g, left, top, right, bottom, hover, false, hover ? BUTTON_HOVER : BUTTON_SURFACE);
             g.fill(left, top, right, top + 1, stroke);
             g.fill(left, bottom - 1, right, bottom, stroke);
             g.fill(left, top + 1, left + 1, bottom - 1, stroke);
@@ -6409,7 +6477,7 @@ final class ErbiumScreen extends Screen {
             int left = getX(), top = getY(), right = left + getWidth(), bottom = top + getHeight();
             int fill = on ? TAB_ON_FILL : hover ? BUTTON_HOVER : BUTTON_SURFACE;
             int stroke = on ? ACCENT : hover ? HOVER_STROKE : BORDER;
-            g.fill(left, top, right, bottom, fill);
+            fillControl(g, left, top, right, bottom, hover, on, fill);
             g.fill(left, top, right, top + 1, stroke);
             g.fill(left, bottom - 1, right, bottom, stroke);
             g.fill(left, top + 1, left + 1, bottom - 1, stroke);
@@ -6444,7 +6512,7 @@ final class ErbiumScreen extends Screen {
             int left = getX(), top = getY(), right = left + getWidth(), bottom = top + getHeight();
             int fill = on ? TAB_ON_FILL : hover ? BUTTON_HOVER : BUTTON_SURFACE;
             int stroke = on ? ACCENT : hover ? HOVER_STROKE : BORDER;
-            g.fill(left, top, right, bottom, fill);
+            fillControl(g, left, top, right, bottom, hover, on, fill);
             g.fill(left, top, right, top + 1, stroke);
             g.fill(left, bottom - 1, right, bottom, stroke);
             g.fill(left, top + 1, left + 1, bottom - 1, stroke);
@@ -6575,6 +6643,14 @@ final class ErbiumScreen extends Screen {
         ".X.X."
     };
 
+    private static final String[] PIXEL_DIAMOND = {
+        "..X..",
+        ".XOX.",
+        "XOOOX",
+        ".XXX.",
+        "..X.."
+    };
+
     private void buildThemesTab(int left, int top, int width) {
         int y = top + 20;
         for (ErbiumTheme theme : ErbiumThemes.all()) {
@@ -6621,6 +6697,44 @@ final class ErbiumScreen extends Screen {
         }
     }
 
+//? if mc >= 26
+    private static void drawPixelDiamond(GuiGraphicsExtractor g, int x, int y, int rimColor, int coreColor) {
+//? else
+//?~     private static void drawPixelDiamond(GuiGraphics g, int x, int y, int rimColor, int coreColor) {
+//? end
+        for (int row = 0; row < PIXEL_DIAMOND.length; row++) {
+            String line = PIXEL_DIAMOND[row];
+            for (int col = 0; col < line.length(); col++) {
+                char c = line.charAt(col);
+                if (c == 'X') g.fill(x + col, y + row, x + col + 1, y + row + 1, rimColor);
+                else if (c == 'O') g.fill(x + col, y + row, x + col + 1, y + row + 1, coreColor);
+            }
+        }
+    }
+
+    private static int pearlIridescentRgb(double phase) {
+        double p = phase - Math.floor(phase);
+        int c0, c1;
+        double t;
+        if (p < 1.0 / 3.0) {
+            c0 = 0xffadc9; // erbium pink
+            c1 = 0xf4f2fa; // silver white
+            t = p * 3.0;
+        } else if (p < 2.0 / 3.0) {
+            c0 = 0xf4f2fa; // silver white
+            c1 = 0xc8a2ff; // soft lavender
+            t = (p - 1.0 / 3.0) * 3.0;
+        } else {
+            c0 = 0xc8a2ff; // soft lavender
+            c1 = 0xffadc9; // erbium pink
+            t = (p - 2.0 / 3.0) * 3.0;
+        }
+        int r = (int) Math.round(((c0 >> 16) & 0xff) * (1.0 - t) + ((c1 >> 16) & 0xff) * t);
+        int g = (int) Math.round(((c0 >> 8) & 0xff) * (1.0 - t) + ((c1 >> 8) & 0xff) * t);
+        int b = (int) Math.round((c0 & 0xff) * (1.0 - t) + (c1 & 0xff) * t);
+        return (r << 16) | (g << 8) | b;
+    }
+
     private final class ThemeCardButton extends ThemedButton {
         private final ErbiumTheme theme;
         private final boolean unlocked;
@@ -6644,7 +6758,7 @@ final class ErbiumScreen extends Screen {
             boolean hover = unlocked && (isHovered() || isFocused());
             int fill = selected ? ACTIVE_FILL : hover ? BUTTON_HOVER : BUTTON_SURFACE;
             int stroke = selected ? ACCENT : hover ? HOVER_STROKE : BORDER;
-            g.fill(left, top, right, bottom, fill);
+            fillControl(g, left, top, right, bottom, hover, selected, fill);
             g.fill(left, top, right, top + 1, stroke);
             g.fill(left, bottom - 1, right, bottom, stroke);
             g.fill(left, top + 1, left + 1, bottom - 1, stroke);
@@ -6706,40 +6820,75 @@ final class ErbiumScreen extends Screen {
             int cardH = bottom - top;
             boolean hover = isMouseOver(x, y);
             ErbiumAchievement.Rarity rarity = achievement.rarity();
-            int rarityColor = rarity.color(ACTIVE_THEME.isLight());
-            int accentRgb = rarityColor & 0xffffff;
             double seconds = System.nanoTime() * 1.0e-9;
+            boolean collector = rarity.isCollector();
+            int rarityColor = collector
+                ? (ACTIVE_THEME.isLight() ? 0xffa83878 : (0xff000000 | pearlIridescentRgb(seconds * 0.22)))
+                : rarity.color(ACTIVE_THEME.isLight());
+            int accentRgb = rarityColor & 0xffffff;
 
-            g.fill(left, top, right, bottom, hover ? BUTTON_HOVER : BUTTON_SURFACE);
+            fillControl(g, left, top, right, bottom, hover, false, hover ? BUTTON_HOVER : BUTTON_SURFACE);
 
             int stroke = BORDER;
             if (unlocked) {
-                int tintAlpha = hover ? 0x26000000 : 0x16000000;
-                g.fill(left + 1, top + 1, right - 1, bottom - 1, tintAlpha | accentRgb);
-                stroke = switch (rarity) {
-                    case COMMON -> 0xc8000000 | accentRgb;
-                    case UNCOMMON -> {
-                        float breath = 0.45f + 0.55f * (0.5f + 0.5f * (float) Math.sin(seconds * 1.75));
-                        yield (Math.round(breath * 255f) << 24) | accentRgb;
+                if (collector) {
+                    // Pearl-iridescent horizontal gradient tint (erbium pink -> silver white -> soft lavender)
+                    int segs = 12;
+                    for (int s = 0; s < segs; s++) {
+                        int sx0 = left + 1 + (cardW - 2) * s / segs;
+                        int sx1 = left + 1 + (cardW - 2) * (s + 1) / segs;
+                        int segRgb = pearlIridescentRgb(seconds * 0.18 + s / (double) segs);
+                        int a = hover ? 0x36000000 : 0x24000000;
+                        g.fill(sx0, top + 1, sx1, bottom - 1, a | segRgb);
                     }
-                    default -> 0xb8000000 | accentRgb;
-                };
+                    stroke = 0xd8000000 | pearlIridescentRgb(seconds * 0.25);
+                } else {
+                    int tintAlpha = hover ? 0x26000000 : 0x16000000;
+                    g.fill(left + 1, top + 1, right - 1, bottom - 1, tintAlpha | accentRgb);
+                    stroke = switch (rarity) {
+                        case COMMON -> 0xc8000000 | accentRgb;
+                        case UNCOMMON -> {
+                            float breath = 0.45f + 0.55f * (0.5f + 0.5f * (float) Math.sin(seconds * 1.75));
+                            yield (Math.round(breath * 255f) << 24) | accentRgb;
+                        }
+                        default -> 0xb8000000 | accentRgb;
+                    };
+                }
             }
 
-            // 4-star (Epic) & 5-star (Legendary): periodic background light sweep
+            // 4-star (Epic), 5-star (Legendary), & 5-star Collector: periodic background light sweep
             if (unlocked && rarity.stars() >= 4) {
-                double period = rarity == ErbiumAchievement.Rarity.LEGENDARY ? 3.8 : 4.4;
+                double period = collector ? 3.2 : rarity == ErbiumAchievement.Rarity.LEGENDARY ? 3.8 : 4.4;
                 double phase = (seconds % period) / period;
-                if (phase < 0.42) {
-                    double progress = phase / 0.42;
+                if (phase < 0.45) {
+                    double progress = phase / 0.45;
                     int sweepCenter = left + (int) Math.round(progress * (cardW + 64)) - 32;
-                    int bright = lightenRgb(accentRgb);
+                    int bright = collector ? pearlIridescentRgb(seconds * 0.45 + 0.33) : lightenRgb(accentRgb);
                     drawBackgroundSweep(g, left + 1, top + 1, right - 1, bottom - 1, sweepCenter, bright);
                 }
             }
 
-            // 5-star (Legendary): subtle twinkling starlight particles
-            if (unlocked && rarity == ErbiumAchievement.Rarity.LEGENDARY && cardW > 48) {
+            // 5-star Collector: pearlescent floating diamond motes
+            if (unlocked && collector && cardW > 48) {
+                for (int i = 0; i < 8; i++) {
+                    double wave = Math.sin(seconds * (1.8 + i * 0.37) + i * 1.5);
+                    if (wave <= 0.15) continue;
+                    int alpha = Math.min(230, (int) Math.round(((wave - 0.15) / 0.85) * 215)) << 24;
+                    int px = left + 36 + ((i * 47 + 13) % Math.max(12, cardW - 48));
+                    int py = top + 5 + ((i * 23 + 9) % Math.max(8, cardH - 10));
+                    int moteRgb = pearlIridescentRgb(seconds * 0.3 + i * 0.19);
+                    int c = alpha | moteRgb;
+                    g.fill(px, py, px + 1, py + 1, c);
+                    if (wave > 0.6) {
+                        int soft = ((alpha >>> 1) & 0xff000000) | 0xf4f2fa;
+                        g.fill(px - 1, py, px, py + 1, soft);
+                        g.fill(px + 1, py, px + 2, py + 1, soft);
+                        g.fill(px, py - 1, px + 1, py, soft);
+                        g.fill(px, py + 1, px + 1, py + 2, soft);
+                    }
+                }
+            } else if (unlocked && rarity == ErbiumAchievement.Rarity.LEGENDARY && cardW > 48) {
+                // 5-star (Legendary): subtle twinkling starlight particles
                 int sparkleRgb = lightenRgb(accentRgb);
                 for (int i = 0; i < 6; i++) {
                     double wave = Math.sin(seconds * (2.1 + i * 0.43) + i * 1.7);
@@ -6760,12 +6909,34 @@ final class ErbiumScreen extends Screen {
             }
 
             // Card border
-            g.fill(left, top, right, top + 1, stroke);
-            g.fill(left, bottom - 1, right, bottom, stroke);
-            g.fill(left, top + 1, left + 1, bottom - 1, stroke);
-            g.fill(right - 1, top + 1, right, bottom - 1, stroke);
+            if (unlocked && collector) {
+                int segs = 16;
+                for (int s = 0; s < segs; s++) {
+                    int bx0 = left + cardW * s / segs;
+                    int bx1 = left + cardW * (s + 1) / segs;
+                    int topC = 0xff000000 | pearlIridescentRgb(seconds * 0.25 + s / (double) segs);
+                    int botC = 0xff000000 | pearlIridescentRgb(seconds * 0.25 + 0.5 - s / (double) segs);
+                    g.fill(bx0, top, bx1, top + 1, topC);
+                    g.fill(bx0, bottom - 1, bx1, bottom, botC);
+                }
+                int vSegs = 6;
+                for (int s = 0; s < vSegs; s++) {
+                    int by0 = top + 1 + (cardH - 2) * s / vSegs;
+                    int by1 = top + 1 + (cardH - 2) * (s + 1) / vSegs;
+                    int leftC = 0xff000000 | pearlIridescentRgb(seconds * 0.25 + s * 0.14);
+                    int rightC = 0xff000000 | pearlIridescentRgb(seconds * 0.25 + 0.5 + s * 0.14);
+                    g.fill(left, by0, left + 1, by1, leftC);
+                    g.fill(right - 1, by0, right, by1, rightC);
+                    g.fill(left + 1, by0, left + 4, by1, leftC);
+                }
+            } else {
+                g.fill(left, top, right, top + 1, stroke);
+                g.fill(left, bottom - 1, right, bottom, stroke);
+                g.fill(left, top + 1, left + 1, bottom - 1, stroke);
+                g.fill(right - 1, top + 1, right, bottom - 1, stroke);
+            }
 
-            if (unlocked) {
+            if (unlocked && !collector) {
                 if (rarity == ErbiumAchievement.Rarity.UNCOMMON) {
                     // 2-star: slow breathing border glow & left stripe
                     float breath = 0.55f + 0.45f * (0.5f + 0.5f * (float) Math.sin(seconds * 1.75));
@@ -6789,15 +6960,27 @@ final class ErbiumScreen extends Screen {
 
             ErbiumToast.drawAchievementIcon(g, achievement.icon(), left + 10, top + (cardH - 16) / 2, !unlocked);
 
-            // Top-right rarity stars (x/5) + optional "Retired" badge for expired limited achievements
-            String rarityLabel = rarity.stars() + "/" + ErbiumAchievement.MAX_RARITY;
+            // Top-right rarity indicator: Collector uses independent diamond badges; others use 5 stars (x/5)
+            String rarityLabel = collector
+                ? label(rarity.labelKey()).getString()
+                : rarity.stars() + "/" + ErbiumAchievement.MAX_RARITY;
             int rarityTextW = font.width(rarityLabel);
             int starsW = ErbiumAchievement.MAX_RARITY * 7 - 2;
             int rarityRight = right - 10;
             int starsX = rarityRight - rarityTextW - 5 - starsW;
             int starColor = unlocked ? rarityColor : 0xff8a7d65;
-            for (int i = 0; i < ErbiumAchievement.MAX_RARITY; i++) {
-                drawPixelStar(g, starsX + i * 7, top + 9, i < rarity.stars() ? starColor : BORDER);
+            if (collector) {
+                for (int i = 0; i < ErbiumAchievement.MAX_RARITY; i++) {
+                    int rim = unlocked
+                        ? (0xff000000 | pearlIridescentRgb(seconds * 0.25 + i * 0.16))
+                        : 0xff9a8a9c;
+                    int core = unlocked ? 0xfffff7fc : 0xff6e6270;
+                    drawPixelDiamond(g, starsX + i * 7, top + 9, rim, core);
+                }
+            } else {
+                for (int i = 0; i < ErbiumAchievement.MAX_RARITY; i++) {
+                    drawPixelStar(g, starsX + i * 7, top + 9, i < rarity.stars() ? starColor : BORDER);
+                }
             }
 //? if mc >= 26
             g.text(font, rarityLabel, rarityRight - rarityTextW, top + 8, unlocked ? starColor : MUTED, TEXT_SHADOW);
@@ -6825,8 +7008,9 @@ final class ErbiumScreen extends Screen {
             boolean showDesc = unlocked || achievement.showsDescWhenLocked();
 
             int titleW = Math.max(16, rightLimit - textX);
+            Component resolvedTitle = ErbiumAchievements.titleComponent(achievement, client, unlocked);
             Component titleComp = showTitle
-                ? (unlocked ? label(achievement.titleKey()).copy().withStyle(ChatFormatting.BOLD) : label(achievement.titleKey()))
+                ? (unlocked ? resolvedTitle.copy().withStyle(ChatFormatting.BOLD) : resolvedTitle)
                 : label("achievements.locked_title");
             int titleColor = unlocked ? rarityColor : MUTED;
             String fittedTitle = fitText(titleComp, titleW, textX, top + 6, titleW, 12, titleComp);
@@ -6836,7 +7020,22 @@ final class ErbiumScreen extends Screen {
 //?~             g.drawString(font, fittedTitle, textX, top + 8, titleColor, TEXT_SHADOW);
 //? end
 
-            int descW = Math.max(16, right - textX - 10);
+            String unlockDate = unlocked ? formatUnlockDate(client.achievementUnlockedAt(achievement.id())) : null;
+            int dateReserve = 0;
+            if (unlockDate != null) {
+                int dateW = font.width(unlockDate);
+                int dateX = right - 10 - dateW;
+                if (dateX > textX + 40) {
+//? if mc >= 26
+                    g.text(font, unlockDate, dateX, top + 26, MUTED, TEXT_SHADOW);
+//? else
+//?~                     g.drawString(font, unlockDate, dateX, top + 26, MUTED, TEXT_SHADOW);
+//? end
+                    dateReserve = dateW + 8;
+                }
+            }
+
+            int descW = Math.max(16, right - textX - 10 - dateReserve);
             Component descComp = showDesc ? label(achievement.descriptionKey()) : label("achievements.locked_desc");
             String fittedDesc = fitText(descComp, descW, textX, top + 24, descW, 14, descComp);
 //? if mc >= 26
@@ -6844,6 +7043,15 @@ final class ErbiumScreen extends Screen {
 //? else
 //?~             g.drawString(font, fittedDesc, textX, top + 26, unlocked ? INK : MUTED, TEXT_SHADOW);
 //? end
+        }
+
+        private static String formatUnlockDate(String raw) {
+            if (raw == null || raw.isBlank()) return null;
+            try {
+                return java.time.Instant.parse(raw).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString();
+            } catch (RuntimeException ignored) {
+                return raw.length() >= 10 ? raw.substring(0, 10) : raw;
+            }
         }
 
 //? if mc >= 26

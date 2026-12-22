@@ -228,6 +228,23 @@ final class ErbiumToast implements Toast {
         "..YYYYYYYYYY.."
     };
 
+    private static final String[] PEARL_BLOCK_ICON = {
+        "......WW...W..",
+        "....WWLLWWWW..",
+        "..WWLLLLLLWW..",
+        ".WLLPPPPPPVLW.",
+        ".WPPWWWWWWVVW.",
+        ".WPPPW..WVVVW.",
+        ".WPPPPWWVVVVW.",
+        ".WPPPPWWVVVVW.",
+        ".WPPPPWWVVVVW.",
+        ".WPPPPWWVVVVW.",
+        "..WPPPWWVVVW..",
+        "....WPWWVW....",
+        "......WW......",
+        ".............."
+    };
+
     private final Component header;
     private final Component title;
     private final Component description;
@@ -241,7 +258,12 @@ final class ErbiumToast implements Toast {
     private final List<FormattedCharSequence> descLines;
 
 //? if mc >= 1.21.2
+    private static final java.util.List<ErbiumToast> ACTIVE_TOASTS = new java.util.ArrayList<>();
     private Toast.Visibility wantedVisibility = Toast.Visibility.SHOW;
+    private int virtualSlot = -1;
+    private float animatedY = Float.NaN;
+    private long lastYFrameNs = 0L;
+    private long lastSeenNs = 0L;
 //? end
 
     private ErbiumToast(Component header, Component title, Component description, int titleColor,
@@ -264,9 +286,13 @@ final class ErbiumToast implements Toast {
     }
 
     static ErbiumToast achievement(ErbiumAchievement achievement) {
+        return achievement(achievement, null);
+    }
+
+    static ErbiumToast achievement(ErbiumAchievement achievement, ClientErbium client) {
         return new ErbiumToast(
             Translations.label("toast.achievement_unlocked"),
-            Translations.label(achievement.titleKey()),
+            ErbiumAchievements.titleComponent(achievement, client, true),
             Translations.label(achievement.descriptionKey()),
             achievement.resolvedToastTitleColor(),
             achievement.icon(),
@@ -347,6 +373,14 @@ final class ErbiumToast implements Toast {
 //?~             }
 //?~             case LEGENDARY -> minecraft.getSoundManager().play(
 //?~                 SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f));
+//?~             case COLLECTOR -> {
+//?~                 minecraft.getSoundManager().play(
+//?~                     SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.25f, 0.9f));
+//?~                 minecraft.getSoundManager().play(
+//?~                     SimpleSoundInstance.forUI(Holder.direct(SoundEvents.PLAYER_LEVELUP), 1.5f, 0.65f));
+//?~                 minecraft.getSoundManager().play(
+//?~                     SimpleSoundInstance.forUI(Holder.direct(SoundEvents.FIREWORK_ROCKET_TWINKLE), 1.2f, 0.75f));
+//?~             }
 //?~         }
 //? else
         switch (sound) {
@@ -374,6 +408,14 @@ final class ErbiumToast implements Toast {
             }
             case LEGENDARY -> minecraft.getSoundManager().play(
                 SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f));
+            case COLLECTOR -> {
+                minecraft.getSoundManager().play(
+                    SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.25f, 0.9f));
+                minecraft.getSoundManager().play(
+                    SimpleSoundInstance.forUI(SoundEvents.PLAYER_LEVELUP, 1.5f, 0.65f));
+                minecraft.getSoundManager().play(
+                    SimpleSoundInstance.forUI(SoundEvents.FIREWORK_ROCKET_TWINKLE, 1.2f, 0.75f));
+            }
         }
 //? end
     }
@@ -391,9 +433,83 @@ final class ErbiumToast implements Toast {
     @Override public Toast.Visibility getWantedVisibility() { return wantedVisibility; }
 
     @Override public void update(ToastManager manager, long fullyVisibleForMs) {
+        lastSeenNs = System.nanoTime();
         double mult = manager.getNotificationDisplayTimeMultiplier();
         wantedVisibility = fullyVisibleForMs >= DISPLAY_TIME_MS * mult
             ? Toast.Visibility.HIDE : Toast.Visibility.SHOW;
+    }
+
+    private int slotSpan() {
+        return Math.max(1, (toastHeight + 31) / 32);
+    }
+
+    private static boolean overlapsActive(int start, int span) {
+        int end = start + span;
+        for (ErbiumToast other : ACTIVE_TOASTS) {
+            int oStart = other.virtualSlot;
+            int oEnd = oStart + other.slotSpan();
+            if (start < oEnd && oStart < end) return true;
+        }
+        return false;
+    }
+
+    @Override public float yPos(int firstSlotIndex) {
+        long now = System.nanoTime();
+        lastSeenNs = now;
+        ACTIVE_TOASTS.removeIf(t -> t != this && now - t.lastSeenNs > 1_000_000_000L);
+        if (virtualSlot < 0) {
+            int span = slotSpan();
+            int slot = firstSlotIndex;
+            while (overlapsActive(slot, span)) {
+                slot++;
+            }
+            virtualSlot = slot;
+            ACTIVE_TOASTS.add(this);
+            ACTIVE_TOASTS.sort(java.util.Comparator.comparingInt(t -> t.virtualSlot));
+        }
+        float targetY = 0f;
+        int prevEndSlot = -1;
+        for (ErbiumToast other : ACTIVE_TOASTS) {
+            float y = (prevEndSlot >= 0 && other.virtualSlot == prevEndSlot)
+                ? targetY
+                : other.virtualSlot * 32f;
+            if (other == this) {
+                targetY = y;
+                break;
+            }
+            targetY = y + other.toastHeight + 2;
+            prevEndSlot = other.virtualSlot + other.slotSpan();
+        }
+        if (Float.isNaN(animatedY)) {
+            animatedY = targetY;
+        } else {
+            double dt = lastYFrameNs == 0L ? 0.016 : Math.min(0.1, (now - lastYFrameNs) * 1.0e-9);
+            float factor = (float) (1.0 - Math.exp(-14.0 * dt));
+            animatedY += (targetY - animatedY) * factor;
+            if (Math.abs(targetY - animatedY) < 0.25f) animatedY = targetY;
+        }
+        lastYFrameNs = now;
+        return animatedY;
+    }
+
+    @Override public void onFinishedRendering() {
+        int freedStart = virtualSlot;
+        int freedSpan = slotSpan();
+        ACTIVE_TOASTS.remove(this);
+        virtualSlot = -1;
+        if (freedStart < 0) return;
+        ACTIVE_TOASTS.sort(java.util.Comparator.comparingInt(t -> t.virtualSlot));
+        int cursor = freedStart + freedSpan;
+        for (ErbiumToast other : ACTIVE_TOASTS) {
+            if (other.virtualSlot < cursor) continue;
+            if (other.virtualSlot == cursor) {
+                int span = other.slotSpan();
+                other.virtualSlot -= freedSpan;
+                cursor += span;
+            } else {
+                break;
+            }
+        }
     }
 //? end
 
@@ -491,6 +607,7 @@ final class ErbiumToast implements Toast {
             case SPARKLE -> SPARKLE_ICON;
             case SLASHED_KEYBOARD -> SLASHED_KEYBOARD_ICON;
             case HOURGLASS -> HOURGLASS_ICON;
+            case PEARL_BLOCK -> PEARL_BLOCK_ICON;
             default -> ERBIUM_ICON;
         };
         for (int row = 0; row < bitmap.length; row++) {
@@ -511,6 +628,7 @@ final class ErbiumToast implements Toast {
             case 'D' -> 0xff56515a;
             case 'R' -> 0xff8a7a80;
             case 'C' -> 0xff788890;
+            case 'V' -> 0xff7b7388;
             default -> 0xff6c6670;
         };
     }
@@ -518,10 +636,11 @@ final class ErbiumToast implements Toast {
     private static int unlockedPixelColor(ErbiumAchievement.Icon icon, char c) {
         return switch (c) {
             case 'G' -> icon == ErbiumAchievement.Icon.SODIUM ? 0xff3fd47e : ErbiumAchievements.ANDROID_GREEN;
-            case 'L' -> 0xff9affc4;
+            case 'L' -> icon == ErbiumAchievement.Icon.PEARL_BLOCK ? 0xfff2eeff : 0xff9affc4;
             case 'W' -> 0xffffffff;
             case 'P' -> (icon == ErbiumAchievement.Icon.HANDS || icon == ErbiumAchievement.Icon.HOURGLASS)
                 ? 0xffb56cff : 0xffffadc9;
+            case 'V' -> 0xffc8a2ff;
             case 'Y' -> 0xfff2c14e;
             case 'D' -> 0xffb88c2e;
             case 'R' -> 0xffff5566;

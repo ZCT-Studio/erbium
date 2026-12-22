@@ -2020,7 +2020,7 @@ public final class ClientErbium {
         java.time.Instant previousLatest = isTimeTravel
             ? null : userData.latestAchievementTimeExcluding(ErbiumAchievements.TIME_TRAVEL.id());
         if (!userData.recordAchievement(achievement.id(), now)) return false;
-        ErbiumToast.show(minecraft, ErbiumToast.achievement(achievement));
+        ErbiumToast.show(minecraft, ErbiumToast.achievement(achievement, this));
         if (achievement.unlocksThemeId() != null) {
             ErbiumTheme theme = ErbiumThemes.byId(achievement.unlocksThemeId());
             if (theme.id().equals(achievement.unlocksThemeId()) && userData.recordTheme(theme.id())) {

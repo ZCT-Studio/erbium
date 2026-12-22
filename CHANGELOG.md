@@ -5,6 +5,35 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ## [Unreleased / 未发布]
 
+## [1.4.1+christmas] - 2026-12-22
+
+### Added / 新增
+
+- Added the "Er2O3" theme featuring a luminous pearl-white, soft erbium-pink, and pastel-lavender palette, a shimmering realistic Er2O3 powder logo, drifting motes, four-point star sparkles, occasional shooting stars, subtle pink-lavender control gradients, and rotating contributor search placeholders.
+<br> 新增「三氧化二铒」（Er2O3）主题，采用通透的珍珠白、浅铒粉与淡幻紫配色，配有微光氧化铒粉末 Logo、飘动光点、四角星芒、随机流星背景装饰、柔和粉紫渐变控件以及随机贡献者欢迎搜索提示。
+
+- Added the 5-star Collector achievement "Contributor" (`贡献者`), matching player UUIDs against the bundled contributor list to display their GitHub username, pinned to the top once unlocked with pearl-iridescent effects, diamond rarity badges, a dedicated collector sound, and unlocking the "Er2O3" theme.
+<br> 新增 5 星典藏公开成就「贡献者」，自动根据内置贡献者列表匹配玩家 UUID 并显示对应 GitHub 用户名；解锁后置顶展示，拥有珍珠幻彩流光特效、独立钻石稀有度标识与专属典藏音效，并同步解锁「三氧化二铒」主题。
+
+- Displayed the unlock date on unlocked achievement cards.
+<br> 已解锁的成就卡片现会显示获取日期。
+
+### Changed / 变更
+
+- Simplified the Themes tab summary count to show only the number of owned themes instead of repeating the total count.
+<br> 简化主题选项卡的数量统计显示，仅显示已拥有主题数量而不再重复显示总数。
+
+### Fixed / 修复
+
+- Fixed checkboxes in light themes using a dark interior fill that made checked states hard to distinguish.
+<br> 修复浅色主题下复选框内部底色过深导致难以看清是否选中的问题。
+
+- Fixed multiple Erbium achievement/theme toasts not sliding up smoothly when an upper toast disappears (while avoiding overlap with vanilla toasts).
+<br> 修复多条 Erbium 成就/主题 Toast 在上方消失后下方不会平滑上移顶替的问题（同时避免与原版 Toast 重叠）。
+
+- Completed missing trailing punctuation in Chinese achievement descriptions.
+<br> 补齐部分中文成就描述缺失的末尾标点。
+
 ## [1.4.0+christmas] - 2026-12-22
 
 ### Added / 新增
