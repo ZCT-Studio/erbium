@@ -5,6 +5,7 @@ package io.github.zct_studio.erbium.mixin;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.zct_studio.erbium.client.ClientErbium;
+import io.github.zct_studio.erbium.compats.create.CreateCompat;
 import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.Minecraft;
 //? if mc >= 1.21.9
@@ -22,7 +23,7 @@ abstract class KeyboardMixin {
     private void erbium$handle(long window, int action, KeyEvent event, CallbackInfo callback) {
         if (window != Minecraft.getInstance().getWindow().handle()) return;
         String key = ClientErbium.normalizeKey(InputConstants.getKey(event).getName());
-        ClientErbium.get().recordKeyEvent(event.key(), key, action);
+        CreateCompat.recordKeyEvent(event.key(), key, action);
         if (ClientErbium.get().input(key, action, event)) callback.cancel();
     }
     //? else
@@ -30,7 +31,7 @@ abstract class KeyboardMixin {
 //?~     private void erbium$handle(long window, int keyCode, int scanCode, int action, int modifiers, CallbackInfo callback) {
 //?~         if (window != Minecraft.getInstance().getWindow().getWindow()) return;
 //?~         String key = ClientErbium.normalizeKey(InputConstants.getKey(keyCode, scanCode).getName());
-//?~         ClientErbium.get().recordKeyEvent(keyCode, key, action);
+//?~         CreateCompat.recordKeyEvent(keyCode, key, action);
 //?~         if (ClientErbium.get().input(key, action, modifiers)) callback.cancel();
 //?~     }
     //? end

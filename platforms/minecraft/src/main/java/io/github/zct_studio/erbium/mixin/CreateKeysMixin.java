@@ -5,6 +5,7 @@ package io.github.zct_studio.erbium.mixin;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.zct_studio.erbium.client.ClientErbium;
+import io.github.zct_studio.erbium.compats.create.CreateCompat;
 import net.minecraft.client.KeyMapping;
 //? if mc >= 1.21.9
 import net.minecraft.client.input.KeyEvent;
@@ -35,7 +36,7 @@ abstract class CreateKeysMixin {
         if (keybind == null) return;
         ClientErbium client = ClientErbium.existing();
         if (client != null && client.isCustomVanilla(keybind)) {
-            callback.setReturnValue(client.legacyCreateBoundCode(keybind));
+            callback.setReturnValue(CreateCompat.legacyBoundCode(client, keybind));
         }
     }
 

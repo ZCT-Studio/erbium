@@ -10,24 +10,12 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.KeyMapping;
 
-/**
- * Compatibility bridge for Effortless Structure ({@code huskuraft/effortless} and forks).
- *
- * <p>Effortless's {@code AbstractWheelScreen#onAnimateTick} checks {@code getAssignedKeyBinds().isKeyDown()},
- * which polls the underlying raw key instead of Erbium's rebound shortcut state. When the wheel's
- * {@link KeyMapping} is customized in Erbium, resolve its physical held state through {@link ClientErbium}
- * so both single-key rebinds and chords keep the radial wheel open until released.
- */
 public final class EffortlessCompat {
     private static final Map<Class<?>, Method> ASSIGNED_KEY_METHODS = new ConcurrentHashMap<>();
     private static final Map<Class<?>, Method> KEY_NAME_METHODS = new ConcurrentHashMap<>();
 
     private EffortlessCompat() {}
 
-    /**
-     * Returns whether the wheel screen's assigned keybind is physically held according to Erbium,
-     * or {@code null} when Erbium does not override that binding (letting Effortless decide).
-     */
     public static Boolean isWheelKeyHeld(Object wheelScreen) {
         if (wheelScreen == null) return null;
         ClientErbium client = ClientErbium.existing();
