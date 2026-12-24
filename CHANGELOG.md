@@ -5,6 +5,46 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ## [Unreleased / 未发布]
 
+## [1.4.2+christmas] - 2026-12-24
+
+### Added / 新增
+
+- Added main menu editing for SAPI bindings already registered in the local game process.
+<br> 支持在主菜单中调整本机游戏进程已注册的 SAPI 按键。
+  - [Issue#58] [PR#68]
+
+### Changed / 变更
+
+- Contributor names can now use a custom display name or the current Minecraft profile name in the Contributor achievement and Er2O3 search prompts.
+<br> 贡献者成就和三氧化二铒主题的搜索提示支持显示自定义名称或当前 Minecraft 档案名。
+
+- Skipped the binding confirmation screen for the integrated single-player server while respecting saved selections.
+<br> 单人游戏内置服务端跳过按键绑定确认界面，沿用已保存的启用选择。
+  - [Issue#57] [PR#68]
+
+### Fixed / 修复
+
+- Fixed a startup crash with older Ponder releases.
+<br> 修复搭配旧版 Ponder 时的启动崩溃。
+  - [Issue#61] [PR#62] [PR#63] [PR#64]
+
+- Fixed hold-mode Ponder shortcuts in inventories with older versions of Create.
+<br> 修复旧版 Create 的 Ponder 快捷键在物品栏中无法长按触发的问题。
+  - [PR#63]
+
+- Fixed OneConfig shortcuts failing to activate after rebinding them in Erbium.
+<br> 修复在 Erbium 中改绑 OneConfig 快捷键后无法触发的问题。
+  - [Issue#56]
+
+[Issue#58]: https://github.com/ZCT-Studio/erbium/issues/58
+[PR#68]: https://github.com/ZCT-Studio/erbium/pull/68
+[Issue#57]: https://github.com/ZCT-Studio/erbium/issues/57
+[Issue#61]: https://github.com/ZCT-Studio/erbium/issues/61
+[PR#62]: https://github.com/ZCT-Studio/erbium/pull/62
+[PR#63]: https://github.com/ZCT-Studio/erbium/pull/63
+[PR#64]: https://github.com/ZCT-Studio/erbium/pull/64
+[Issue#56]: https://github.com/ZCT-Studio/erbium/issues/56
+
 ## [1.4.1+christmas] - 2026-12-22
 
 ### Added / 新增
