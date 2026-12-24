@@ -55,20 +55,97 @@ import net.minecraft.util.FormattedCharSequence;
 final class ErbiumScreen extends Screen {
     private enum Page { BINDINGS, SERVER, CUSTOM, SETTINGS, ABOUT, DEBUG }
     private enum SettingsTab {
-        GENERAL("....XXX....", ".X..XXX..X.", ".XX.XXX.XX.", "..XXXXXXX..", "XXXX...XXXX",
-            "XXXX...XXXX", "XXXX...XXXX", "..XXXXXXX..", ".XX.XXX.XX.", ".X..XXX..X.", "....XXX...."),
-        PROFILES(".XXXX........", "X....X.......", "X.....XXXXXX.", "X...........X", "XXXXXXXXXXXXX",
-            "X...........X", "X..XXX.XXX..X", "X..X.X.X.X..X", "X..XXX.XXX..X", "X...........X", ".XXXXXXXXXXX."),
-        BINDINGS("...........", "...........", "XXXXXXXXXXX", "X.........X", "X.X.X.X.X.X",
-            "X.........X", "X.X.XXX.X.X", "X.........X", "XXXXXXXXXXX", "...........", "..........."),
-        PERSONALIZATION("........XX.", ".......XXXX", "......XX.XX", ".....XX.XX.", "....XX.XX..",
-            "...XX.XX...", "..XX.XX....", ".XX.XX.....", ".XXXX......", ".XXX.......", "XXX........"),
-        CONFLICTS(".....X.....", "....X.X....", "....X.X....", "...X.X.X...", "...X.X.X...",
-            "..X..X..X..", "..X.....X..", ".X...X...X.", ".X.......X.", "XXXXXXXXXXX", "..........."),
-        THEMES("..XXXXXXX..", ".XX.....XX.", "XX.XX.XX.XX", "X..XX.XX..X", "X.........X",
-            "X.XX...XX.X", "X.XX...XX.X", "XX.....XXX.", ".XX...XX...", "..XXXXX....", "..........."),
-        ACHIEVEMENTS(".XXXXXXXXX.", "XX.XXXXX.XX", "X..XXXXX..X", "X..XXXXX..X", ".XX.XXX.XX.",
-            "...XXXXX...", "....XXX....", "....XXX....", "...XXXXX...", "..XXXXXXX..", "...........");
+        GENERAL(
+                "....XXX....",
+                ".X..XXX..X.",
+                ".XX.XXX.XX.",
+                "..XXXXXXX..",
+                "XXXX...XXXX",
+                "XXXX...XXXX",
+                "XXXX...XXXX",
+                "..XXXXXXX..",
+                ".XX.XXX.XX.",
+                ".X..XXX..X.",
+                "....XXX...."
+        ),
+        PROFILES(
+                ".XXXX........",
+                "X....X.......",
+                "X.....XXXXXX.",
+                "X...........X",
+                "XXXXXXXXXXXXX",
+                "X...........X",
+                "X..XXX.XXX..X"
+                "X..X.X.X.X..X",
+                "X..XXX.XXX..X",
+                "X...........X",
+                ".XXXXXXXXXXX."
+        ),
+        BINDINGS(
+                "...........",
+                "...........",
+                "XXXXXXXXXXX",
+                "X.........X",
+                "X.X.X.X.X.X",
+                "X.........X",
+                "X.X.XXX.X.X",
+                "X.........X",
+                "XXXXXXXXXXX",
+                "...........",
+                "..........."
+        ),
+        PERSONALIZATION(
+                "........XX.",
+                ".......XXXX",
+                "......XX.XX",
+                ".....XX.XX.",
+                "....XX.XX..",
+                "...XX.XX...",
+                "..XX.XX....",
+                ".XX.XX.....",
+                ".XXXX......",
+                ".XXX.......",
+                "XXX........"
+        ),
+        CONFLICTS(
+                ".....X.....",
+                "....X.X....",
+                "....X.X....",
+                "...X.X.X...",
+                "...X.X.X...",
+                "..X..X..X..",
+                "..X.....X..",
+                ".X...X...X.",
+                ".X.......X.",
+                "XXXXXXXXXXX",
+                "..........."
+        ),
+        THEMES(
+                "..XXXXXXX..",
+                ".XX.....XX.",
+                "XX.XX.XX.XX",
+                "X..XX.XX..X",
+                "X.........X",
+                "X.XX...XX.X",
+                "X.XX...XX.X",
+                "XX.....XXX.",
+                ".XX...XX...",
+                "..XXXXX....",
+                "..........."
+        ),
+        ACHIEVEMENTS(
+                ".XXXXXXXXX.",
+                "XX.XXXXX.XX",
+                "X..XXXXX..X",
+                "X..XXXXX..X",
+                ".XX.XXX.XX.",
+                "...XXXXX...",
+                "....XXX....",
+                "....XXX....",
+                "...XXXXX...",
+                "..XXXXXXX..",
+                "..........."
+        );
 
         private final String[] icon;
 
