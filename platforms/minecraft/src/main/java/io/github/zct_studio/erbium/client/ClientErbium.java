@@ -550,8 +550,11 @@ public final class ClientErbium {
     }
 
     private static boolean isCreateKey(String name) {
-        return name.startsWith("create.keyinfo.") || name.startsWith("ponder.keyinfo.")
-            || name.startsWith("key.create.") || name.startsWith("key.ponder.");
+        return name.startsWith("create.keyinfo.") || name.startsWith("key.create.") || isPonderKey(name);
+    }
+
+    public static boolean isPonderKey(String name) {
+        return name.startsWith("ponder.keyinfo.") || name.startsWith("key.ponder.");
     }
 
     private boolean hasEscapeChord() {
@@ -1009,6 +1012,11 @@ public final class ClientErbium {
         if (MuoniumCompat.isManagedByErbium(mapping, isCustomVanilla(mapping))) {
             return MuoniumCompat.canTrigger(mapping, minecraft, active);
         }
+        // Ponder polls its hold binding while a container tooltip is open.
+        if (isPonderKey(mapping.getName()) && liveGesture("minecraft:" + mapping.getName()) == Gesture.HOLD) {
+            return active instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>
+                && !(active.getFocused() instanceof net.minecraft.client.gui.components.EditBox box && box.canConsumeInput());
+        }
         if (!isGlobalKey(mapping)) return false;
         if (!mapping.getName().equals("key.friends") || active == null) return true;
         if (active.getFocused() instanceof net.minecraft.client.gui.components.EditBox box && box.canConsumeInput()) return false;
@@ -1097,6 +1105,10 @@ public final class ClientErbium {
                     }
                 };
                 release = () -> {};
+            } else if (isPonderKey(mapping.getName())) {
+                // The tooltip reads KeyMapping state directly. Replaying W can affect other listeners.
+                press = () -> mapping.setDown(true);
+                release = () -> mapping.setDown(false);
             } else if (isGlobalKey(mapping)) {
                 press = () -> triggerGlobal(mapping);
                 release = () -> {};
