@@ -374,12 +374,15 @@ def plan(current, catalog, previous, message, changed, markdown="", *, build_onl
         if not isinstance(current_ver, str) or not SEMVER.fullmatch(current_ver):
             raise ValueError(f"Invalid {component} version: {current_ver!r}")
         old_rule = previous.get(component, previous.get("mod")) if previous else None
+        tag = f"{TAG_PREFIXES[component]}/v{current_ver}"
         if old_rule and old_rule["version"] == current_ver:
-            continue
+            # A failed build can leave the version committed without a published tag.
+            if not force_release or not release_targets or git("tag", "--list", tag).strip():
+                continue
         component_tags.append({
             "component": component,
             "version": current_ver,
-            "tag": f"{TAG_PREFIXES[component]}/v{current_ver}",
+            "tag": tag,
             "channel": channel(current_ver),
             "prerelease": is_prerelease(current_ver),
             "notes": jobs[0]["assets"][0]["notes"],

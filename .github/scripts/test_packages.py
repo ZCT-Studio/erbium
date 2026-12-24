@@ -6,6 +6,7 @@ from pathlib import Path
 import tempfile
 import tomllib
 import unittest
+from unittest.mock import patch
 import zipfile
 
 from package_mod import BUKKIT_COMMON, COMMON, DESCRIPTORS, MANIFEST, entries, package
@@ -165,6 +166,17 @@ class PackageTests(unittest.TestCase):
         self.assertTrue(forced["should_build"])
         self.assertTrue(forced["should_release"])
         self.assertEqual({asset["release_component"] for job in forced["jobs"] for asset in job["assets"]}, {"mod", "plugin"})
+
+    def test_targeted_release_retry_only_creates_missing_tag(self):
+        versions = {"mod": {"version": "1.4.2+christmas"}, "plugin": {"version": "1.2.0"}}
+        message = "[force-release] [release-target-universal26.1]"
+        notes = "## [1.4.2+christmas]\n\n- Release\n<br> 发布\n"
+        with patch("release_plan.git", return_value="") as git:
+            retry = plan(versions, RELEASE_CATALOG, versions, message, [], notes)
+            self.assertEqual([j["target"] for j in retry["build_jobs"]], ["universal26.1"])
+            self.assertEqual([t["tag"] for t in retry["tags"]["components"]], ["MOD/v1.4.2+christmas"])
+            git.return_value = "MOD/v1.4.2+christmas\n"
+            self.assertEqual(plan(versions, RELEASE_CATALOG, versions, message, [], notes)["tags"]["components"], [])
 
     def test_no_merge_jars_splits_release_into_individual_targets(self):
         catalog = RELEASE_CATALOG

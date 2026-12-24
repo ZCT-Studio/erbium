@@ -13,12 +13,18 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Pseudo
-//? if loader == forge
+//? if mc >= 26
+@Mixin(targets = {
+    "net.createmod.catnip.platform.FabricClientHooksHelper",
+    "net.createmod.catnip.platform.ForgeClientHooksHelper",
+    "net.createmod.catnip.platform.NeoForgeClientHooksHelper"
+}, remap = false)
+//? elif loader == forge
 //?~ @Mixin(targets = "net.createmod.catnip.platform.ForgeClientHooksHelper", remap = false)
 //? elif loader == neoforge
 //?~ @Mixin(targets = "net.createmod.catnip.platform.NeoForgeClientHooksHelper", remap = false)
 //? else
-@Mixin(targets = "net.createmod.catnip.platform.FabricClientHooksHelper", remap = false)
+//?~ @Mixin(targets = "net.createmod.catnip.platform.FabricClientHooksHelper", remap = false)
 //? end
 abstract class PonderKeybindsMixin {
     // Both the tooltip handler and newer PonderKeybinds delegate to Catnip.
