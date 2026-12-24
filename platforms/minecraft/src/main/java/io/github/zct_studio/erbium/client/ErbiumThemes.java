@@ -185,7 +185,7 @@ final class ErbiumThemes {
         }
 
         @Override Component searchPlaceholder(ClientErbium client, int seed) {
-            String name = client != null ? client.contributorGithubUsername() : null;
+            String name = client != null ? client.contributorDisplayName() : null;
             if (name == null || name.isBlank()) {
                 var user = Minecraft.getInstance().getUser();
                 name = user != null ? user.getName() : "Contributor";

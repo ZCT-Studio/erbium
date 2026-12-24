@@ -9,28 +9,46 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
 
-/**
- * Resolves a Minecraft player UUID to a contributor's GitHub username using
- * {@code /assets/erbium/contributors_mc.json5}.
- */
-final class ErbiumContributors {
+public final class ErbiumContributors {
+    private static final String CONTRIBUTORS_PATH = "/assets/erbium/contributors.json5";
     private static final String RESOURCE_PATH = "/assets/erbium/contributors_mc.json5";
     private static volatile Map<UUID, String> byUuid;
 
     private ErbiumContributors() {}
 
-    static String currentGithubUsername(Minecraft minecraft) {
-        if (minecraft == null || minecraft.getUser() == null) return null;
-        return githubUsername(minecraft.getUser().getProfileId());
+    public static List<String> githubUsernames() {
+        return Contributors.USERNAMES;
     }
 
-    static String githubUsername(UUID uuid) {
+    private static final class Contributors {
+        private static final List<String> USERNAMES = loadUsernames();
+    }
+
+    private static List<String> loadUsernames() {
+        try (InputStream stream = ErbiumContributors.class.getResourceAsStream(CONTRIBUTORS_PATH)) {
+            if (stream == null) return List.of();
+            Object raw = Json5.parse(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+            if (!(raw instanceof List<?> names)) return List.of();
+            return names.stream().filter(String.class::isInstance).map(String.class::cast)
+                .map(String::strip).filter(name -> !name.isEmpty()).toList();
+        } catch (IOException | RuntimeException failure) {
+            ErbiumLog.warn("Could not load " + CONTRIBUTORS_PATH, failure);
+            return List.of();
+        }
+    }
+
+    static String currentDisplayName(Minecraft minecraft) {
+        if (minecraft == null || minecraft.getUser() == null) return null;
+        var user = minecraft.getUser();
+        UUID uuid = user.getProfileId();
         if (uuid == null) return null;
-        return entries().get(uuid);
+        String name = entries().get(uuid);
+        return "${PROFILE_NAME}".equals(name) ? user.getName() : name;
     }
 
     private static Map<UUID, String> entries() {

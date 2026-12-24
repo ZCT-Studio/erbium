@@ -1,9 +1,10 @@
 {
-  // Minecraft UUID -> GitHub username
+  // Minecraft UUID -> display name (use ${PROFILE_NAME} for the current Minecraft profile)
   // UUIDs are voluntarily provided by contributors.
 
-  "50f21053-a4b1-42cf-94ec-b5e429b1a143": "WJiangzhi",
-  "d78d6bcf-0c7c-466f-b64c-85de9e3d947c": "WJiangzhi",
-  "b7da706d-8ddd-487a-9eb9-f4901055107c": "zichuan-az",
-  "ff0db561-f693-4991-9882-f51d7ebb397b": "ayuyoiM",
+  "50f21053-a4b1-42cf-94ec-b5e429b1a143": "江芷酱紫", // GitHub WJiangzhi
+  "d78d6bcf-0c7c-466f-b64c-85de9e3d947c": "江芷酱紫", // GitHub WJiangzhi
+  "b7da706d-8ddd-487a-9eb9-f4901055107c": "岚川怀瑾", // GitHub zichuan-az
+  "ff0db561-f693-4991-9882-f51d7ebb397b": "${PROFILE_NAME}", // GitHub ayuyoiM
+  "4fe51073-e825-4d6c-8f8c-aee01489afd2": "${PROFILE_NAME}" // GitHub SQDZXZ0303
 }

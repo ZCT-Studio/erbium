@@ -226,9 +226,9 @@ final class ErbiumAchievements {
 
     static Component titleComponent(ErbiumAchievement achievement, ClientErbium client, boolean unlocked) {
         if (CONTRIBUTOR.id().equals(achievement.id()) && unlocked) {
-            String gh = client != null ? client.contributorGithubUsername() : null;
-            if (gh != null && !gh.isBlank()) {
-                return Translations.label("achievement.contributor.title_named", gh);
+            String name = client != null ? client.contributorDisplayName() : null;
+            if (name != null && !name.isBlank()) {
+                return Translations.label("achievement.contributor.title_named", name);
             }
             return Translations.label("achievement.contributor.title_unknown");
         }
@@ -265,7 +265,7 @@ final class ErbiumAchievements {
     }
 
     static void checkStartup(ClientErbium client) {
-        if (client.contributorGithubUsername() != null) {
+        if (client.contributorDisplayName() != null) {
             client.unlockAchievement(CONTRIBUTOR);
         }
         LocalDate today = LocalDate.now();
