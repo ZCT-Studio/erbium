@@ -68,6 +68,7 @@ public final class RemoteBindings {
 
     private record Entry(Definition definition, State state) {}
 
+    private int revision;
     private final Map<String, Entry> entries = new LinkedHashMap<>();
     private final KeyContextRules declaredContexts = new KeyContextRules();
     private final Set<UUID> supportedPlayers = new HashSet<>();
@@ -75,7 +76,10 @@ public final class RemoteBindings {
 
     public synchronized void declareKeyContexts(Map<String, KeyContext> contexts) {
         declaredContexts.add(contexts);
+        revision++;
     }
+
+    public synchronized int revision() { return revision; }
 
     public synchronized List<Definition> definitions() {
         return entries.values().stream().map(entry -> {
@@ -116,10 +120,13 @@ public final class RemoteBindings {
         if (entries.containsKey(key)) return new Erbium.Registration(Status.DUPLICATE, null);
         State state = new State(this, key, () -> remove(key));
         entries.put(key, new Entry(definition, state));
+        revision++;
         return new Erbium.Registration(Status.REGISTERED, state);
     }
 
-    private synchronized void remove(String key) { entries.remove(key); }
+    private synchronized void remove(String key) {
+        if (entries.remove(key) != null) revision++;
+    }
 
     public synchronized void connect(UUID player, Set<String> enabled) {
         Objects.requireNonNull(player);

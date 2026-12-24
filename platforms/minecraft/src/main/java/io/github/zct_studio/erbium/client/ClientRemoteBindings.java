@@ -7,6 +7,7 @@ import io.github.zct_studio.erbium.api.Shortcut;
 import io.github.zct_studio.erbium.core.BindingProtocol;
 import io.github.zct_studio.erbium.core.ErbiumLog;
 import io.github.zct_studio.erbium.core.InputDispatcher.Gesture;
+import io.github.zct_studio.erbium.core.RemoteBindings;
 import io.github.zct_studio.erbium.core.RemoteBindings.Definition;
 import io.github.zct_studio.erbium.core.RemoteBindings.Kind;
 import io.github.zct_studio.erbium.core.ServerBindingStore;
@@ -59,6 +60,8 @@ public final class ClientRemoteBindings {
     private Screen previous;
     private ErbiumScreen reviewScreen;
     private int revision;
+    private int localRevision = -1;
+    private boolean browsingLocal;
     private byte[] download;
     private int downloaded;
 
@@ -69,12 +72,40 @@ public final class ClientRemoteBindings {
 
     boolean available() { return connection != null && connection.isConnected() && fingerprint != null; }
     List<Definition> definitions() {
-        return available() ? definitions.stream().filter(d -> !client.hasLocalBinding(d.key())).toList() : List.of();
+        updateLocalView();
+        List<Definition> visible = browsingLocal ? RemoteBindings.INSTANCE.definitions()
+            : available() ? definitions : List.of();
+        return visible.stream().filter(d -> !client.hasLocalBinding(d.key())).toList();
     }
     private boolean pendingPlayReview;
     private java.lang.ref.WeakReference<Connection> extendedOfferSource;
     private BindingProtocol.Offer extendedOffer;
-    int revision() { return revision; }
+    int revision() {
+        updateLocalView();
+        return revision;
+    }
+
+    private void updateLocalView() {
+        boolean local = connection == null && minecraft.level == null && minecraft.getConnection() == null;
+        if (local != browsingLocal) {
+            browsingLocal = local;
+            revision++;
+        }
+        if (!local) return;
+        int current = RemoteBindings.INSTANCE.revision();
+        if (localRevision == current) return;
+        localRevision = current;
+        revision++;
+        if (store != null || RemoteBindings.INSTANCE.definitions().isEmpty()) return;
+        var localStore = new ServerBindingStore(minecraft.gameDirectory.toPath(), "local");
+        try {
+            choices = localStore.readPreferences();
+            store = localStore;
+        } catch (IOException failure) {
+            ErbiumLog.warn("Could not load local SAPI preferences", failure);
+            warn();
+        }
+    }
 
     public void receive(Connection source, String address, BindingPayload payload, boolean configuration) {
         if (!source.isConnected()) return;
@@ -143,7 +174,7 @@ public final class ClientRemoteBindings {
     private void open(Connection source, String address, String hash, int cooldown, boolean configuration, boolean extended) throws IOException {
         close(connection);
         connection = source;
-        store = new ServerBindingStore(minecraft.gameDirectory.toPath(), address);
+        store = new ServerBindingStore(minecraft.gameDirectory.toPath(), source.isMemoryConnection() ? "local" : address);
         fingerprint = hash;
         refreshCooldown = Math.max(0, cooldown);
         lastRefresh = System.nanoTime();
@@ -261,6 +292,10 @@ public final class ClientRemoteBindings {
     }
 
     private void prepareReview() throws IOException {
+        if (connection.isMemoryConnection()) {
+            ready();
+            return;
+        }
         List<Definition> activeDefinitions = definitions();
         if (fingerprint.equals(choices.getProperty("confirmed")) || activeDefinitions.isEmpty()) {
             if (activeDefinitions.isEmpty() && !fingerprint.equals(choices.getProperty("confirmed"))) {
@@ -366,6 +401,9 @@ public final class ClientRemoteBindings {
         if (connection != source) return;
         finishReview();
         connection = null;
+        store = null;
+        browsingLocal = false;
+        localRevision = -1;
         fingerprint = null;
         callbacks = null;
         readySent = false;
@@ -440,7 +478,8 @@ public final class ClientRemoteBindings {
     boolean selected(String key) {
         if (review) return draftSelection.contains(key);
         boolean isOwner = key.startsWith("erbium-server:");
-        return fingerprint != null && fingerprint.equals(choices.getProperty("confirmed"))
+        return (browsingLocal || connection != null && connection.isMemoryConnection()
+                || fingerprint != null && fingerprint.equals(choices.getProperty("confirmed")))
             && Boolean.parseBoolean(choices.getProperty(enabledKey(key), isOwner ? "false" : "true"));
     }
 
@@ -503,7 +542,8 @@ public final class ClientRemoteBindings {
         return copy;
     }
 
-    private void saveEdit(Properties next) {
+    private void saveEdit(Properties next) throws IOException {
+        if (store == null) throw new IOException("No Erbium server binding preferences available");
         choices = next;
         revision++;
         var currentStore = store;
