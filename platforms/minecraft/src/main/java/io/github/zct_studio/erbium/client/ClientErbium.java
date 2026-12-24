@@ -8,6 +8,7 @@ import io.github.zct_studio.erbium.compats.create.CreateCompat;
 import io.github.zct_studio.erbium.compats.emi.EmiKeys;
 import io.github.zct_studio.erbium.compats.ponder.PonderCompat;
 import io.github.zct_studio.erbium.compats.muonium.MuoniumCompat;
+import io.github.zct_studio.erbium.compats.oneconfig.OneConfigCompat;
 import io.github.zct_studio.erbium.compats.jei.JeiKeys;
 import io.github.zct_studio.erbium.compats.kuma.KumaKeys;
 import io.github.zct_studio.erbium.compats.malilib.MaLiLibKeys;
@@ -598,18 +599,19 @@ public final class ClientErbium {
         indexedMappings = all.size();
         inputIndex.clear();
         dynamicInputs.clear();
-        for (KeyMapping mapping : all.values().stream().distinct()
+        for (KeyMapping mapping : java.util.stream.Stream.concat(all.values().stream(),
+                java.util.Arrays.stream(minecraft.options.keyMappings).filter(oneConfig::dispatches)).distinct()
                 .sorted(java.util.Comparator.comparing(KeyMapping::getName)).toList()) {
             String ref = "minecraft:" + mapping.getName();
             Gesture trigger = liveGesture(ref);
-            if (isDirectVanillaKey(mapping, trigger)) continue;
+            if ((oneConfig.manages(mapping) && !oneConfig.dispatches(mapping)) || isDirectVanillaKey(mapping, trigger)) continue;
             if (KumaKeys.isManaged(mapping)) {
                 dynamicInputs.add(mapping);
                 continue;
             }
             Shortcut nativeBinding = MuoniumCompat.effectiveNativeShortcut(mapping,
                 ModernUiCompat.effectiveNativeShortcut(mapping, mappingShortcut(mapping, false)), false);
-            Shortcut current = liveShortcut(ref, nativeBinding);
+            Shortcut current = oneConfig.dispatches(mapping) ? oneConfig.shortcut(mapping) : liveShortcut(ref, nativeBinding);
             if (current == null) continue;
             boolean custom = isCustomVanilla(mapping)
                 || (ModernUiCompat.isOpenCenter(mapping) && ModernUiCompat.available())
@@ -1097,6 +1099,9 @@ public final class ClientErbium {
                     }
                 };
                 release = () -> {};
+            } else if (oneConfig.dispatches(mapping)) {
+                press = () -> oneConfig.trigger(mapping, true);
+                release = () -> oneConfig.trigger(mapping, false);
             } else if (PonderCompat.isPonderKey(mapping.getName())) {
                 press = () -> PonderCompat.press(mapping);
                 release = () -> PonderCompat.release(mapping);
@@ -1368,6 +1373,7 @@ public final class ClientErbium {
     public void tick() {
         if (minecraft.options != null) {
             initializeThirdParty();
+            syncOneConfig();
             checkSeasonalAchievements();
         }
         ErbiumToast.flushPendingSound(minecraft);
@@ -1418,6 +1424,7 @@ public final class ClientErbium {
         managerDispatcher.reset();
         dispatcher.reset();
         releaseAllSynthetic();
+        if (minecraft.options != null) syncOneConfig();
     }
 
     public void reset() {
@@ -1427,7 +1434,7 @@ public final class ClientErbium {
     }
 
     public boolean isCustomVanilla(KeyMapping mapping) {
-        return isCustomVanilla(mapping, config.liveValues());
+        return oneConfig.dispatches(mapping) || (!oneConfig.manages(mapping) && isCustomVanilla(mapping, config.liveValues()));
     }
 
     private static boolean isCustomVanilla(KeyMapping mapping, ClientConfig.Values values) {
@@ -2048,7 +2055,15 @@ public final class ClientErbium {
             : row.differsFromDefaults(conflictOptions().triggers().strictOrder());
     }
 
+    private final OneConfigCompat oneConfig = new OneConfigCompat();
     private boolean initializedThirdParty;
+
+    private void syncOneConfig() {
+        var values = config.liveValues();
+        if (oneConfig.sync(minecraft.options.keyMappings, values.overrides(), values.gestures())) {
+            invalidateInputIndex();
+        }
+    }
 
     private void initializeThirdParty() {
         if (initializedThirdParty) return;
@@ -2181,7 +2196,7 @@ public final class ClientErbium {
             if (profileValue == null) overrides.remove(row.ref());
             else overrides.put(row.ref(), profileValue);
             restoreGesture(gestures, row.ref());
-            if (row.vanilla() != null && profileValue == null) {
+            if (row.vanilla() != null && profileValue == null && !oneConfig.manages(row.vanilla())) {
                 row.vanilla().setKey(row.vanilla().getDefaultKey());
                 KeyMapping.resetMapping();
                 minecraft.options.save();

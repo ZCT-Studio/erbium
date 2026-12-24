@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 ZCT Studio
+
+package io.github.zct_studio.erbium.compats.oneconfig;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import io.github.zct_studio.erbium.api.Shortcut;
+import io.github.zct_studio.erbium.core.ErbiumLog;
+import io.github.zct_studio.erbium.core.InputDispatcher.Gesture;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.Consumer;
+import net.minecraft.client.KeyMapping;
+
+public final class OneConfigCompat {
+    private record Binding(String value, Gesture gesture, Consumer<Boolean> action) {}
+
+    private final Map<KeyMapping, Binding> applied = new HashMap<>();
+    private KeyMapping[] previousMappings;
+    private Map<String, String> previousOverrides;
+    private Map<String, Gesture> previousGestures;
+    private long retryAfter;
+    private boolean resolved;
+    private Method instance;
+    private Method bindFor;
+    private Method rebind;
+    private Method unbind;
+    private Method reset;
+
+    public boolean manages(KeyMapping mapping) {
+        return applied.containsKey(mapping);
+    }
+
+    public boolean dispatches(KeyMapping mapping) {
+        Binding binding = applied.get(mapping);
+        return binding != null && binding.action() != null;
+    }
+
+    public Shortcut shortcut(KeyMapping mapping) {
+        return Shortcut.parse(applied.get(mapping).value());
+    }
+
+    public void trigger(KeyMapping mapping, boolean pressed) {
+        Binding binding = applied.get(mapping);
+        if (binding != null && binding.action() != null) binding.action().accept(pressed);
+    }
+
+    public boolean sync(KeyMapping[] mappings, Map<String, String> overrides, Map<String, Gesture> gestures) {
+        if (resolved && instance == null) return false;
+        if (Arrays.equals(mappings, previousMappings) && overrides.equals(previousOverrides)
+                && gestures.equals(previousGestures)) return false;
+        if (retryAfter != 0 && System.nanoTime() < retryAfter) return false;
+        boolean changed = false;
+        try {
+            if (!resolved) {
+                Class<?> type = Class.forName("org.polyfrost.oneconfig.api.ui.v1.keybind.internal.MinecraftKeybindBridgeImpl",
+                    false, OneConfigCompat.class.getClassLoader());
+                bindFor = type.getMethod("bindFor", KeyMapping.class);
+                rebind = type.getMethod("menuRebind", KeyMapping.class, int[].class, int[].class, boolean.class);
+                unbind = type.getMethod("menuUnbind", KeyMapping.class);
+                reset = type.getMethod("menuReset", KeyMapping.class);
+                instance = type.getMethod("instance");
+                resolved = true;
+            }
+            Object bridge = instance.invoke(null);
+            if (bridge == null) return false;
+            previousMappings = null;
+            retryAfter = 0;
+            boolean success = true;
+            for (KeyMapping mapping : mappings) {
+                String id = "minecraft:" + mapping.getName();
+                String value = overrides.get(id);
+                Gesture gesture = gestures.getOrDefault(id, Gesture.SINGLE);
+                Binding old = applied.get(mapping);
+                if (value == null && gesture == Gesture.SINGLE && old == null) continue;
+                Object bind = bindFor.invoke(bridge, mapping);
+                if (bind == null) {
+                    if (old != null || mapping.getName().startsWith("oneconfig.")) success = false;
+                    continue;
+                }
+                if (value == null && gesture == Gesture.SINGLE) {
+                    if (!(boolean) reset.invoke(bridge, mapping)) {
+                        success = false;
+                        continue;
+                    }
+                    applied.remove(mapping);
+                    changed = true;
+                    continue;
+                }
+                if (value == null) value = old == null ? mapping.saveString() : old.value();
+                if (old != null && value.equals(old.value()) && gesture == old.gesture()) continue;
+                Consumer<Boolean> action = null;
+                if (gesture != Gesture.SINGLE && !value.isEmpty()) {
+                    if (value.equals(InputConstants.UNKNOWN.getName())) continue;
+                    Shortcut.parse(value);
+                    action = actionFor(mapping, bind);
+                    if (action == null || !(boolean) rebind.invoke(bridge, mapping, new int[0], new int[0], false)) {
+                        success = false;
+                        continue;
+                    }
+                } else if (!apply(bridge, mapping, value)) {
+                    success = false;
+                    continue;
+                }
+                applied.put(mapping, new Binding(value, gesture, action));
+                changed = true;
+            }
+            if (success) {
+                previousMappings = mappings.clone();
+                previousOverrides = Map.copyOf(overrides);
+                previousGestures = Map.copyOf(gestures);
+            } else {
+                retryAfter = System.nanoTime() + 1_000_000_000L;
+            }
+        } catch (ClassNotFoundException ignored) {
+            resolved = true;
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException failure) {
+            retryAfter = System.nanoTime() + 1_000_000_000L;
+            ErbiumLog.warn("Could not synchronize OneConfig keybinds", failure);
+        }
+        return changed;
+    }
+
+    private static Consumer<Boolean> actionFor(KeyMapping mapping, Object bind) throws ReflectiveOperationException {
+        // OneConfig registers the menu actions separately from the settings' keybind objects.
+        String fieldName = switch (mapping.getName()) {
+            case "oneconfig.preferences.keybind.title" -> "openAction";
+            case "oneconfig.preferences.minimal_keybind.title" -> "minimalOpenAction";
+            default -> null;
+        };
+        Object action;
+        if (fieldName == null) {
+            action = bind.getClass().getMethod("getAction").invoke(bind);
+        } else {
+            Class<?> config = Class.forName("org.polyfrost.oneconfig.internal.OneConfigConfig", false,
+                bind.getClass().getClassLoader());
+            var field = config.getDeclaredField(fieldName);
+            field.setAccessible(true);
+            action = field.get(null);
+        }
+        if (action == null) return null;
+        Method invoke = Class.forName("kotlin.jvm.functions.Function1", false, bind.getClass().getClassLoader())
+            .getMethod("invoke", Object.class);
+        return pressed -> {
+            try {
+                invoke.invoke(action, pressed);
+            } catch (ReflectiveOperationException | RuntimeException failure) {
+                ErbiumLog.warn("Could not trigger OneConfig keybind", failure);
+            }
+        };
+    }
+
+    private boolean apply(Object bridge, KeyMapping mapping, String value) throws ReflectiveOperationException {
+        if (value.isEmpty()) return (boolean) unbind.invoke(bridge, mapping);
+        Shortcut shortcut = Shortcut.parse(value);
+        var keys = new ArrayList<Integer>();
+        var buttons = new ArrayList<Integer>();
+        for (var modifier : shortcut.modifiers()) {
+            keys.add(switch (modifier) {
+                case CTRL -> InputConstants.getKey("key.keyboard.left.control").getValue();
+                case SHIFT -> InputConstants.getKey("key.keyboard.left.shift").getValue();
+                case ALT -> InputConstants.getKey("key.keyboard.left.alt").getValue();
+                case SUPER -> InputConstants.getKey("key.keyboard.left.win").getValue();
+            });
+        }
+        for (String name : shortcut.keys()) {
+            InputConstants.Key key = InputConstants.getKey(name);
+            if (key.getType() == InputConstants.Type.MOUSE) buttons.add(key.getValue());
+            else if (name.startsWith("key.keyboard.")) keys.add(key.getValue());
+            else return false;
+        }
+        return (boolean) rebind.invoke(bridge, mapping, keys.stream().mapToInt(Integer::intValue).toArray(),
+            buttons.stream().mapToInt(Integer::intValue).toArray(), true);
+    }
+}
