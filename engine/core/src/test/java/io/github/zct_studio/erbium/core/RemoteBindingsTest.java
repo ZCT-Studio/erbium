@@ -92,6 +92,20 @@ class RemoteBindingsTest {
         }
     }
 
+    @Test void localRegistryRevisionTracksRegistrationAndRemoval() {
+        var registry = RemoteBindings.INSTANCE;
+        int before = registry.revision();
+        var registration = Erbium.get().registerKey("test", "local_view", "name", "category", Shortcut.parse("J"));
+        int registered;
+        try (var binding = registration.binding()) {
+            registered = registry.revision();
+            assertNotEquals(before, registered);
+            assertTrue(registry.definitions().stream().anyMatch(def -> def.key().equals("test:local_view")));
+        }
+        assertNotEquals(registered, registry.revision());
+        assertFalse(registry.definitions().stream().anyMatch(def -> def.key().equals("test:local_view")));
+    }
+
     @Test void callbackStateTracksEachPlayerAndConsumesInOrder() {
         var first = UUID.randomUUID();
         var second = UUID.randomUUID();
