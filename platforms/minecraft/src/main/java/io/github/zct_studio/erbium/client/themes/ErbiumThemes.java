@@ -7,10 +7,11 @@ import java.util.List;
 
 public final class ErbiumThemes {
     public static final ErbiumTheme ERBIUM = new ErbiumDefaultTheme();
-    public static final ErbiumTheme CHRISTMAS_ANNUAL = new ChristmasAnnualTheme();
     public static final ErbiumTheme ER2O3 = new Er2O3Theme();
+    public static final ErbiumTheme ERBIUM_ENCOUNTER = new ErbiumEncounterTheme();
+    public static final ErbiumTheme CHRISTMAS_ANNUAL = new ChristmasAnnualTheme();
 
-    private static final List<ErbiumTheme> ALL = List.of(ERBIUM, CHRISTMAS_ANNUAL, ER2O3);
+    private static final List<ErbiumTheme> ALL = List.of(ERBIUM, ER2O3, ERBIUM_ENCOUNTER, CHRISTMAS_ANNUAL);
 
     private ErbiumThemes() {}
 
