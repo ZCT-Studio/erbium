@@ -21,6 +21,8 @@ import io.github.zct_studio.erbium.api.Shortcut.Modifier;
 import io.github.zct_studio.erbium.api.CBindingHandle;
 import io.github.zct_studio.erbium.api.Erbium;
 import io.github.zct_studio.erbium.client.ClientConfig.BindingKind;
+import io.github.zct_studio.erbium.client.themes.ErbiumTheme;
+import io.github.zct_studio.erbium.client.themes.ErbiumThemes;
 import io.github.zct_studio.erbium.core.Action;
 import io.github.zct_studio.erbium.core.BindingConflict;
 import io.github.zct_studio.erbium.core.ExternalBindings;

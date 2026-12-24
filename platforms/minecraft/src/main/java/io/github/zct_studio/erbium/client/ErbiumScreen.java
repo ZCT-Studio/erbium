@@ -7,6 +7,8 @@ import com.mojang.blaze3d.platform.InputConstants;
 import io.github.zct_studio.erbium.api.Shortcut;
 import io.github.zct_studio.erbium.client.ClientConfig.BindingKind;
 import io.github.zct_studio.erbium.client.ClientConfig.SortMode;
+import io.github.zct_studio.erbium.client.themes.ErbiumTheme;
+import io.github.zct_studio.erbium.client.themes.ErbiumThemes;
 import io.github.zct_studio.erbium.compats.Compats;
 import io.github.zct_studio.erbium.compats.emi.EmiKeys;
 import io.github.zct_studio.erbium.compats.jech.JechSearch;
@@ -75,7 +77,7 @@ final class ErbiumScreen extends Screen {
                 "X...........X",
                 "XXXXXXXXXXXXX",
                 "X...........X",
-                "X..XXX.XXX..X"
+                "X..XXX.XXX..X",
                 "X..X.X.X.X..X",
                 "X..XXX.XXX..X",
                 "X...........X",
@@ -191,8 +193,17 @@ final class ErbiumScreen extends Screen {
     private static final int TITLE_X = 36;
     private static final int VERSION_Y = 27;
     private static final String[] ABOUT_ICON = {
-        "...XXXXX...", "..X.....X..", ".X...X...X.", "X...X.X...X", "X.....X...X",
-        "X....X....X", "X....X....X", "X.........X", ".X...X...X.", "..X.....X..", "...XXXXX..."
+            "...XXXXX...",
+            "..X.....X..",
+            ".X...X...X.",
+            "X...X.X...X",
+            "X.....X...X",
+            "X....X....X",
+            "X....X....X",
+            "X.........X",
+            ".X...X...X.",
+            "..X.....X..",
+            "...XXXXX..."
     };
     private static final int ROW = 25;
     private static final int NAV_ROW = 21;
@@ -1348,7 +1359,7 @@ final class ErbiumScreen extends Screen {
         private static final int HORIZONTAL_INSET = 5;
         private static final int VERTICAL_INSET = 6;
         private static final int CLEAR_WIDTH = 14;
-        private final Component prompt; // [CHRISTMAS_1_4_0]
+        private final Component prompt;
         private final boolean mainSearch;
 
         SearchField(int x, int y, int width, int height) {
@@ -1362,21 +1373,20 @@ final class ErbiumScreen extends Screen {
         SearchField(int x, int y, int width, int height, Component prompt, boolean mainSearch) {
             super(font, x + HORIZONTAL_INSET, y + VERTICAL_INSET, Math.max(1, width - 2 * HORIZONTAL_INSET - CLEAR_WIDTH),
                 height - 2 * VERTICAL_INSET, prompt);
-            this.prompt = prompt; // [CHRISTMAS_1_4_0]
+            this.prompt = prompt;
             this.mainSearch = mainSearch;
             setBordered(false);
-            refreshTheme(); // [CHRISTMAS_1_4_0]
+            refreshTheme();
         }
 
         private Component activePrompt() {
             if (mainSearch) {
-                Component themed = ACTIVE_THEME.searchPlaceholder(client, searchHintSeed);
+                Component themed = ACTIVE_THEME.searchPlaceholder(client != null ? client.contributorDisplayName() : null, searchHintSeed);
                 if (themed != null) return themed;
             }
             return prompt;
         }
 
-        // [CHRISTMAS_1_4_0] START
         void refreshTheme() {
             Component hintText = activePrompt();
             setHint(TEXT_SHADOW ? hintText.copy().withStyle(s -> s.withColor(MUTED & 0xffffff)) : Component.empty());
@@ -1386,7 +1396,6 @@ final class ErbiumScreen extends Screen {
             setTextShadow(TEXT_SHADOW);
 //? end
         }
-        // [CHRISTMAS_1_4_0] END
 
         void show(boolean shown) { visible = shown; }
 
@@ -1624,7 +1633,7 @@ final class ErbiumScreen extends Screen {
     private Button recordingButton;
     private Component error;
     private long saveAfter = Long.MAX_VALUE;
-    private SearchField search; // [CHRISTMAS_1_4_0] (was EditBox)
+    private SearchField search;
     private final int searchHintSeed = java.util.concurrent.ThreadLocalRandom.current().nextInt(3);
     private Button done;
     private Button leaveServer;
@@ -1693,7 +1702,7 @@ final class ErbiumScreen extends Screen {
         return String.join(" + ", parts);
     }
 
-    // [CHRISTMAS_1_4_0] START shadowless text helpers (centeredText/drawCenteredString have no shadow overload)
+    // Shadowless text helpers (centeredText/drawCenteredString have no shadow overload)
 //? if mc >= 26
     private void centeredPlain(GuiGraphicsExtractor g, String text, int cx, int y, int color) {
         g.text(font, text, cx - font.width(text) / 2, y, color, TEXT_SHADOW);
@@ -1711,7 +1720,6 @@ final class ErbiumScreen extends Screen {
 //?~         g.drawString(font, text, cx - font.width(text) / 2, y, color, TEXT_SHADOW);
 //?~     }
 //? end
-    // [CHRISTMAS_1_4_0] END
 
     private void applyThemeColors() {
         ErbiumTheme theme = client.activeTheme();
@@ -1750,7 +1758,7 @@ final class ErbiumScreen extends Screen {
     }
 
     @Override protected void init() {
-        applyThemeColors(); // [CHRISTMAS_1_4_0]
+        applyThemeColors();
         sidebar = Math.max(76, Math.min(152, width / 4));
         bodyBottom = height - EDGE_MARGIN;
         bodyHeight = Math.max(1, bodyBottom - BODY_TOP);
@@ -5557,7 +5565,7 @@ final class ErbiumScreen extends Screen {
         // [CHRISTMAS_1_4_0] START
         int titleX = popupX + 10;
         if (christmasGreetingOpen) {
-            ChristmasEdition.drawTreeIcon(g, popupX + 10, popupY + 8);
+            ErbiumToast.drawChristmasTreeIcon(g, popupX + 10, popupY + 8);
             titleX += 13;
             maxTitle = Math.max(16, maxTitle - 13);
         }

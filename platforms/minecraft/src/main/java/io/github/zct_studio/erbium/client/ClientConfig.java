@@ -4,6 +4,7 @@
 package io.github.zct_studio.erbium.client;
 
 import io.github.zct_studio.erbium.api.Shortcut;
+import io.github.zct_studio.erbium.client.themes.ErbiumThemes;
 import io.github.zct_studio.erbium.core.Action;
 import io.github.zct_studio.erbium.core.BindingConflict;
 import io.github.zct_studio.erbium.core.InputDispatcher.Gesture;
@@ -297,11 +298,12 @@ final class ClientConfig {
     }
 
     String selectedTheme() {
-        return settings.getProperty("selectedTheme", ErbiumThemes.defaultTheme().id());
+        return ErbiumThemes.normalizeId(settings.getProperty("selectedTheme", ErbiumThemes.defaultTheme().id()));
     }
 
     void setSelectedTheme(String id) throws IOException {
-        saveSetting("selectedTheme", id == null || id.isBlank() ? ErbiumThemes.defaultTheme().id() : id);
+        String normalized = ErbiumThemes.normalizeId(id);
+        saveSetting("selectedTheme", normalized == null || normalized.isBlank() ? ErbiumThemes.defaultTheme().id() : normalized);
     }
 
     boolean themeDecorations() {
@@ -462,6 +464,12 @@ final class ClientConfig {
                 try (Reader reader = Files.newBufferedReader(settingsFile)) {
                     var properties = new Properties();
                     properties.load(reader);
+                    String storedTheme = properties.getProperty("selectedTheme");
+                    String normalizedTheme = ErbiumThemes.normalizeId(storedTheme);
+                    if (storedTheme != null && !storedTheme.equals(normalizedTheme)) {
+                        properties.setProperty("selectedTheme", normalizedTheme);
+                        writeProperties(settingsFile, properties, SETTINGS_COMMENT);
+                    }
                     settings = properties;
                 }
             }

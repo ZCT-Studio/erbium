@@ -8,6 +8,8 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import io.github.zct_studio.erbium.client.themes.ErbiumTheme;
+import io.github.zct_studio.erbium.client.themes.ErbiumThemes;
 import io.github.zct_studio.erbium.core.ErbiumLog;
 import java.io.IOException;
 import java.io.Reader;
@@ -82,9 +84,10 @@ final class ErbiumUserData {
 
     synchronized boolean hasTheme(String id) {
         if (id == null) return false;
-        ErbiumTheme theme = ErbiumThemes.byId(id);
-        if (theme.id().equals(id) && theme.defaultUnlocked()) return true;
-        return unlockedThemes.contains(id);
+        String normalized = ErbiumThemes.normalizeId(id);
+        ErbiumTheme theme = ErbiumThemes.byId(normalized);
+        if (theme.id().equals(normalized) && theme.defaultUnlocked()) return true;
+        return unlockedThemes.contains(normalized);
     }
 
     synchronized int unlockedThemeCount() {
@@ -129,14 +132,15 @@ final class ErbiumUserData {
     }
 
     synchronized boolean recordTheme(String id) {
-        if (id == null || id.isBlank() || unlockedThemes.contains(id)) return false;
+        String normalized = ErbiumThemes.normalizeId(id);
+        if (normalized == null || normalized.isBlank() || unlockedThemes.contains(normalized)) return false;
         return update(themesFile, () -> {
-            if (unlockedThemes.contains(id)) return false;
+            if (unlockedThemes.contains(normalized)) return false;
             var unlocked = new com.google.gson.JsonArray();
             unlockedThemes.forEach(unlocked::add);
-            unlocked.add(id);
+            unlocked.add(normalized);
             writeJson(themesFile, unlocked);
-            unlockedThemes.add(id);
+            unlockedThemes.add(normalized);
             return true;
         });
     }
@@ -165,17 +169,27 @@ final class ErbiumUserData {
     }
 
     private void load() {
+        boolean migrateThemes = false;
         for (Path file : java.util.List.of(achievementsFile, themesFile)) {
             try {
-                mergeFromDisk(file);
+                if (mergeFromDisk(file) && file.equals(themesFile)) migrateThemes = true;
             } catch (IOException | RuntimeException failure) {
                 ErbiumLog.warn("Could not load Erbium user data from " + file, failure);
             }
         }
+        if (migrateThemes) {
+            update(themesFile, () -> {
+                var unlocked = new com.google.gson.JsonArray();
+                unlockedThemes.forEach(unlocked::add);
+                writeJson(themesFile, unlocked);
+                return true;
+            });
+        }
     }
 
-    private void mergeFromDisk(Path file) throws IOException {
-        if (Files.notExists(file)) return;
+    private boolean mergeFromDisk(Path file) throws IOException {
+        if (Files.notExists(file)) return false;
+        boolean migrated = false;
         try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             JsonElement unlocked = JsonParser.parseReader(reader).getAsJsonObject().get("unlocked");
             if (unlocked == null) throw new IOException("Missing unlocked field in " + file);
@@ -186,10 +200,15 @@ final class ErbiumUserData {
                 }
             } else {
                 for (JsonElement element : unlocked.getAsJsonArray()) {
-                    if (element.isJsonPrimitive()) unlockedThemes.add(element.getAsString());
+                    if (!element.isJsonPrimitive()) continue;
+                    String raw = element.getAsString();
+                    String normalized = ErbiumThemes.normalizeId(raw);
+                    if (!raw.equals(normalized)) migrated = true;
+                    unlockedThemes.add(normalized);
                 }
             }
         }
+        return migrated;
     }
 
     private void writeJson(Path target, JsonElement unlocked) throws IOException {
