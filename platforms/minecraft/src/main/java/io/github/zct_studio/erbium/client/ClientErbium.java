@@ -1736,8 +1736,8 @@ public final class ClientErbium {
         return keyContexts.conflicts(first, second, true);
     }
 
-    private static Shortcut mappingShortcut(KeyMapping mapping, boolean defaults) {
-        String key = defaults ? mapping.getDefaultKey().getName() : mapping.saveString();
+    private Shortcut mappingShortcut(KeyMapping mapping, boolean defaults) {
+        String key = defaults ? mapping.getDefaultKey().getName() : oneConfig.nativeKey(mapping);
         if (key.equals(InputConstants.UNKNOWN.getName())) return null;
         key = switch (key) {
             case "key.amecs_mouse_inputs.scroll.up" -> "key.mouse.scroll.up";

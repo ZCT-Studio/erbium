@@ -16,7 +16,7 @@ import java.util.function.Consumer;
 import net.minecraft.client.KeyMapping;
 
 public final class OneConfigCompat {
-    private record Binding(String value, Gesture gesture, Consumer<Boolean> action) {}
+    private record Binding(String nativeValue, String value, Gesture gesture, Consumer<Boolean> action) {}
 
     private final Map<KeyMapping, Binding> applied = new HashMap<>();
     private KeyMapping[] previousMappings;
@@ -37,6 +37,11 @@ public final class OneConfigCompat {
     public boolean dispatches(KeyMapping mapping) {
         Binding binding = applied.get(mapping);
         return binding != null && binding.action() != null;
+    }
+
+    public String nativeKey(KeyMapping mapping) {
+        Binding binding = applied.get(mapping);
+        return binding == null ? mapping.saveString() : binding.nativeValue();
     }
 
     public Shortcut shortcut(KeyMapping mapping) {
@@ -90,10 +95,12 @@ public final class OneConfigCompat {
                     changed = true;
                     continue;
                 }
-                if (value == null) value = old == null ? mapping.saveString() : old.value();
+                String nativeValue = nativeKey(mapping);
+                if (value == null) value = nativeValue;
                 if (old != null && value.equals(old.value()) && gesture == old.gesture()) continue;
                 Consumer<Boolean> action = null;
-                if (gesture != Gesture.SINGLE && !value.isEmpty()) {
+                if (!value.isEmpty() && (gesture != Gesture.SINGLE || Shortcut.parse(value).keys().stream()
+                        .anyMatch(key -> key.startsWith("key.mouse.scroll.") || key.startsWith("scancode.")))) {
                     if (value.equals(InputConstants.UNKNOWN.getName())) continue;
                     Shortcut.parse(value);
                     action = actionFor(mapping, bind);
@@ -105,7 +112,7 @@ public final class OneConfigCompat {
                     success = false;
                     continue;
                 }
-                applied.put(mapping, new Binding(value, gesture, action));
+                applied.put(mapping, new Binding(nativeValue, value, gesture, action));
                 changed = true;
             }
             if (success) {
