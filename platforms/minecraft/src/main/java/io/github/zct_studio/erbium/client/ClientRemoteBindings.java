@@ -112,6 +112,9 @@ public final class ClientRemoteBindings {
     }
 
     private void updateLocalView() {
+        if (connection != null && !connection.isConnected()) {
+            close(connection);
+        }
         boolean local = connection == null && minecraft.level == null && minecraft.getConnection() == null;
         if (local != browsingLocal) {
             browsingLocal = local;
