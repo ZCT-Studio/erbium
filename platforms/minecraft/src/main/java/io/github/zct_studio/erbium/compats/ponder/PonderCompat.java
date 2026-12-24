@@ -13,7 +13,8 @@ public final class PonderCompat {
     private PonderCompat() {}
 
     public static boolean isPonderKey(String name) {
-        return name.startsWith("ponder.keyinfo.") || name.startsWith("key.ponder.");
+        return name.equals("create.keyinfo.ponder")
+            || name.startsWith("ponder.keyinfo.") || name.startsWith("key.ponder.");
     }
 
     public static boolean canTriggerInScreen(String name, Gesture gesture, Screen screen) {
