@@ -24,8 +24,7 @@ abstract class PonderKeybindsMixin {
     @Inject(method = "isKeyPressed", at = @At("HEAD"), cancellable = true, require = 0)
     private void erbium$isPonderDown(KeyMapping mapping, CallbackInfoReturnable<Boolean> callback) {
         if (mapping == null) return;
-        String name = mapping.getName();
-        if (!name.startsWith("ponder.keyinfo.") && !name.startsWith("key.ponder.")) return;
+        if (!ClientErbium.isPonderKey(mapping.getName())) return;
         ClientErbium client = ClientErbium.existing();
         if (client != null && client.isCustomVanilla(mapping)) {
             callback.setReturnValue(client.isVanillaShortcutHeld(mapping));
