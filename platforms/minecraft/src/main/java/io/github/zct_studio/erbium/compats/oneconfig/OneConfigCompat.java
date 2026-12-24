@@ -57,7 +57,8 @@ public final class OneConfigCompat {
         if (resolved && instance == null) return false;
         if (Arrays.equals(mappings, previousMappings) && overrides.equals(previousOverrides)
                 && gestures.equals(previousGestures)) return false;
-        if (retryAfter != 0 && System.nanoTime() < retryAfter) return false;
+        if (retryAfter != 0 && System.nanoTime() < retryAfter
+                && overrides.equals(previousOverrides) && gestures.equals(previousGestures)) return false;
         boolean changed = false;
         try {
             if (!resolved) {
@@ -81,45 +82,53 @@ public final class OneConfigCompat {
                 Gesture gesture = gestures.getOrDefault(id, Gesture.SINGLE);
                 Binding old = applied.get(mapping);
                 if (value == null && gesture == Gesture.SINGLE && old == null) continue;
-                Object bind = bindFor.invoke(bridge, mapping);
-                if (bind == null) {
-                    if (old != null || mapping.getName().startsWith("oneconfig.")) success = false;
-                    continue;
-                }
-                if (value == null && gesture == Gesture.SINGLE) {
-                    if (!(boolean) reset.invoke(bridge, mapping)) {
-                        success = false;
-                        continue;
-                    }
-                    applied.remove(mapping);
-                    changed = true;
-                    continue;
-                }
                 String nativeValue = nativeKey(mapping);
-                if (value == null) value = nativeValue;
-                if (old != null && value.equals(old.value()) && gesture == old.gesture()) continue;
-                Consumer<Boolean> action = null;
-                if (!value.isEmpty() && (gesture != Gesture.SINGLE || Shortcut.parse(value).keys().stream()
-                        .anyMatch(key -> key.startsWith("key.mouse.scroll.") || key.startsWith("scancode.")))) {
-                    if (value.equals(InputConstants.UNKNOWN.getName())) continue;
-                    Shortcut.parse(value);
-                    action = actionFor(mapping, bind);
-                    if (action == null || !(boolean) rebind.invoke(bridge, mapping, new int[0], new int[0], false)) {
-                        success = false;
-                        continue;
+                if (value == null && gesture != Gesture.SINGLE) value = nativeValue;
+                if (old != null && old.value() != null && old.value().equals(value) && gesture == old.gesture()) continue;
+                try {
+                    Object bind = bindFor.invoke(bridge, mapping);
+                    if (bind == null && old == null && !mapping.getName().startsWith("oneconfig.")) continue;
+                    if (bind == null) throw new IllegalStateException("Missing OneConfig binding");
+                    if (value == null) {
+                        if (!(boolean) reset.invoke(bridge, mapping)) throw new IllegalStateException("menuReset failed");
+                        applied.remove(mapping);
+                    } else {
+                        Consumer<Boolean> action = null;
+                        if (!value.isEmpty() && (gesture != Gesture.SINGLE || Shortcut.parse(value).keys().stream()
+                                .anyMatch(key -> key.startsWith("key.mouse.scroll.") || key.startsWith("scancode.")))) {
+                            Shortcut.parse(value);
+                            action = actionFor(mapping, bind);
+                            if (action == null) throw new IllegalStateException("Missing OneConfig action");
+                            if (!(boolean) rebind.invoke(bridge, mapping, new int[0], new int[0], false))
+                                throw new IllegalStateException("Could not suspend native binding");
+                        } else if (!apply(bridge, mapping, value)) {
+                            throw new IllegalStateException("OneConfig rejected the shortcut");
+                        }
+                        applied.put(mapping, new Binding(nativeValue, value, gesture, action));
                     }
-                } else if (!apply(bridge, mapping, value)) {
+                    changed = true;
+                } catch (ReflectiveOperationException | LinkageError | RuntimeException failure) {
                     success = false;
-                    continue;
+                    // keep orig-key for retries, but never dispatch the prev profile's action.
+                    applied.put(mapping, new Binding(nativeValue, null, gesture, null));
+                    changed |= old == null || old.value() != null;
+                    try {
+                        if (!(boolean) unbind.invoke(bridge, mapping))
+                            failure.addSuppressed(new IllegalStateException("OneConfig refused to unbind the old key"));
+                    } catch (ReflectiveOperationException | LinkageError | RuntimeException cleanup) {
+                        failure.addSuppressed(cleanup);
+                    }
+                    if (old == null || old.value() != null)
+                        ErbiumLog.warn("Could not synchronize " + id + "; disabled Erbium dispatch and will retry", failure);
                 }
-                applied.put(mapping, new Binding(nativeValue, value, gesture, action));
-                changed = true;
             }
             if (success) {
                 previousMappings = mappings.clone();
                 previousOverrides = Map.copyOf(overrides);
                 previousGestures = Map.copyOf(gestures);
             } else {
+                previousOverrides = Map.copyOf(overrides);
+                previousGestures = Map.copyOf(gestures);
                 retryAfter = System.nanoTime() + 1_000_000_000L;
             }
         } catch (ClassNotFoundException ignored) {
