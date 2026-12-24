@@ -4,7 +4,9 @@
 package io.github.zct_studio.erbium.client;
 
 import io.github.zct_studio.erbium.api.KeyContext;
+import io.github.zct_studio.erbium.compats.create.CreateCompat;
 import io.github.zct_studio.erbium.compats.emi.EmiKeys;
+import io.github.zct_studio.erbium.compats.ponder.PonderCompat;
 import io.github.zct_studio.erbium.compats.muonium.MuoniumCompat;
 import io.github.zct_studio.erbium.compats.jei.JeiKeys;
 import io.github.zct_studio.erbium.compats.kuma.KumaKeys;
@@ -536,22 +538,18 @@ public final class ClientErbium {
             if (!InputDispatcher.matchesShortcut(binding.shortcut(), key, physicalKeys, held, strictOrder)) continue;
             if (!binding.id().startsWith("minecraft:")) return true;
             if (binding.gesture() != Gesture.SINGLE) return true;
-            boolean createKey = isCreateKey(binding.id().substring("minecraft:".length()));
-            if (!createKey && (binding.shortcut().size() != 1 || !binding.shortcut().modifiers().isEmpty())) return true;
-            KeyMapping mapping = KeyMappingMixin.erbium$all().get(binding.id().substring("minecraft:".length()));
+            var bindingId = binding.id().substring("minecraft:".length());
+            boolean pollsPhysicalInput = CreateCompat.pollsPhysicalInput(bindingId);
+            if (!pollsPhysicalInput && (binding.shortcut().size() != 1 || !binding.shortcut().modifiers().isEmpty())) return true;
+            KeyMapping mapping = KeyMappingMixin.erbium$all().get(bindingId);
             if (ModernUiCompat.isOpenCenter(mapping) && ModernUiCompat.available()) return true;
             if (MuoniumCompat.isManagedByErbium(mapping, isCustomVanilla(mapping))) return true;
             // An event-driven mod can match both the synthetic event and the physical override.
-            if (!createKey && binding.shortcut().size() == 1 && binding.shortcut().modifiers().isEmpty()
+            if (!pollsPhysicalInput && binding.shortcut().size() == 1 && binding.shortcut().modifiers().isEmpty()
                     && hasVanillaOverride(mapping) && !isVanillaMinecraftMapping(mapping)
                     && SyntheticInputBridge.supports(resolveSyntheticEventKey(mapping))) return true;
         }
         return false;
-    }
-
-    private static boolean isCreateKey(String name) {
-        return name.startsWith("create.keyinfo.") || name.startsWith("ponder.keyinfo.")
-            || name.startsWith("key.create.") || name.startsWith("key.ponder.");
     }
 
     private boolean hasEscapeChord() {
@@ -653,7 +651,7 @@ public final class ClientErbium {
         boolean customMatch = result.stream().anyMatch(binding ->
             InputDispatcher.matchesShortcut(binding.shortcut(), key, physicalKeys, held, strictOrder));
         for (VanillaInput input : candidates) {
-            if (!gameplay && (!input.custom() || !canTriggerGlobal(input.mapping(), active))) continue;
+            if (!gameplay && (!input.custom() || !canTriggerInScreen(input, active))) continue;
             boolean matches = InputDispatcher.matchesShortcut(input.shortcut(), key, physicalKeys, held, strictOrder);
             if (!matches && !preferLonger) continue;
             add(vanilla, input.ref(), input.shortcut(), new Action.KeyState(), null, input.mapping(), input.trigger());
@@ -1002,13 +1000,15 @@ public final class ClientErbium {
         };
     }
 
-    private boolean canTriggerGlobal(KeyMapping mapping, Screen active) {
+    private boolean canTriggerInScreen(VanillaInput input, Screen active) {
+        KeyMapping mapping = input.mapping();
         if (ModernUiCompat.isOpenCenter(mapping) && ModernUiCompat.available()) {
             return !(active instanceof ErbiumScreen) && ModernUiCompat.canOpen(active);
         }
         if (MuoniumCompat.isManagedByErbium(mapping, isCustomVanilla(mapping))) {
             return MuoniumCompat.canTrigger(mapping, minecraft, active);
         }
+        if (PonderCompat.canTriggerInScreen(mapping.getName(), input.trigger(), active)) return true;
         if (!isGlobalKey(mapping)) return false;
         if (!mapping.getName().equals("key.friends") || active == null) return true;
         if (active.getFocused() instanceof net.minecraft.client.gui.components.EditBox box && box.canConsumeInput()) return false;
@@ -1097,6 +1097,9 @@ public final class ClientErbium {
                     }
                 };
                 release = () -> {};
+            } else if (PonderCompat.isPonderKey(mapping.getName())) {
+                press = () -> PonderCompat.press(mapping);
+                release = () -> PonderCompat.release(mapping);
             } else if (isGlobalKey(mapping)) {
                 press = () -> triggerGlobal(mapping);
                 release = () -> {};
@@ -1247,14 +1250,7 @@ public final class ClientErbium {
         }
         syntheticRelease(mapping);
     }
-
-    /**
-     * Replays queued synthetic press/release events in their exact chronological order.
-     * When {@code passthroughKey} is non-null (the triggering key is not consumed and will pass
-     * through natively), an un-released press for that exact native key is skipped so native input
-     * does not double-fire, while any flushed delayed chords (including press+release pairs) still
-     * run in order.
-     */
+    
     private void flushPendingSynthetic(List<PendingSynthetic> events, String passthroughKey, long resetCount) {
         // A listener can open a screen and reset the bindings while this batch is replaying.
         for (int i = 0; i < events.size() && bindingResetCount == resetCount; i++) {
@@ -1273,8 +1269,7 @@ public final class ClientErbium {
 
     private boolean matchesPassthroughKey(KeyMapping mapping, String key) {
         if (key.equals(mapping.saveString())) return true;
-        // Create/Ponder read the physical code through their own compatibility hooks.
-        return isCreateKey(mapping.getName()) && hasVanillaOverride(mapping)
+        return CreateCompat.pollsPhysicalInput(mapping.getName()) && hasVanillaOverride(mapping)
             && key.equals(vanillaOverrideKey(mapping).getName());
     }
 
@@ -1290,12 +1285,6 @@ public final class ClientErbium {
         syntheticPress(target, false);
     }
 
-    /**
-     * Dispatches a synthetic press for non-vanilla mappings. If a mouse {@code Pre} listener cancels
-     * the press, {@code Post} is suppressed, no active synthetic press is recorded, and the mapping's
-     * {@code clickCount} increment is rolled back. The macro caller releases its own redirect
-     * reference on cancellation.
-     */
     private boolean syntheticPress(KeyMapping target, boolean redirected) {
         if (target == null || isVanillaMinecraftMapping(target)) return true;
         var outcome = syntheticInput.press(target, this::resolveSyntheticEventKey, syntheticDispatcher);
@@ -1461,59 +1450,20 @@ public final class ClientErbium {
         return liveShortcut("minecraft:" + mapping.getName(), null);
     }
 
-    private int lastKeyCode = -1;
-    private String lastKeyName;
-    private int lastKeyAction = -1;
-
-    public void recordKeyEvent(int keyCode, String keyName, int action) {
-        this.lastKeyCode = keyCode;
-        this.lastKeyName = keyName;
-        this.lastKeyAction = action;
-    }
-
-    public int legacyCreateBoundCode(KeyMapping mapping) {
-        Shortcut current = liveShortcut("minecraft:" + mapping.getName(), mappingShortcut(mapping, false));
-        if (current == null) return -1;
-        if (current.size() == 1 && current.modifiers().isEmpty()) {
-            return InputConstants.getKey(current.key()).getValue();
-        }
-        if (lastKeyName != null && lastKeyCode >= 0) {
-            if (lastKeyAction == InputConstants.RELEASE) {
-                if (current.keys().contains(lastKeyName) || isModifierInShortcut(current, lastKeyName)) {
-                    return lastKeyCode;
-                }
-            } else if (lastKeyAction == InputConstants.PRESS) {
-                //? if mc >= 1.21.9
-                if (matchesVanilla(mapping, lastKeyName, null)) return lastKeyCode;
-                //? else
-//?~                 if (matchesVanilla(mapping, lastKeyName, -1)) return lastKeyCode;
-                //? end
-            }
-        }
-        return -1;
-    }
-
-    private static boolean isModifierInShortcut(Shortcut shortcut, String keyName) {
-        return switch (keyName) {
-            case "key.keyboard.left.control", "key.keyboard.right.control" -> shortcut.modifiers().contains(Modifier.CTRL);
-            case "key.keyboard.left.shift", "key.keyboard.right.shift" -> shortcut.modifiers().contains(Modifier.SHIFT);
-            case "key.keyboard.left.alt", "key.keyboard.right.alt" -> shortcut.modifiers().contains(Modifier.ALT);
-            case "key.keyboard.left.win", "key.keyboard.right.win" -> shortcut.modifiers().contains(Modifier.SUPER);
-            default -> false;
-        };
+    public Shortcut effectiveVanillaShortcut(KeyMapping mapping) {
+        return liveShortcut("minecraft:" + mapping.getName(), mappingShortcut(mapping, false));
     }
 
     public boolean isVanillaShortcutHeld(KeyMapping mapping) {
         String id = "minecraft:" + mapping.getName();
-        Shortcut current = liveShortcut(id, mappingShortcut(mapping, false));
+        Shortcut current = effectiveVanillaShortcut(mapping);
         if (current == null) return false;
         if (liveGesture(id) != Gesture.SINGLE) return mapping.isDown();
         return isPhysicallyHeld(current);
     }
 
     public boolean isVanillaShortcutPhysicallyHeld(KeyMapping mapping) {
-        String id = "minecraft:" + mapping.getName();
-        Shortcut current = liveShortcut(id, mappingShortcut(mapping, false));
+        Shortcut current = effectiveVanillaShortcut(mapping);
         return current != null && isPhysicallyHeld(current);
     }
 
