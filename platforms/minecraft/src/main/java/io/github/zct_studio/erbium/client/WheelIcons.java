@@ -242,7 +242,7 @@ final class WheelIcons {
         loadedPacks = packs;
         icons.clear();
 
-        // Track distinct extensions seen for each base ID (<namespace>:erbium/<name>) to detect duplicates.
+        // Track distinct extensions seen for each base ID (<namespace>:<name>) to detect duplicates.
         Map<String, Set<String>> seenFiles = new LinkedHashMap<>();
         Map<String, String> namespaceById = new LinkedHashMap<>();
         Map<String, IoSupplier<InputStream>> chosenSupplier = new TreeMap<>();
@@ -260,17 +260,22 @@ final class WheelIcons {
 //?~                         collectResource(discovered, args[0].toString(), input);
 //?~                         return null;
 //?~                     });
-//?~                 pack.listResources(PackType.CLIENT_RESOURCES, namespace, "erbium", output);
+//?~                 pack.listResources(PackType.CLIENT_RESOURCES, namespace, "erbium/icons", output);
 //? else
-                pack.listResources(PackType.CLIENT_RESOURCES, namespace, "erbium",
+                pack.listResources(PackType.CLIENT_RESOURCES, namespace, "erbium/icons",
                     (id, input) -> collectResource(discovered, id.toString(), input));
 //? end
+                String expectedPrefix = namespace + ":erbium/icons/";
                 for (var entry : discovered.entrySet()) {
                     String fullId = entry.getKey();
+                    if (!fullId.startsWith(expectedPrefix)) continue;
                     String ext = supportedExtension(fullId);
                     if (ext == null) continue;
-                    String baseId = fullId.substring(0, fullId.length() - ext.length());
-                    String fileName = baseId.substring(baseId.lastIndexOf('/') + 1) + ext;
+                    String relPath = fullId.substring(expectedPrefix.length(), fullId.length() - ext.length());
+                    if (relPath.isEmpty()) continue;
+                    String baseId = namespace + ":" + relPath;
+                    int lastSlash = relPath.lastIndexOf('/');
+                    String fileName = (lastSlash >= 0 ? relPath.substring(lastSlash + 1) : relPath) + ext;
                     seenFiles.computeIfAbsent(baseId, ignored -> new LinkedHashSet<>()).add(fileName);
                     namespaceById.put(baseId, namespace);
                     chosenSupplier.put(baseId, entry.getValue());
