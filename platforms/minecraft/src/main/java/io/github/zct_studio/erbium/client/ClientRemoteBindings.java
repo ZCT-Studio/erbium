@@ -25,6 +25,7 @@ import java.util.concurrent.Executors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.locale.Language;
 import net.minecraft.network.Connection;
 //? if mc >= 1.20.2
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
@@ -62,6 +63,9 @@ public final class ClientRemoteBindings {
     private int revision;
     private int localRevision = -1;
     private boolean browsingLocal;
+    private List<Definition> localLocalized;
+    private int localLocalizedRevision = -1;
+    private Language localLocalizedLanguage;
     private byte[] download;
     private int downloaded;
 
@@ -73,9 +77,31 @@ public final class ClientRemoteBindings {
     boolean available() { return connection != null && connection.isConnected() && fingerprint != null; }
     List<Definition> definitions() {
         updateLocalView();
-        List<Definition> visible = browsingLocal ? RemoteBindings.INSTANCE.definitions()
+        List<Definition> visible = browsingLocal ? localizedLocalDefinitions()
             : available() ? definitions : List.of();
         return visible.stream().filter(d -> !client.hasLocalBinding(d.key())).toList();
+    }
+
+    private List<Definition> localizedLocalDefinitions() {
+        var lang = Language.getInstance();
+        int current = RemoteBindings.INSTANCE.revision();
+        if (localLocalized != null && localLocalizedRevision == current && localLocalizedLanguage == lang) {
+            return localLocalized;
+        }
+        localLocalized = RemoteBindings.INSTANCE.definitions().stream().map(definition -> new Definition(
+            definition.owner(),
+            definition.id(),
+            lang.getOrDefault(definition.name()),
+            lang.getOrDefault(definition.category()),
+            definition.defaultShortcut(),
+            definition.defaultTrigger(),
+            definition.kind(),
+            definition.action(),
+            definition.context()
+        )).toList();
+        localLocalizedRevision = current;
+        localLocalizedLanguage = lang;
+        return localLocalized;
     }
     private boolean pendingPlayReview;
     private java.lang.ref.WeakReference<Connection> extendedOfferSource;
@@ -86,6 +112,9 @@ public final class ClientRemoteBindings {
     }
 
     private void updateLocalView() {
+        if (connection != null && !connection.isConnected()) {
+            close(connection);
+        }
         boolean local = connection == null && minecraft.level == null && minecraft.getConnection() == null;
         if (local != browsingLocal) {
             browsingLocal = local;

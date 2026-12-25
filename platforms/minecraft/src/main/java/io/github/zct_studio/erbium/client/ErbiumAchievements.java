@@ -4,6 +4,7 @@
 package io.github.zct_studio.erbium.client;
 
 import io.github.zct_studio.erbium.api.Shortcut;
+import io.github.zct_studio.erbium.client.themes.ErbiumThemes;
 import java.time.LocalDate;
 import java.time.Month;
 import java.util.ArrayList;
@@ -48,7 +49,7 @@ final class ErbiumAchievements {
         ErbiumAchievement.Rarity.LEGENDARY,
         ErbiumAchievement.DEFAULT_TITLE_COLOR,
         ErbiumAchievement.Icon.CHRISTMAS_TREE,
-        ErbiumThemes.CHRISTMAS_2026.id(),
+        ErbiumThemes.CHRISTMAS_ANNUAL.id(),
         LocalDate.of(2026, Month.DECEMBER, 25)
     );
 

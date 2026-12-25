@@ -18,7 +18,17 @@ import java.util.function.LongConsumer;
 import java.util.function.Predicate;
 
 public final class InputDispatcher {
-    public enum Gesture { SINGLE, DOUBLE, HOLD, RELEASE, CHANGE }
+    public enum Gesture {
+        SINGLE, DOUBLE, HOLD, RELEASE, CHANGE, WHEEL, WHEEL_DEFAULT;
+
+        public boolean isWheel() { return this == WHEEL || this == WHEEL_DEFAULT; }
+    }
+
+    public interface WheelListener {
+        void open(Shortcut shortcut, List<Binding> bindings);
+        void commit(Shortcut shortcut);
+        void cancel();
+    }
     public static final long DOUBLE_MS = 250;
     public static final long HOLD_MS = 400;
     public static final int CHORD_MS = 80;
@@ -46,13 +56,18 @@ public final class InputDispatcher {
 
     /** onActivation receives the input sequence number even when a gesture delays the press callback. */
     public record Binding(String id, Shortcut shortcut, Gesture gesture, Runnable press, Runnable release,
-                          LongConsumer onActivation) {
+                          LongConsumer onActivation, long doubleMs, long holdMs) {
         public Binding(String id, Shortcut shortcut, Runnable press, Runnable release) {
             this(id, shortcut, Gesture.SINGLE, press, release);
         }
 
         public Binding(String id, Shortcut shortcut, Gesture gesture, Runnable press, Runnable release) {
-            this(id, shortcut, gesture, press, release, order -> {});
+            this(id, shortcut, gesture, press, release, order -> {}, -1, -1);
+        }
+
+        public Binding(String id, Shortcut shortcut, Gesture gesture, Runnable press, Runnable release,
+                       LongConsumer onActivation) {
+            this(id, shortcut, gesture, press, release, onActivation, -1, -1);
         }
 
         public Binding {
@@ -110,7 +125,9 @@ public final class InputDispatcher {
         final long start;
         final long order;
         boolean fired;
+        boolean wheelOpened;
         boolean firstTap;
+        long wheelHoldMs = -1;
         long waitUntil;
         Long releasedAt;
 
@@ -127,12 +144,24 @@ public final class InputDispatcher {
         }
     }
 
+    private record Tap(long timestamp, long expiresAt) {}
+
     private long nextOrder;
     private final Map<String, Activation> active = new LinkedHashMap<>();
     private final List<Activation> releasedWaiting = new ArrayList<>();
-    private final Map<String, Long> taps = new HashMap<>();
+    private final Map<String, Tap> taps = new HashMap<>();
     private final Set<String> reserved = new java.util.HashSet<>();
     private final Set<String> compatibilityKeys = new LinkedHashSet<>();
+    private WheelListener wheelListener;
+    private Shortcut openWheelShortcut;
+
+    public void setWheelListener(WheelListener listener) {
+        this.wheelListener = listener;
+    }
+
+    public boolean isWheelOpen() {
+        return openWheelShortcut != null;
+    }
 
     public boolean press(String key, Set<Modifier> modifiers, Shortcut manager, Runnable open, List<Binding> bindings) {
         compatibilityKeys.add(key);
@@ -166,6 +195,79 @@ public final class InputDispatcher {
                 action.waitUntil = timestamp + chordMs;
             } else begin(action);
         }
+        assignWheelHoldThresholds();
+        tryOpenInstantWheel();
+        return true;
+    }
+
+    private void assignWheelHoldThresholds() {
+        for (Activation action : active.values()) {
+            if (!action.binding.gesture().isWheel()) continue;
+            Shortcut trigger = action.binding.shortcut();
+            long groupHold = Long.MAX_VALUE;
+            for (Activation candidate : active.values()) {
+                if (candidate.binding.gesture().isWheel()
+                        && BindingConflict.sameShortcut(candidate.binding.shortcut(), trigger, strictOrder)) {
+                    groupHold = Math.min(groupHold, effectiveHoldMs(candidate.binding));
+                }
+            }
+            if (groupHold == Long.MAX_VALUE) continue;
+            for (Activation candidate : active.values()) {
+                Gesture g = candidate.binding.gesture();
+                if ((g.isWheel() || g == Gesture.RELEASE)
+                        && BindingConflict.sameShortcut(candidate.binding.shortcut(), trigger, strictOrder)) {
+                    candidate.wheelHoldMs = groupHold;
+                }
+            }
+        }
+    }
+
+    private void tryOpenInstantWheel() {
+        if (openWheelShortcut != null) return;
+        for (Activation action : List.copyOf(active.values())) {
+            if (action.waitUntil != 0 || action.wheelOpened || !action.binding.gesture().isWheel()) continue;
+            Shortcut trigger = action.binding.shortcut();
+            boolean hasShortTap = false;
+            List<Binding> wheelBindings = new ArrayList<>();
+            for (Activation candidate : active.values()) {
+                if (candidate.waitUntil == 0
+                        && BindingConflict.sameShortcut(candidate.binding.shortcut(), trigger, strictOrder)) {
+                    Gesture g = candidate.binding.gesture();
+                    if (g == Gesture.WHEEL_DEFAULT || g == Gesture.RELEASE) hasShortTap = true;
+                    if (g.isWheel()) wheelBindings.add(candidate.binding);
+                }
+            }
+            if (!hasShortTap && !wheelBindings.isEmpty()) {
+                for (Activation candidate : active.values()) {
+                    if (candidate.waitUntil == 0 && candidate.binding.gesture().isWheel()
+                            && BindingConflict.sameShortcut(candidate.binding.shortcut(), trigger, strictOrder)) {
+                        candidate.wheelOpened = true;
+                    }
+                }
+                openWheelShortcut = trigger;
+                if (wheelListener != null) wheelListener.open(trigger, List.copyOf(wheelBindings));
+                return;
+            }
+        }
+    }
+
+    public boolean commitOpenWheel() {
+        if (openWheelShortcut == null) return false;
+        Shortcut closing = openWheelShortcut;
+        openWheelShortcut = null;
+        active.values().removeIf(a -> a.binding.gesture().isWheel()
+            && BindingConflict.sameShortcut(a.binding.shortcut(), closing, strictOrder));
+        if (wheelListener != null) wheelListener.commit(closing);
+        return true;
+    }
+
+    public boolean cancelOpenWheel() {
+        if (openWheelShortcut == null) return false;
+        Shortcut closing = openWheelShortcut;
+        openWheelShortcut = null;
+        active.values().removeIf(a -> a.binding.gesture().isWheel()
+            && BindingConflict.sameShortcut(a.binding.shortcut(), closing, strictOrder));
+        if (wheelListener != null) wheelListener.cancel();
         return true;
     }
 
@@ -265,27 +367,56 @@ public final class InputDispatcher {
         };
     }
 
+    private long effectiveDoubleMs(Binding binding) {
+        return binding.doubleMs() > 0 ? binding.doubleMs() : doubleMs;
+    }
+
+    private long effectiveHoldMs(Binding binding) {
+        return binding.holdMs() > 0 ? binding.holdMs() : holdMs;
+    }
+
     private void begin(Activation action) {
         switch (action.binding.gesture()) {
             case SINGLE, CHANGE -> action.fire();
             case DOUBLE -> {
-                Long first = taps.remove(action.binding.id());
-                if (first != null && action.start - first <= doubleMs) action.fire();
+                Tap first = taps.remove(action.binding.id());
+                if (first != null && action.start - first.timestamp() <= effectiveDoubleMs(action.binding)) action.fire();
                 else action.firstTap = true;
             }
-            case HOLD, RELEASE -> { }
+            case HOLD, RELEASE, WHEEL, WHEEL_DEFAULT -> { }
         }
     }
 
     private void finish(Activation action, long timestamp) {
         active.remove(action.binding.id(), action);
-        if (!action.fired && action.binding.gesture() == Gesture.HOLD && timestamp - action.start >= holdMs) action.fire();
+        if (action.binding.gesture().isWheel()) {
+            if (action.wheelOpened) {
+                if (openWheelShortcut != null
+                        && BindingConflict.sameShortcut(openWheelShortcut, action.binding.shortcut(), strictOrder)) {
+                    Shortcut closing = openWheelShortcut;
+                    openWheelShortcut = null;
+                    if (wheelListener != null) wheelListener.commit(closing);
+                }
+            } else if (action.binding.gesture() == Gesture.WHEEL_DEFAULT
+                    && timestamp - action.start < (action.wheelHoldMs > 0 ? action.wheelHoldMs : effectiveHoldMs(action.binding))) {
+                action.fire();
+                action.binding.release().run();
+            }
+            return;
+        }
+        if (!action.fired && action.binding.gesture() == Gesture.HOLD && timestamp - action.start >= effectiveHoldMs(action.binding)) action.fire();
         if (action.fired) action.binding.release().run();
-        if (action.binding.gesture() == Gesture.RELEASE || action.binding.gesture() == Gesture.CHANGE) {
+        boolean wheelSuppressed = action.wheelOpened
+            || (action.wheelHoldMs > 0 && timestamp - action.start >= action.wheelHoldMs);
+        if ((action.binding.gesture() == Gesture.RELEASE && !wheelSuppressed)
+                || action.binding.gesture() == Gesture.CHANGE) {
             action.fire();
             action.binding.release().run();
         }
-        if (action.firstTap && timestamp - action.start <= doubleMs) taps.put(action.binding.id(), timestamp);
+        long doubleWindow = effectiveDoubleMs(action.binding);
+        if (action.firstTap && timestamp - action.start <= doubleWindow) {
+            taps.put(action.binding.id(), new Tap(timestamp, timestamp + doubleWindow));
+        }
     }
 
     private void resolveWaiting(long timestamp) {
@@ -294,11 +425,14 @@ public final class InputDispatcher {
             begin(action);
             finish(action, action.releasedAt);
         }
+        boolean resolved = false;
         for (Activation action : List.copyOf(active.values())) {
             if (action.waitUntil == 0 || action.waitUntil > timestamp || active.get(action.binding.id()) != action) continue;
             action.waitUntil = 0;
             begin(action);
+            resolved = true;
         }
+        if (resolved) tryOpenInstantWheel();
     }
 
     public boolean hasWaitingBinding(String key, Set<String> held, Set<Modifier> modifiers) {
@@ -331,10 +465,32 @@ public final class InputDispatcher {
 
     public void tick(long timestamp) {
         resolveWaiting(timestamp);
-        taps.values().removeIf(first -> timestamp - first > doubleMs);
+        taps.values().removeIf(tap -> timestamp > tap.expiresAt());
         for (Activation action : List.copyOf(active.values())) {
-            if (action.waitUntil == 0 && !action.fired && action.binding.gesture() == Gesture.HOLD && timestamp - action.start >= holdMs)
+            if (action.waitUntil == 0 && !action.fired && action.binding.gesture() == Gesture.HOLD
+                    && timestamp - action.start >= effectiveHoldMs(action.binding)) {
                 action.fire();
+            } else if (openWheelShortcut == null && action.waitUntil == 0 && !action.wheelOpened
+                    && action.binding.gesture().isWheel()
+                    && timestamp - action.start >= (action.wheelHoldMs > 0 ? action.wheelHoldMs : effectiveHoldMs(action.binding))) {
+                Shortcut trigger = action.binding.shortcut();
+                List<Binding> wheelBindings = new ArrayList<>();
+                for (Activation candidate : active.values()) {
+                    if (candidate.waitUntil == 0
+                            && BindingConflict.sameShortcut(candidate.binding.shortcut(), trigger, strictOrder)) {
+                        if (candidate.binding.gesture().isWheel()) {
+                            candidate.wheelOpened = true;
+                            wheelBindings.add(candidate.binding);
+                        } else if (candidate.binding.gesture() == Gesture.RELEASE) {
+                            candidate.wheelOpened = true;
+                        }
+                    }
+                }
+                if (!wheelBindings.isEmpty()) {
+                    openWheelShortcut = trigger;
+                    if (wheelListener != null) wheelListener.open(trigger, List.copyOf(wheelBindings));
+                }
+            }
         }
     }
 
@@ -345,6 +501,10 @@ public final class InputDispatcher {
         reserved.clear();
         compatibilityKeys.clear();
         taps.clear();
+        if (openWheelShortcut != null) {
+            openWheelShortcut = null;
+            if (wheelListener != null) wheelListener.cancel();
+        }
         for (Activation action : actions) if (action.fired) action.binding.release().run();
     }
 

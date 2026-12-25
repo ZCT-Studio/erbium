@@ -21,6 +21,8 @@ import io.github.zct_studio.erbium.api.Shortcut.Modifier;
 import io.github.zct_studio.erbium.api.CBindingHandle;
 import io.github.zct_studio.erbium.api.Erbium;
 import io.github.zct_studio.erbium.client.ClientConfig.BindingKind;
+import io.github.zct_studio.erbium.client.themes.ErbiumTheme;
+import io.github.zct_studio.erbium.client.themes.ErbiumThemes;
 import io.github.zct_studio.erbium.core.Action;
 import io.github.zct_studio.erbium.core.BindingConflict;
 import io.github.zct_studio.erbium.core.ExternalBindings;
@@ -40,6 +42,11 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+//? if mc >= 26
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+//? else
+//?~ import net.minecraft.client.gui.GuiGraphics;
+//? end
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.components.toasts.SystemToast;
@@ -177,6 +184,7 @@ public final class ClientErbium {
         boolean isExternalLibrary() { return malilib != null || rei != null || ref.startsWith("ipn:") || ref.startsWith("emi:"); }
         boolean isReadOnly() { return ref.equals(SCREEN_VANILLA_CONTROLS); }
         boolean hasFixedTrigger() { return ref.startsWith(PROFILE_SHORTCUT_PREFIX) || ref.startsWith("erbium:") || ref.startsWith("ipn:") || ref.startsWith("emi:"); }
+        boolean supportsWheel() { return !hasFixedTrigger() && !ref.startsWith("minecraft:key.debug."); }
         String externalProvider() {
             if (malilib != null) return MaLiLibKeys.providerName();
             if (rei != null) return "REI";
@@ -213,6 +221,10 @@ public final class ClientErbium {
     private final Map<String, ProfileShortcut> profileShortcuts = new LinkedHashMap<>();
     private final ClientRemoteBindings remote;
     private final KeyContexts keyContexts;
+    private final WheelIcons wheelIcons;
+    private final WheelOverlay wheelOverlay = new WheelOverlay();
+    private final Set<String> wheelConsumedButtons = new java.util.HashSet<>();
+    private Runnable pendingWheelRelease;
     private final ExternalBindings external;
     private final InputDispatcher dispatcher = new InputDispatcher();
     private final InputDispatcher.LatestPress profilePresses = dispatcher.latestPress(profileShortcuts::containsKey);
@@ -249,7 +261,45 @@ public final class ClientErbium {
         remote = new ClientRemoteBindings(minecraft, this);
         external = new ExternalBindings(() -> minecraft.player == null ? null : minecraft.player.getUUID());
         keyContexts = new KeyContexts(minecraft);
+        wheelIcons = new WheelIcons(minecraft);
         config = new ClientConfig(minecraft.gameDirectory.toPath());
+        dispatcher.setWheelListener(new InputDispatcher.WheelListener() {
+            @Override public void open(Shortcut shortcut, List<InputDispatcher.Binding> bindings) {
+                if (currentScreen() != null || minecraft.player == null) return;
+                Map<String, Row> rowByRef = new HashMap<>();
+                for (Row r : rows(true)) rowByRef.putIfAbsent(r.ref(), r);
+                for (Row r : remoteRows()) rowByRef.putIfAbsent(r.ref(), r);
+                List<WheelOverlay.Entry> items = new ArrayList<>(bindings.size());
+                for (InputDispatcher.Binding b : bindings) {
+                    Row r = rowByRef.get(b.id());
+                    String customName = config.wheelName(b.id());
+                    String iconId = config.wheelIcon(b.id());
+                    String name = !customName.isEmpty() ? customName
+                        : (iconId != null && !iconId.isEmpty() && config.wheelName(b.id()).isEmpty() ? (r != null ? r.name() : b.id()) : (r != null ? r.name() : b.id()));
+                    String category = r != null ? r.category() : "";
+                    items.add(new WheelOverlay.Entry(b.id(), name, category, iconId, b.gesture() == Gesture.WHEEL_DEFAULT, b));
+                }
+                items.sort(java.util.Comparator.comparingInt(e -> config.wheelOrder(e.ref())));
+                wheelOverlay.open(items);
+            }
+
+            @Override public void commit(Shortcut shortcut) {
+                WheelOverlay.Entry chosen = wheelOverlay.commit();
+                if (chosen != null) {
+                    if (pendingWheelRelease != null) {
+                        Runnable prev = pendingWheelRelease;
+                        pendingWheelRelease = null;
+                        prev.run();
+                    }
+                    chosen.binding().press().run();
+                    pendingWheelRelease = chosen.binding().release();
+                }
+            }
+
+            @Override public void cancel() {
+                wheelOverlay.cancel();
+            }
+        });
         thirdParty = new ThirdPartyProfiles(config);
         profiles = new ProfileLibrary(config, minecraft.gameDirectory.toPath(), minecraft.getUser().getName());
         reloadProfileShortcuts();
@@ -418,6 +468,7 @@ public final class ClientErbium {
         "key.mouse.scroll.left", "key.mouse.scroll.right");
 
     public boolean scrollInput(double horizontal, double vertical) {
+        if (wheelOverlay.isOpen()) return wheelOverlay.onScroll(vertical);
         if (horizontal == 0 && vertical == 0) return false;
         String key = Math.abs(vertical) >= Math.abs(horizontal)
             ? WHEEL_KEYS.get(vertical > 0 ? 0 : 1) : WHEEL_KEYS.get(horizontal < 0 ? 2 : 3);
@@ -612,19 +663,34 @@ public final class ClientErbium {
             Shortcut nativeBinding = MuoniumCompat.effectiveNativeShortcut(mapping,
                 ModernUiCompat.effectiveNativeShortcut(mapping, mappingShortcut(mapping, false)), false);
             Shortcut current = oneConfig.dispatches(mapping) ? oneConfig.shortcut(mapping) : liveShortcut(ref, nativeBinding);
-            if (current == null) continue;
-            boolean custom = isCustomVanilla(mapping)
-                || (ModernUiCompat.isOpenCenter(mapping) && ModernUiCompat.available())
-                || (MuoniumCompat.isQuickSearch(mapping) && MuoniumCompat.available());
-            var binding = new VanillaInput(mapping, ref, current, trigger, custom);
-            Set<String> keys = new HashSet<>(current.keys());
-            if (!current.modifiers().isEmpty()) {
-                var held = Set.copyOf(current.keys());
-                for (String modifier : MODIFIER_KEYS) {
-                    if (current.matches(modifier, held, current.modifiers())) keys.add(modifier);
+            if (current != null) {
+                boolean custom = isCustomVanilla(mapping)
+                    || (ModernUiCompat.isOpenCenter(mapping) && ModernUiCompat.available())
+                    || (MuoniumCompat.isQuickSearch(mapping) && MuoniumCompat.available());
+                var binding = new VanillaInput(mapping, ref, current, trigger, custom);
+                Set<String> keys = new HashSet<>(current.keys());
+                if (!current.modifiers().isEmpty()) {
+                    var held = Set.copyOf(current.keys());
+                    for (String modifier : MODIFIER_KEYS) {
+                        if (current.matches(modifier, held, current.modifiers())) keys.add(modifier);
+                    }
                 }
+                for (String key : keys) inputIndex.computeIfAbsent(key, ignored -> new ArrayList<>()).add(binding);
             }
-            for (String key : keys) inputIndex.computeIfAbsent(key, ignored -> new ArrayList<>()).add(binding);
+            List<ClientConfig.SubBinding> subs = config.subBindings(ref);
+            for (int si = 0; si < subs.size(); si++) {
+                ClientConfig.SubBinding sub = subs.get(si);
+                if (sub.shortcut() == null) continue;
+                var subBinding = new VanillaInput(mapping, ref + "#sub:" + si, sub.shortcut(), sub.gesture(), true);
+                Set<String> subKeys = new HashSet<>(sub.shortcut().keys());
+                if (!sub.shortcut().modifiers().isEmpty()) {
+                    var held = Set.copyOf(sub.shortcut().keys());
+                    for (String modifier : MODIFIER_KEYS) {
+                        if (sub.shortcut().matches(modifier, held, sub.shortcut().modifiers())) subKeys.add(modifier);
+                    }
+                }
+                for (String key : subKeys) inputIndex.computeIfAbsent(key, ignored -> new ArrayList<>()).add(subBinding);
+            }
         }
     }
 
@@ -677,6 +743,8 @@ public final class ClientErbium {
     private List<ExternalBindings.Entry> indexedExternal = List.of();
     private int indexedRemoteRevision = -1;
     private boolean indexedRemoteActive;
+    private int settingsRevision;
+    private int indexedSettingsRevision = -1;
     private final Map<String, List<InputDispatcher.Binding>> customIndex = new HashMap<>();
 
     private List<InputDispatcher.Binding> customCandidates(String key) {
@@ -685,19 +753,20 @@ public final class ClientErbium {
         boolean remoteActive = remote.active();
         int revision = remote.revision();
         if (values != indexedConfig || entries != indexedExternal || revision != indexedRemoteRevision
-                || remoteActive != indexedRemoteActive) {
+                || remoteActive != indexedRemoteActive || settingsRevision != indexedSettingsRevision) {
             indexedConfig = values;
             indexedExternal = entries;
             indexedRemoteRevision = revision;
             indexedRemoteActive = remoteActive;
+            indexedSettingsRevision = settingsRevision;
             customIndex.clear();
             var bindings = new ArrayList<InputDispatcher.Binding>();
             if (remoteActive) addRemoteBindings(bindings);
             for (var binding : entries) {
                 String ref = "external:" + binding.id();
                 var shortcut = liveShortcut(ref, binding.defaultShortcut());
-                if (shortcut == null) continue;
                 if (profileShortcuts.containsKey(ref)) {
+                    if (shortcut == null) continue;
                     var state = binding.state();
                     Runnable onPress = ErbiumAchievements.tracksTrigger(shortcut) ? () -> {
                         ErbiumAchievements.checkShortcutTriggered(this, shortcut);
@@ -708,13 +777,18 @@ public final class ClientErbium {
                             if (state.consumeClicks() > 0) profilePresses.offer(ref, order);
                         }));
                 } else {
-                    add(bindings, ref, shortcut, binding.action(), binding.state(), null,
-                        liveGesture(ref, binding.defaultGesture()));
+                    if (shortcut != null) {
+                        add(bindings, ref, shortcut, binding.action(), binding.state(), null,
+                            liveGesture(ref, binding.defaultGesture()));
+                    }
+                    addSubCustomBindings(bindings, ref, binding.action(), binding.state());
                 }
             }
             for (var user : values.users()) {
-                if (user.shortcut() != null && user.action() != null) {
-                    add(bindings, "user:" + user.id(), user.shortcut(), user.action(), null, null);
+                if (user.action() != null) {
+                    String ref = "user:" + user.id();
+                    if (user.shortcut() != null) add(bindings, ref, user.shortcut(), user.action(), null, null);
+                    addSubCustomBindings(bindings, ref, user.action(), null);
                 }
             }
             for (var binding : bindings) {
@@ -736,20 +810,49 @@ public final class ClientErbium {
         for (var definition : remote.definitions()) {
             if (!remote.selected(definition.key())) continue;
             var shortcut = remote.shortcut(definition);
-            if (shortcut == null) continue;
             var gesture = remote.gesture(definition);
             String ref = "remote:" + definition.key();
+            List<ClientConfig.SubBinding> subs = config.subBindings(ref);
             switch (definition.kind()) {
                 case CALLBACK -> {
-                    Runnable onPress = ErbiumAchievements.tracksTrigger(shortcut) ? () -> {
-                        ErbiumAchievements.checkShortcutTriggered(this, shortcut);
-                        remote.input(definition.key(), true);
-                    } : () -> remote.input(definition.key(), true);
-                    result.add(new InputDispatcher.Binding(ref, shortcut, gesture,
-                        onPress, () -> remote.input(definition.key(), false)));
+                    if (shortcut != null) {
+                        Runnable onPress = ErbiumAchievements.tracksTrigger(shortcut) ? () -> {
+                            ErbiumAchievements.checkShortcutTriggered(this, shortcut);
+                            remote.input(definition.key(), true);
+                        } : () -> remote.input(definition.key(), true);
+                        result.add(new InputDispatcher.Binding(ref, shortcut, gesture,
+                            onPress, () -> remote.input(definition.key(), false),
+                            order -> {}, config.bindingDoubleMs(ref), config.bindingHoldMs(ref)));
+                    }
+                    for (int si = 0; si < subs.size(); si++) {
+                        ClientConfig.SubBinding sub = subs.get(si);
+                        if (sub.shortcut() == null) continue;
+                        Runnable subPress = ErbiumAchievements.tracksTrigger(sub.shortcut()) ? () -> {
+                            ErbiumAchievements.checkShortcutTriggered(this, sub.shortcut());
+                            remote.input(definition.key(), true);
+                        } : () -> remote.input(definition.key(), true);
+                        result.add(new InputDispatcher.Binding(ref + "#sub:" + si, sub.shortcut(), sub.gesture(),
+                            subPress, () -> remote.input(definition.key(), false)));
+                    }
                 }
-                case COMMAND -> add(result, ref, shortcut, new Action.Command(definition.action().substring(1)), null, null, gesture);
-                case REDIRECT -> add(result, ref, shortcut, new Action.Macro(definition.action()), null, null, gesture);
+                case COMMAND -> {
+                    var command = new Action.Command(definition.action().substring(1));
+                    if (shortcut != null) add(result, ref, shortcut, command, null, null, gesture);
+                    for (int si = 0; si < subs.size(); si++) {
+                        ClientConfig.SubBinding sub = subs.get(si);
+                        if (sub.shortcut() == null) continue;
+                        add(result, ref + "#sub:" + si, sub.shortcut(), command, null, null, sub.gesture());
+                    }
+                }
+                case REDIRECT -> {
+                    var macro = new Action.Macro(definition.action());
+                    if (shortcut != null) add(result, ref, shortcut, macro, null, null, gesture);
+                    for (int si = 0; si < subs.size(); si++) {
+                        ClientConfig.SubBinding sub = subs.get(si);
+                        if (sub.shortcut() == null) continue;
+                        add(result, ref + "#sub:" + si, sub.shortcut(), macro, null, null, sub.gesture());
+                    }
+                }
             }
         }
     }
@@ -1128,7 +1231,18 @@ public final class ClientErbium {
             ErbiumAchievements.checkShortcutTriggered(this, shortcut);
             basePress.run();
         } : basePress;
-        result.add(new InputDispatcher.Binding(id, shortcut, trigger, onPress, release));
+        boolean isSub = id.contains("#sub:");
+        long dMs = isSub ? -1 : config.bindingDoubleMs(id);
+        long hMs = isSub ? -1 : config.bindingHoldMs(id);
+        result.add(new InputDispatcher.Binding(id, shortcut, trigger, onPress, release, order -> {}, dMs, hMs));
+    }
+
+    private void addSubCustomBindings(List<InputDispatcher.Binding> result, String ref, Action action, ExternalBindings.State state) {
+        List<ClientConfig.SubBinding> subs = config.subBindings(ref);
+        for (int i = 0; i < subs.size(); i++) {
+            ClientConfig.SubBinding sub = subs.get(i);
+            if (sub.shortcut() != null) add(result, ref + "#sub:" + i, sub.shortcut(), action, state, null, sub.gesture());
+        }
     }
 
     private static List<String> macroTargets(Shortcut shortcut) {
@@ -1371,6 +1485,11 @@ public final class ClientErbium {
     }
 
     public void tick() {
+        if (pendingWheelRelease != null) {
+            Runnable release = pendingWheelRelease;
+            pendingWheelRelease = null;
+            release.run();
+        }
         if (minecraft.options != null) {
             initializeThirdParty();
             syncOneConfig();
@@ -1792,10 +1911,20 @@ public final class ClientErbium {
     }
 
     void saveGesture(Row row) throws IOException {
+        Gesture[] uiCycle = row.supportsWheel()
+            ? new Gesture[] { Gesture.SINGLE, Gesture.DOUBLE, Gesture.HOLD, Gesture.RELEASE, Gesture.CHANGE, Gesture.WHEEL }
+            : new Gesture[] { Gesture.SINGLE, Gesture.DOUBLE, Gesture.HOLD, Gesture.RELEASE, Gesture.CHANGE };
+        Gesture cur = row.gesture() == Gesture.WHEEL_DEFAULT ? Gesture.WHEEL : row.gesture();
+        int idx = 0;
+        for (int i = 0; i < uiCycle.length; i++) if (uiCycle[i] == cur) { idx = i; break; }
+        saveGesture(row, uiCycle[(idx + 1) % uiCycle.length]);
+    }
+
+    void saveGesture(Row row, Gesture target) throws IOException {
         if (row.hasFixedTrigger()) return;
+        if (target.isWheel() && !row.supportsWheel()) return;
         if (row.ref().startsWith("remote:")) {
-            Gesture next = Gesture.values()[(row.gesture().ordinal() + 1) % Gesture.values().length];
-            remote.editGesture(row.ref().substring("remote:".length()), next, row.defaultGesture());
+            remote.editGesture(row.ref().substring("remote:".length()), target, row.defaultGesture());
             resetBindings();
             return;
         }
@@ -1807,11 +1936,23 @@ public final class ClientErbium {
         if (row.rei() != null || row.kuma() != null || row.ref().startsWith("ipn:")) return;
         var current = config.values();
         var gestures = new LinkedHashMap<>(current.gestures());
-        Gesture next = Gesture.values()[(row.gesture().ordinal() + 1) % Gesture.values().length];
-        if (next == row.defaultGesture() && !config.defaults().gestures().containsKey(row.ref())) gestures.remove(row.ref());
-        else gestures.put(row.ref(), next);
+        if (target == row.defaultGesture() && !config.defaults().gestures().containsKey(row.ref())) gestures.remove(row.ref());
+        else gestures.put(row.ref(), target);
         config.save(new ClientConfig.Values(current.manager(), current.users(), current.overrides(), gestures, current.conflicts()));
         resetBindings();
+    }
+
+    void setWheelDefault(Row row, List<Row> sameShortcutWheelRows, boolean makeDefault) throws IOException {
+        if (makeDefault) {
+            for (Row other : sameShortcutWheelRows) {
+                if (!other.ref().equals(row.ref()) && other.gesture() == Gesture.WHEEL_DEFAULT) {
+                    saveGesture(other, Gesture.WHEEL);
+                }
+            }
+            saveGesture(row, Gesture.WHEEL_DEFAULT);
+        } else {
+            saveGesture(row, Gesture.WHEEL);
+        }
     }
 
     private static String profileShortcutPath(ProfileLibrary.Card card) {
@@ -1968,6 +2109,70 @@ public final class ClientErbium {
     void setThemeDecorations(boolean value) throws IOException { config.setThemeDecorations(value); }
     boolean tooltipShowBindings() { return config.tooltipShowBindings(); }
     void setTooltipShowBindings(boolean value) throws IOException { config.setTooltipShowBindings(value); }
+    WheelIcons wheelIcons() { return wheelIcons; }
+    String wheelIcon(String ref) { return config.wheelIcon(ref); }
+    void setWheelIcon(String ref, String iconId) throws IOException { config.setWheelIcon(ref, iconId); }
+    String wheelName(String ref) { return config.wheelName(ref); }
+    void setWheelName(String ref, String name) throws IOException { config.setWheelName(ref, name); }
+    int wheelOrder(String ref) { return config.wheelOrder(ref); }
+    void swapWheelOrder(List<Row> group, int idxA, int idxB) throws IOException {
+        if (idxA < 0 || idxB < 0 || idxA >= group.size() || idxB >= group.size() || idxA == idxB) return;
+        List<Row> ordered = new ArrayList<>(group);
+        Row tmp = ordered.get(idxA);
+        ordered.set(idxA, ordered.get(idxB));
+        ordered.set(idxB, tmp);
+        for (int i = 0; i < ordered.size(); i++) {
+            config.setWheelOrder(ordered.get(i).ref(), i);
+        }
+    }
+    int bindingDoubleMs(String ref) { return config.bindingDoubleMs(ref); }
+    void setBindingDoubleMs(String ref, int ms) throws IOException {
+        config.setBindingDoubleMs(ref, ms);
+        settingsRevision++;
+        resetBindings();
+    }
+    int bindingHoldMs(String ref) { return config.bindingHoldMs(ref); }
+    void setBindingHoldMs(String ref, int ms) throws IOException {
+        config.setBindingHoldMs(ref, ms);
+        settingsRevision++;
+        resetBindings();
+    }
+    List<ClientConfig.SubBinding> subBindings(String ref) { return config.subBindings(ref); }
+    void setSubBindings(String ref, List<ClientConfig.SubBinding> subs) throws IOException {
+        config.setSubBindings(ref, subs);
+        settingsRevision++;
+        resetBindings();
+    }
+    Map<String, List<ClientConfig.SubBinding>> allSubBindings() { return config.allSubBindings(); }
+    public boolean isWheelOpen() { return wheelOverlay.isOpen(); }
+    public void wheelMouseMove(double dx, double dy) { wheelOverlay.onMouseMove(dx, dy); }
+
+    public boolean wheelMouseButton(String key, int action) {
+        if (action == InputConstants.RELEASE) {
+            return wheelConsumedButtons.remove(key);
+        }
+        if (action == InputConstants.PRESS && wheelOverlay.isOpen()) {
+            if ("key.mouse.left".equals(key)) {
+                wheelConsumedButtons.add(key);
+                dispatcher.commitOpenWheel();
+                return true;
+            }
+            if ("key.mouse.right".equals(key)) {
+                wheelConsumedButtons.add(key);
+                dispatcher.cancelOpenWheel();
+                return true;
+            }
+        }
+        return false;
+    }
+    boolean isShiftDown() {
+        return isKeyPhysicallyDown("key.keyboard.left.shift") || isKeyPhysicallyDown("key.keyboard.right.shift");
+    }
+//? if mc >= 26
+    public void renderWheelHud(GuiGraphicsExtractor g) { wheelOverlay.render(g, this); }
+//? else
+//?~     public void renderWheelHud(GuiGraphics g) { wheelOverlay.render(g, this); }
+//? end
     String contributorDisplayName() { return ErbiumContributors.currentDisplayName(minecraft); }
 
     boolean unlockAchievement(ErbiumAchievement achievement) {

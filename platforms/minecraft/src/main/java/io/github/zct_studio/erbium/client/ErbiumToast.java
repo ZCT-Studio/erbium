@@ -3,6 +3,7 @@
 
 package io.github.zct_studio.erbium.client;
 
+import io.github.zct_studio.erbium.client.themes.ErbiumTheme;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -28,9 +29,6 @@ import net.minecraft.client.gui.components.toasts.ToastManager;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
-/**
- * Custom Erbium-pink toast notification for achievement and theme unlocks.
- */
 final class ErbiumToast implements Toast {
     private static final int ERBIUM_PINK = 0xffffadc9;
     private static final int BG_COLOR = 0xb8281c26;
@@ -243,6 +241,20 @@ final class ErbiumToast implements Toast {
         "....WPWWVW....",
         "......WW......",
         ".............."
+    };
+
+    private static final String[] CHRISTMAS_TREE_ICON = {
+        "....G....",
+        "...GGG...",
+        "....P....",
+        "...PPP...",
+        "..PPBPP..",
+        "...PPP...",
+        "..PGPPP..",
+        ".PPPPBPP.",
+        "PPPBPPGPP",
+        "...TTT...",
+        "...TTT..."
     };
 
     private final Component header;
@@ -579,6 +591,26 @@ final class ErbiumToast implements Toast {
     }
 
 //? if mc >= 26
+    static void drawChristmasTreeIcon(GuiGraphicsExtractor g, int x, int y) {
+//? else
+//?~     static void drawChristmasTreeIcon(GuiGraphics g, int x, int y) {
+//? end
+        for (int row = 0; row < CHRISTMAS_TREE_ICON.length; row++) {
+            String line = CHRISTMAS_TREE_ICON[row];
+            for (int col = 0; col < line.length(); col++) {
+                int color = switch (line.charAt(col)) {
+                    case 'G' -> 0xffd9b66f;
+                    case 'P' -> 0xff123628;
+                    case 'B' -> 0xffb83e46;
+                    case 'T' -> 0xff6e4a2d;
+                    default -> 0;
+                };
+                if (color != 0) g.fill(x + col, y + row, x + col + 1, y + row + 1, color);
+            }
+        }
+    }
+
+//? if mc >= 26
     static void drawAchievementIcon(GuiGraphicsExtractor g, ErbiumAchievement.Icon icon, int x, int y, boolean locked) {
 //? else
 //?~     static void drawAchievementIcon(GuiGraphics g, ErbiumAchievement.Icon icon, int x, int y, boolean locked) {
@@ -591,7 +623,7 @@ final class ErbiumToast implements Toast {
                 g.fill(x + 3, y + 10, x + 13, y + 12, 0xff5a6660);
                 g.fill(x + 7, y + 12, x + 9, y + 15, 0xff544c44);
             } else {
-                ChristmasEdition.drawTreeIcon(g, x + 3, y + 2);
+                drawChristmasTreeIcon(g, x + 3, y + 2);
             }
             return;
         }
