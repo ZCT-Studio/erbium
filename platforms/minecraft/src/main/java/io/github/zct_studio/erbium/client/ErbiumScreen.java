@@ -1766,6 +1766,7 @@ final class ErbiumScreen extends Screen {
     private int contextMenuX, contextMenuY, contextMenuW, contextMenuH;
     private int unifiedConflictPage;
     private int unifiedWheelSelectedIdx;
+    private int wheelActionHeight;
     private int unifiedWheelPage;
     private int unifiedWheelSwapIdx = -1;
     private String unifiedIconPickerNs;
@@ -6489,7 +6490,23 @@ final class ErbiumScreen extends Screen {
         popupWidgets.add(resetKeyBtn);
 
         List<ConflictItem> rowConflicts = unifiedConflictItems(row);
-        int confTop = popupY + 72;
+        var candidates = client.canGroupInWheel(row) ? client.wheelCandidates(row.shortcut()) : List.<ClientErbium.Row>of();
+        long pending = candidates.stream().filter(candidate -> !candidate.gesture().isWheel()).count();
+        wheelActionHeight = candidates.size() > 1 && pending > 0 ? 22 : 0;
+        if (wheelActionHeight > 0) {
+            var groupBtn = new OutlineButton(label("unified.wheel_all", pending), leftX, keyY + 22, leftW,
+                ButtonStyle.STANDARD, () -> {
+                    if (!commitDrafts()) return;
+                    triggerDropdownOpen = false;
+                    unifiedWheelSelectedIdx = -1;
+                    update(() -> client.groupInWheel(row.shortcut()));
+                });
+            setThemedTooltip(groupBtn, label("unified.wheel_all_hint"));
+            addWidget(groupBtn);
+            popupWidgets.add(groupBtn);
+        }
+
+        int confTop = popupY + 72 + wheelActionHeight;
         int confAvailH = Math.max(22, popupY + popupH - 6 - confTop);
         int perPageFull = Math.max(1, confAvailH / 22);
         boolean needsConfPager = rowConflicts.size() > perPageFull;
@@ -6529,7 +6546,8 @@ final class ErbiumScreen extends Screen {
         int rightW = Math.max(96, popupX + popupW - 8 - rightX);
         int trigY = popupY + 32;
         int dropW = Math.min(112, Math.max(64, rightW / 2));
-        addPopupLabel(label("unified.trigger"), rightX, trigY + 6, Math.max(24, rightW - dropW - 6));
+        int actionWidth = Math.max(24, rightW - dropW - 6);
+        addPopupLabel(label("unified.trigger"), rightX, trigY + 6, actionWidth);
 
         boolean canChangeTrigger = !row.hasFixedTrigger() && row.rei() == null && row.kuma() == null
             && !row.ref().startsWith("ipn:") && !row.ref().startsWith("emi:");
@@ -7104,20 +7122,20 @@ final class ErbiumScreen extends Screen {
             int leftW = unifiedLeftWidth();
             int divX = popupX + 8 + leftW + 5;
             g.fill(divX, popupY + 30, divX + 1, popupY + popupH - 8, BORDER);
-            graphicsLine(g, popupX + 8, popupX + 8 + leftW, popupY + 56);
+            graphicsLine(g, popupX + 8, popupX + 8 + leftW, popupY + 56 + wheelActionHeight);
             int confCount = unifiedConflictItems(row).size();
             Component confTitle = label("unified.conflicts", confCount);
 //? if mc >= 26
-            g.text(font, confTitle, popupX + 8, popupY + 61, MUTED, TEXT_SHADOW);
+            g.text(font, confTitle, popupX + 8, popupY + 61 + wheelActionHeight, MUTED, TEXT_SHADOW);
 //? else
-//?~             g.drawString(font, confTitle, popupX + 8, popupY + 61, MUTED, TEXT_SHADOW);
+//?~             g.drawString(font, confTitle, popupX + 8, popupY + 61 + wheelActionHeight, MUTED, TEXT_SHADOW);
 //? end
             if (confCount == 0) {
                 Component none = label("unified.no_conflicts");
 //? if mc >= 26
-                g.text(font, none, popupX + 8 + Math.max(0, (leftW - font.width(none)) / 2), popupY + 96, MUTED, TEXT_SHADOW);
+                g.text(font, none, popupX + 8 + Math.max(0, (leftW - font.width(none)) / 2), popupY + 96 + wheelActionHeight, MUTED, TEXT_SHADOW);
 //? else
-//?~                 g.drawString(font, none, popupX + 8 + Math.max(0, (leftW - font.width(none)) / 2), popupY + 96, MUTED, TEXT_SHADOW);
+//?~                 g.drawString(font, none, popupX + 8 + Math.max(0, (leftW - font.width(none)) / 2), popupY + 96 + wheelActionHeight, MUTED, TEXT_SHADOW);
 //? end
             }
         }

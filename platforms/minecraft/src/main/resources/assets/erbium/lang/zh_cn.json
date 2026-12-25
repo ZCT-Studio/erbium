@@ -293,6 +293,8 @@
   "erbium.unified.unbind_disabled": "未绑定按键，无法进入配置",
   "erbium.unified.conflicts": "冲突列表（%s）",
   "erbium.unified.no_conflicts": "无按键冲突",
+  "erbium.unified.wheel_all": "全部收入轮盘（%s）",
+  "erbium.unified.wheel_all_hint": "将使用相同快捷键的可用主绑定全部设为轮盘，保留已有短按默认项。",
   "erbium.unified.trigger": "触发方式",
   "erbium.unified.sub_keys": "子按键",
   "erbium.unified.add_sub_binding": "添加子按键",

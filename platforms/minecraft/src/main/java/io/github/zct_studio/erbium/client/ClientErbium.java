@@ -1932,6 +1932,47 @@ public final class ClientErbium {
         saveGesture(row, uiCycle[Math.floorMod(idx + direction, uiCycle.length)]);
     }
 
+    boolean canGroupInWheel(Row row) {
+        return row.shortcut() != null && row.supportsWheel() && !row.isReadOnly()
+            && !row.ref().equals("manager") && !row.isExternalLibrary() && row.kuma() == null
+            && (row.vanilla() == null || !oneConfig.manages(row.vanilla()) || oneConfig.dispatches(row.vanilla()));
+    }
+
+    List<Row> wheelCandidates(Shortcut shortcut) {
+        var bindings = new ArrayList<>(rows(true));
+        bindings.addAll(remoteRows());
+        boolean strict = conflictOptions().triggers().strictOrder();
+        return bindings.stream()
+            .filter(this::canGroupInWheel)
+            .filter(row -> BindingConflict.sameShortcut(shortcut, row.shortcut(), strict))
+            .toList();
+    }
+
+    void groupInWheel(Shortcut shortcut) throws IOException {
+        var current = config.values();
+        var gestures = new LinkedHashMap<>(current.gestures());
+        var serverRows = new ArrayList<Row>();
+        for (var row : wheelCandidates(shortcut)) {
+            if (row.gesture().isWheel()) continue;
+            if (row.ref().startsWith("remote:")) serverRows.add(row);
+            else putGesture(gestures, row, Gesture.WHEEL);
+        }
+        boolean localChanged = !gestures.equals(current.gestures());
+        if (localChanged) {
+            config.save(new ClientConfig.Values(current.manager(), current.users(), current.overrides(), gestures, current.conflicts()));
+        }
+        try {
+            if (!serverRows.isEmpty()) remote.addToWheel(serverRows);
+        } finally {
+            if (localChanged || !serverRows.isEmpty()) resetBindings();
+        }
+    }
+
+    private void putGesture(Map<String, Gesture> gestures, Row row, Gesture target) {
+        if (target == row.defaultGesture() && !config.defaults().gestures().containsKey(row.ref())) gestures.remove(row.ref());
+        else gestures.put(row.ref(), target);
+    }
+
     void saveGesture(Row row, Gesture target) throws IOException {
         if (row.hasFixedTrigger()) return;
         if (target.isWheel() && !row.supportsWheel()) return;
@@ -1948,8 +1989,7 @@ public final class ClientErbium {
         if (row.rei() != null || row.kuma() != null || row.ref().startsWith("ipn:")) return;
         var current = config.values();
         var gestures = new LinkedHashMap<>(current.gestures());
-        if (target == row.defaultGesture() && !config.defaults().gestures().containsKey(row.ref())) gestures.remove(row.ref());
-        else gestures.put(row.ref(), target);
+        putGesture(gestures, row, target);
         config.save(new ClientConfig.Values(current.manager(), current.users(), current.overrides(), gestures, current.conflicts()));
         resetBindings();
     }

@@ -484,6 +484,17 @@ public final class ClientRemoteBindings {
         }
     }
 
+    void addToWheel(List<ClientErbium.Row> rows) throws IOException {
+        if (confirming) return;
+        Properties next = copyChoices();
+        for (var row : rows) {
+            String key = row.ref().substring("remote:".length()) + ".gesture";
+            if (row.defaultGesture() == Gesture.WHEEL) next.remove(key);
+            else next.setProperty(key, Gesture.WHEEL.name());
+        }
+        saveEdit(next);
+    }
+
     void editGesture(String key, Gesture gesture, Gesture defaultGesture) throws IOException {
         if (confirming) return;
         Properties next = copyChoices();

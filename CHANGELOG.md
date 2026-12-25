@@ -7,6 +7,10 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ### Added / 新增
 
+- Add all eligible primary bindings with the same shortcut to a wheel from the binding options.
+<br> 在按键选项中可以将使用同一快捷键的主绑定一键收入轮盘。
+  - [Issue#80]
+
 - Right-click a text field to clear it and keep typing.
 <br> 右键点击文本框可清空内容并继续输入。
 
@@ -28,6 +32,7 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 [Issue#76]: https://github.com/ZCT-Studio/erbium/issues/76
 [Issue#78]: https://github.com/ZCT-Studio/erbium/issues/78
+[Issue#80]: https://github.com/ZCT-Studio/erbium/issues/80
 
 ## [1.5.2-alpha.1] - 2026-12-25
 

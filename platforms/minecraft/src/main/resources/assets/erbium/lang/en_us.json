@@ -293,6 +293,8 @@
   "erbium.unified.unbind_disabled": "Bind a key first to configure",
   "erbium.unified.conflicts": "Conflicts (%s)",
   "erbium.unified.no_conflicts": "No conflicts",
+  "erbium.unified.wheel_all": "Add all to wheel (%s)",
+  "erbium.unified.wheel_all_hint": "Add all eligible primary bindings with the same shortcut to the wheel. Keep the existing tap default.",
   "erbium.unified.trigger": "Trigger",
   "erbium.unified.sub_keys": "Sub-bindings",
   "erbium.unified.add_sub_binding": "Add sub-binding",
