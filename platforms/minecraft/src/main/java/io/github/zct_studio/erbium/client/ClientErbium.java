@@ -663,19 +663,20 @@ public final class ClientErbium {
             Shortcut nativeBinding = MuoniumCompat.effectiveNativeShortcut(mapping,
                 ModernUiCompat.effectiveNativeShortcut(mapping, mappingShortcut(mapping, false)), false);
             Shortcut current = oneConfig.dispatches(mapping) ? oneConfig.shortcut(mapping) : liveShortcut(ref, nativeBinding);
-            if (current == null) continue;
-            boolean custom = isCustomVanilla(mapping)
-                || (ModernUiCompat.isOpenCenter(mapping) && ModernUiCompat.available())
-                || (MuoniumCompat.isQuickSearch(mapping) && MuoniumCompat.available());
-            var binding = new VanillaInput(mapping, ref, current, trigger, custom);
-            Set<String> keys = new HashSet<>(current.keys());
-            if (!current.modifiers().isEmpty()) {
-                var held = Set.copyOf(current.keys());
-                for (String modifier : MODIFIER_KEYS) {
-                    if (current.matches(modifier, held, current.modifiers())) keys.add(modifier);
+            if (current != null) {
+                boolean custom = isCustomVanilla(mapping)
+                    || (ModernUiCompat.isOpenCenter(mapping) && ModernUiCompat.available())
+                    || (MuoniumCompat.isQuickSearch(mapping) && MuoniumCompat.available());
+                var binding = new VanillaInput(mapping, ref, current, trigger, custom);
+                Set<String> keys = new HashSet<>(current.keys());
+                if (!current.modifiers().isEmpty()) {
+                    var held = Set.copyOf(current.keys());
+                    for (String modifier : MODIFIER_KEYS) {
+                        if (current.matches(modifier, held, current.modifiers())) keys.add(modifier);
+                    }
                 }
+                for (String key : keys) inputIndex.computeIfAbsent(key, ignored -> new ArrayList<>()).add(binding);
             }
-            for (String key : keys) inputIndex.computeIfAbsent(key, ignored -> new ArrayList<>()).add(binding);
             List<ClientConfig.SubBinding> subs = config.subBindings(ref);
             for (int si = 0; si < subs.size(); si++) {
                 ClientConfig.SubBinding sub = subs.get(si);
@@ -764,8 +765,8 @@ public final class ClientErbium {
             for (var binding : entries) {
                 String ref = "external:" + binding.id();
                 var shortcut = liveShortcut(ref, binding.defaultShortcut());
-                if (shortcut == null) continue;
                 if (profileShortcuts.containsKey(ref)) {
+                    if (shortcut == null) continue;
                     var state = binding.state();
                     Runnable onPress = ErbiumAchievements.tracksTrigger(shortcut) ? () -> {
                         ErbiumAchievements.checkShortcutTriggered(this, shortcut);
@@ -776,15 +777,17 @@ public final class ClientErbium {
                             if (state.consumeClicks() > 0) profilePresses.offer(ref, order);
                         }));
                 } else {
-                    add(bindings, ref, shortcut, binding.action(), binding.state(), null,
-                        liveGesture(ref, binding.defaultGesture()));
+                    if (shortcut != null) {
+                        add(bindings, ref, shortcut, binding.action(), binding.state(), null,
+                            liveGesture(ref, binding.defaultGesture()));
+                    }
                     addSubCustomBindings(bindings, ref, binding.action(), binding.state());
                 }
             }
             for (var user : values.users()) {
-                if (user.shortcut() != null && user.action() != null) {
+                if (user.action() != null) {
                     String ref = "user:" + user.id();
-                    add(bindings, ref, user.shortcut(), user.action(), null, null);
+                    if (user.shortcut() != null) add(bindings, ref, user.shortcut(), user.action(), null, null);
                     addSubCustomBindings(bindings, ref, user.action(), null);
                 }
             }
@@ -807,19 +810,20 @@ public final class ClientErbium {
         for (var definition : remote.definitions()) {
             if (!remote.selected(definition.key())) continue;
             var shortcut = remote.shortcut(definition);
-            if (shortcut == null) continue;
             var gesture = remote.gesture(definition);
             String ref = "remote:" + definition.key();
+            List<ClientConfig.SubBinding> subs = config.subBindings(ref);
             switch (definition.kind()) {
                 case CALLBACK -> {
-                    Runnable onPress = ErbiumAchievements.tracksTrigger(shortcut) ? () -> {
-                        ErbiumAchievements.checkShortcutTriggered(this, shortcut);
-                        remote.input(definition.key(), true);
-                    } : () -> remote.input(definition.key(), true);
-                    result.add(new InputDispatcher.Binding(ref, shortcut, gesture,
-                        onPress, () -> remote.input(definition.key(), false),
-                        order -> {}, config.bindingDoubleMs(ref), config.bindingHoldMs(ref)));
-                    List<ClientConfig.SubBinding> subs = config.subBindings(ref);
+                    if (shortcut != null) {
+                        Runnable onPress = ErbiumAchievements.tracksTrigger(shortcut) ? () -> {
+                            ErbiumAchievements.checkShortcutTriggered(this, shortcut);
+                            remote.input(definition.key(), true);
+                        } : () -> remote.input(definition.key(), true);
+                        result.add(new InputDispatcher.Binding(ref, shortcut, gesture,
+                            onPress, () -> remote.input(definition.key(), false),
+                            order -> {}, config.bindingDoubleMs(ref), config.bindingHoldMs(ref)));
+                    }
                     for (int si = 0; si < subs.size(); si++) {
                         ClientConfig.SubBinding sub = subs.get(si);
                         if (sub.shortcut() == null) continue;
@@ -827,26 +831,26 @@ public final class ClientErbium {
                             ErbiumAchievements.checkShortcutTriggered(this, sub.shortcut());
                             remote.input(definition.key(), true);
                         } : () -> remote.input(definition.key(), true);
-                        result.add(new InputDispatcher.Binding(ref + "#sub" + si, sub.shortcut(), sub.gesture(),
+                        result.add(new InputDispatcher.Binding(ref + "#sub:" + si, sub.shortcut(), sub.gesture(),
                             subPress, () -> remote.input(definition.key(), false)));
                     }
                 }
                 case COMMAND -> {
-                    add(result, ref, shortcut, new Action.Command(definition.action().substring(1)), null, null, gesture);
-                    List<ClientConfig.SubBinding> subs = config.subBindings(ref);
+                    var command = new Action.Command(definition.action().substring(1));
+                    if (shortcut != null) add(result, ref, shortcut, command, null, null, gesture);
                     for (int si = 0; si < subs.size(); si++) {
                         ClientConfig.SubBinding sub = subs.get(si);
                         if (sub.shortcut() == null) continue;
-                        add(result, ref + "#sub" + si, sub.shortcut(), new Action.Command(definition.action().substring(1)), null, null, sub.gesture());
+                        add(result, ref + "#sub:" + si, sub.shortcut(), command, null, null, sub.gesture());
                     }
                 }
                 case REDIRECT -> {
-                    add(result, ref, shortcut, new Action.Macro(definition.action()), null, null, gesture);
-                    List<ClientConfig.SubBinding> subs = config.subBindings(ref);
+                    var macro = new Action.Macro(definition.action());
+                    if (shortcut != null) add(result, ref, shortcut, macro, null, null, gesture);
                     for (int si = 0; si < subs.size(); si++) {
                         ClientConfig.SubBinding sub = subs.get(si);
                         if (sub.shortcut() == null) continue;
-                        add(result, ref + "#sub" + si, sub.shortcut(), new Action.Macro(definition.action()), null, null, sub.gesture());
+                        add(result, ref + "#sub:" + si, sub.shortcut(), macro, null, null, sub.gesture());
                     }
                 }
             }

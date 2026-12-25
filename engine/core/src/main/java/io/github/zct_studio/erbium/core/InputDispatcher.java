@@ -127,6 +127,7 @@ public final class InputDispatcher {
         boolean fired;
         boolean wheelOpened;
         boolean firstTap;
+        long wheelHoldMs = -1;
         long waitUntil;
         Long releasedAt;
 
@@ -192,8 +193,31 @@ public final class InputDispatcher {
                 action.waitUntil = timestamp + chordMs;
             } else begin(action);
         }
+        assignWheelHoldThresholds();
         tryOpenInstantWheel();
         return true;
+    }
+
+    private void assignWheelHoldThresholds() {
+        for (Activation action : active.values()) {
+            if (!action.binding.gesture().isWheel()) continue;
+            Shortcut trigger = action.binding.shortcut();
+            long groupHold = Long.MAX_VALUE;
+            for (Activation candidate : active.values()) {
+                if (candidate.binding.gesture().isWheel()
+                        && BindingConflict.sameShortcut(candidate.binding.shortcut(), trigger, strictOrder)) {
+                    groupHold = Math.min(groupHold, effectiveHoldMs(candidate.binding));
+                }
+            }
+            if (groupHold == Long.MAX_VALUE) continue;
+            for (Activation candidate : active.values()) {
+                Gesture g = candidate.binding.gesture();
+                if ((g.isWheel() || g == Gesture.RELEASE)
+                        && BindingConflict.sameShortcut(candidate.binding.shortcut(), trigger, strictOrder)) {
+                    candidate.wheelHoldMs = groupHold;
+                }
+            }
+        }
     }
 
     private void tryOpenInstantWheel() {
@@ -372,7 +396,7 @@ public final class InputDispatcher {
                     if (wheelListener != null) wheelListener.commit(closing);
                 }
             } else if (action.binding.gesture() == Gesture.WHEEL_DEFAULT
-                    && timestamp - action.start < effectiveHoldMs(action.binding)) {
+                    && timestamp - action.start < (action.wheelHoldMs > 0 ? action.wheelHoldMs : effectiveHoldMs(action.binding))) {
                 action.fire();
                 action.binding.release().run();
             }
@@ -380,7 +404,9 @@ public final class InputDispatcher {
         }
         if (!action.fired && action.binding.gesture() == Gesture.HOLD && timestamp - action.start >= effectiveHoldMs(action.binding)) action.fire();
         if (action.fired) action.binding.release().run();
-        if ((action.binding.gesture() == Gesture.RELEASE && !action.wheelOpened)
+        boolean wheelSuppressed = action.wheelOpened
+            || (action.wheelHoldMs > 0 && timestamp - action.start >= action.wheelHoldMs);
+        if ((action.binding.gesture() == Gesture.RELEASE && !wheelSuppressed)
                 || action.binding.gesture() == Gesture.CHANGE) {
             action.fire();
             action.binding.release().run();
@@ -420,18 +446,6 @@ public final class InputDispatcher {
         List<Activation> released = active.values().stream()
             .filter(action -> !action.binding.shortcut().isHeld(held, modifiers)).toList();
         for (Activation action : released) {
-            if (action.waitUntil == 0 && !action.wheelOpened && action.binding.gesture().isWheel()
-                    && timestamp - action.start >= effectiveHoldMs(action.binding)) {
-                Shortcut trigger = action.binding.shortcut();
-                for (Activation candidate : released) {
-                    if (candidate.waitUntil == 0 && candidate.binding.gesture() == Gesture.RELEASE
-                            && BindingConflict.sameShortcut(candidate.binding.shortcut(), trigger, strictOrder)) {
-                        candidate.wheelOpened = true;
-                    }
-                }
-            }
-        }
-        for (Activation action : released) {
             if (active.get(action.binding.id()) != action) continue;
             if (action.waitUntil == 0) {
                 finish(action, timestamp);
@@ -453,7 +467,7 @@ public final class InputDispatcher {
                 action.fire();
             } else if (openWheelShortcut == null && action.waitUntil == 0 && !action.wheelOpened
                     && action.binding.gesture().isWheel()
-                    && timestamp - action.start >= effectiveHoldMs(action.binding)) {
+                    && timestamp - action.start >= (action.wheelHoldMs > 0 ? action.wheelHoldMs : effectiveHoldMs(action.binding))) {
                 Shortcut trigger = action.binding.shortcut();
                 List<Binding> wheelBindings = new ArrayList<>();
                 for (Activation candidate : active.values()) {
