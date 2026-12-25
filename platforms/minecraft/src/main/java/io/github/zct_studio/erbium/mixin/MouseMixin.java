@@ -21,7 +21,7 @@ abstract class MouseMixin {
     @Shadow private double xpos;
     @Shadow private double ypos;
 
-    //? if mc >= 26.3
+    //? if mc >= 26.4
     @Inject(method = "onMove", at = @At("HEAD"), cancellable = true)
     private void erbium$wheelMove(long window, double x, double y, double dx, double dy, CallbackInfo callback) {
         if (window != Minecraft.getInstance().getWindow().handle()) return;

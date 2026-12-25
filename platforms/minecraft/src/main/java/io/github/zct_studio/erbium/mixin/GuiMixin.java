@@ -4,7 +4,7 @@
 package io.github.zct_studio.erbium.mixin;
 
 import io.github.zct_studio.erbium.client.ClientErbium;
-//? if mc >= 26.2
+//? if mc >= 26.4
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 //? elif mc >= 26
@@ -24,7 +24,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-//? if mc >= 26.2
+//? if mc >= 26.4
 @Mixin(Hud.class)
 abstract class GuiMixin {
     @Inject(method = "extractCrosshair", at = @At("HEAD"), cancellable = true)

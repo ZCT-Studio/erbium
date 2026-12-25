@@ -26,17 +26,8 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 //? else
 //?~ import net.minecraft.client.gui.GuiGraphics;
 //? end
-//? if mc >= 26.2
-import net.minecraft.client.gui.GuiPipeline;
-//? elif mc >= 1.21.6
-//?~ import net.minecraft.client.renderer.RenderPipelines;
-//? elif mc >= 1.21.2
-//?~ import net.minecraft.client.renderer.RenderType;
-//? end
-//? if mc >= 1.21.11
+//? if mc >= 26
 import net.minecraft.resources.Identifier;
-//? else
-//?~ import net.minecraft.resources.ResourceLocation;
 //? end
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -66,10 +57,10 @@ final class WheelIcons {
     }
 
     private record FallbackTex(
-//? if mc >= 1.21.11
+//? if mc >= 26
         Identifier tex,
 //? else
-//?~         ResourceLocation tex,
+//?~         Object tex,
 //? end
         int regionW, int regionH, int texW, int texH) {}
 
@@ -161,9 +152,19 @@ final class WheelIcons {
         if (itemIcons != null && !stacksReady) return;
         Map<String, ItemIcon> map = new LinkedHashMap<>();
         List<ItemIcon> list = new ArrayList<>();
+        java.lang.reflect.Method getKeyMethod = null;
+        try {
+            getKeyMethod = BuiltInRegistries.ITEM.getClass().getMethod("getKey", Object.class);
+        } catch (ReflectiveOperationException ignored) {}
         for (Item item : BuiltInRegistries.ITEM) {
             if (item == Items.AIR) continue;
-            String key = BuiltInRegistries.ITEM.getKey(item).toString();
+            String key;
+            try {
+                Object rawKey = getKeyMethod != null ? getKeyMethod.invoke(BuiltInRegistries.ITEM, item) : null;
+                key = rawKey != null ? rawKey.toString() : item.getDescriptionId();
+            } catch (ReflectiveOperationException ignored) {
+                key = item.getDescriptionId();
+            }
             int colon = key.indexOf(':');
             String ns = colon > 0 ? key.substring(0, colon) : "minecraft";
             String path = colon > 0 ? key.substring(colon + 1) : key;
@@ -202,14 +203,9 @@ final class WheelIcons {
     }
 
     private FallbackTex tryLoadTexture(String ns, String relPath) {
+//? if mc >= 26
         try {
-//? if mc >= 1.21.11
             Identifier texId = Identifier.fromNamespaceAndPath(ns, relPath);
-//? elif mc >= 1.21
-//?~             ResourceLocation texId = ResourceLocation.fromNamespaceAndPath(ns, relPath);
-//? else
-//?~             ResourceLocation texId = new ResourceLocation(ns, relPath);
-//? end
             var res = minecraft.getResourceManager().getResource(texId);
             if (res.isEmpty()) return null;
             int texW = 16;
@@ -234,6 +230,9 @@ final class WheelIcons {
         } catch (IOException | RuntimeException ignored) {
             return null;
         }
+//? else
+//?~         return null;
+//? end
     }
 
     void refresh() {
@@ -437,6 +436,50 @@ final class WheelIcons {
     }
 
 //? if mc >= 26
+    private static boolean blitResolved;
+    private static Object blitPipeline;
+    private static java.lang.reflect.Method blitMethod;
+
+    private static boolean blitFallback(GuiGraphicsExtractor g, FallbackTex fallback, int x, int y, int boxSize) {
+        if (!blitResolved) {
+            blitResolved = true;
+            try {
+                Object pipe;
+                try {
+                    pipe = Class.forName("net.minecraft.client.gui.GuiPipeline").getField("TEXTURED").get(null);
+                } catch (ReflectiveOperationException ignored) {
+                    pipe = Class.forName("net.minecraft.client.renderer.RenderPipelines").getField("GUI_TEXTURED").get(null);
+                }
+                if (pipe != null) {
+                    for (var m : GuiGraphicsExtractor.class.getMethods()) {
+                        if (!m.getName().equals("blit")) continue;
+                        var p = m.getParameterTypes();
+                        if (p.length == 12 && p[0].isInstance(pipe) && p[1] == Identifier.class
+                                && p[2] == int.class && p[3] == int.class
+                                && p[4] == float.class && p[5] == float.class
+                                && p[6] == int.class && p[7] == int.class
+                                && p[8] == int.class && p[9] == int.class
+                                && p[10] == int.class && p[11] == int.class) {
+                            blitPipeline = pipe;
+                            blitMethod = m;
+                            break;
+                        }
+                    }
+                }
+            } catch (ReflectiveOperationException | RuntimeException ignored) {}
+        }
+        if (blitMethod == null || blitPipeline == null) return false;
+        try {
+            blitMethod.invoke(g, blitPipeline, fallback.tex(), x, y, 0.0f, 0.0f,
+                boxSize, boxSize, fallback.regionW(), fallback.regionH(), fallback.texW(), fallback.texH());
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return false;
+        }
+    }
+//? end
+
+//? if mc >= 26
     static void draw(GuiGraphicsExtractor g, Icon icon, ErbiumTheme theme, int x, int y, int boxSize) {
 //? else
 //?~     static void draw(GuiGraphics g, Icon icon, ErbiumTheme theme, int x, int y, int boxSize) {
@@ -455,20 +498,9 @@ final class WheelIcons {
             }
             FallbackTex fallback = itemIcon.fallback2d() != null ? itemIcon.fallback2d().get() : null;
             if (fallback != null && fallback.tex() != null) {
-//? if mc >= 26.2
-                g.blit(GuiPipeline.TEXTURED, fallback.tex(), x, y, 0.0f, 0.0f,
-                    boxSize, boxSize, fallback.regionW(), fallback.regionH(), fallback.texW(), fallback.texH());
-//? elif mc >= 1.21.6
-//?~                 g.blit(RenderPipelines.GUI_TEXTURED, fallback.tex(), x, y, 0.0f, 0.0f,
-//?~                     boxSize, boxSize, fallback.regionW(), fallback.regionH(), fallback.texW(), fallback.texH());
-//? elif mc >= 1.21.2
-//?~                 g.blit(RenderType::guiTextured, fallback.tex(), x, y, 0.0f, 0.0f,
-//?~                     boxSize, boxSize, fallback.regionW(), fallback.regionH(), fallback.texW(), fallback.texH());
-//? else
-//?~                 g.blit(fallback.tex(), x, y, boxSize, boxSize, 0.0f, 0.0f,
-//?~                     fallback.regionW(), fallback.regionH(), fallback.texW(), fallback.texH());
+//? if mc >= 26
+                if (blitFallback(g, fallback, x, y, boxSize)) return;
 //? end
-                return;
             }
             // Classic Minecraft black-and-magenta missing-texture mosaic
             g.fill(x, y, x + boxSize, y + boxSize, 0xff101010);

@@ -6361,7 +6361,7 @@ final class ErbiumScreen extends Screen {
 
     private void addPopupLabel(Component text, int x, int y, int w) {
         var lbl = new AbstractWidget(x, y, Math.max(8, w), 12, text) {
-//? if mc >= 26.2
+//? if mc >= 26.4
             @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
                 g.text(font, fitText(getMessage(), getWidth(), getX(), getY(), getWidth(), getHeight(), getMessage()),
                     getX(), getY(), MUTED, TEXT_SHADOW);
@@ -6372,7 +6372,7 @@ final class ErbiumScreen extends Screen {
 //?~                     getX(), getY(), MUTED, TEXT_SHADOW);
 //?~             }
 //? else
-//?~             @Override protected void renderWidget(GuiGraphics g, int mx, int my, float delta) {
+//?~             @Override public void renderWidget(GuiGraphics g, int mx, int my, float delta) {
 //?~                 g.drawString(font, fitText(getMessage(), getWidth(), getX(), getY(), getWidth(), getHeight(), getMessage()),
 //?~                     getX(), getY(), MUTED, TEXT_SHADOW);
 //?~             }
@@ -6572,7 +6572,7 @@ final class ErbiumScreen extends Screen {
 
     private void addOpaqueDropdownBackdrop(int x, int y, int w, int h, int sepY) {
         var backdrop = new AbstractWidget(x, y, w, h, Component.empty()) {
-//? if mc >= 26.2
+//? if mc >= 26.4
             @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
                 int bx = getX(), by = getY(), br = bx + getWidth(), bb = by + getHeight();
                 g.fill(bx, by, br, bb, TOOLTIP_SURFACE | 0xff000000);
@@ -6593,7 +6593,7 @@ final class ErbiumScreen extends Screen {
 //?~                 if (sepY > 0) g.fill(bx + 5, sepY, br - 5, sepY + 1, BORDER | 0xff000000);
 //?~             }
 //? else
-//?~             @Override protected void renderWidget(GuiGraphics g, int mx, int my, float delta) {
+//?~             @Override public void renderWidget(GuiGraphics g, int mx, int my, float delta) {
 //?~                 int bx = getX(), by = getY(), br = bx + getWidth(), bb = by + getHeight();
 //?~                 g.fill(bx, by, br, bb, TOOLTIP_SURFACE | 0xff000000);
 //?~                 g.fill(bx, by, br, by + 1, TOOLTIP_BORDER | 0xff000000);
@@ -6809,7 +6809,7 @@ final class ErbiumScreen extends Screen {
         int metaX = ex + iconBoxSize + 6;
         int metaW = Math.max(24, ew - iconBoxSize - 6 - clearReserve);
         var metaWidget = new AbstractWidget(metaX, ey, metaW, iconBoxSize, Component.literal(displayName)) {
-//? if mc >= 26.2
+//? if mc >= 26.4
             @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
                 g.text(font, fitText(Component.literal(displayName), getWidth(), getX(), getY() + 2, getWidth(), 11, Component.literal(displayName)),
                     getX(), getY() + 2, INK, TEXT_SHADOW);
@@ -6824,7 +6824,7 @@ final class ErbiumScreen extends Screen {
 //?~                     getX(), getY() + 15, MUTED, TEXT_SHADOW);
 //?~             }
 //? else
-//?~             @Override protected void renderWidget(GuiGraphics g, int mx, int my, float delta) {
+//?~             @Override public void renderWidget(GuiGraphics g, int mx, int my, float delta) {
 //?~                 g.drawString(font, fitText(Component.literal(displayName), getWidth(), getX(), getY() + 2, getWidth(), 11, Component.literal(displayName)),
 //?~                     getX(), getY() + 2, INK, TEXT_SHADOW);
 //?~                 g.drawString(font, fitText(Component.literal(selRow.category()), getWidth(), getX(), getY() + 15, getWidth(), 11, Component.literal(selRow.category())),

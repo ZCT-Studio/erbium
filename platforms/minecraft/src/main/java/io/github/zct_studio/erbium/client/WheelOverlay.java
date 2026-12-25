@@ -130,7 +130,7 @@ final class WheelOverlay {
     private static void playSound(float pitch, float volume) {
         Minecraft mc = Minecraft.getInstance();
         if (mc != null && mc.getSoundManager() != null) {
-//? if mc >= 26
+//? if mc >= 26.4
             mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, pitch, volume));
 //? else
 //?~             mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), pitch, volume));
