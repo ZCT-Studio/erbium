@@ -371,7 +371,8 @@ public final class InputDispatcher {
                     openWheelShortcut = null;
                     if (wheelListener != null) wheelListener.commit(closing);
                 }
-            } else if (action.binding.gesture() == Gesture.WHEEL_DEFAULT) {
+            } else if (action.binding.gesture() == Gesture.WHEEL_DEFAULT
+                    && timestamp - action.start < effectiveHoldMs(action.binding)) {
                 action.fire();
                 action.binding.release().run();
             }
@@ -418,6 +419,18 @@ public final class InputDispatcher {
         boolean wasReserved = reserved.remove(key);
         List<Activation> released = active.values().stream()
             .filter(action -> !action.binding.shortcut().isHeld(held, modifiers)).toList();
+        for (Activation action : released) {
+            if (action.waitUntil == 0 && !action.wheelOpened && action.binding.gesture().isWheel()
+                    && timestamp - action.start >= effectiveHoldMs(action.binding)) {
+                Shortcut trigger = action.binding.shortcut();
+                for (Activation candidate : released) {
+                    if (candidate.waitUntil == 0 && candidate.binding.gesture() == Gesture.RELEASE
+                            && BindingConflict.sameShortcut(candidate.binding.shortcut(), trigger, strictOrder)) {
+                        candidate.wheelOpened = true;
+                    }
+                }
+            }
+        }
         for (Activation action : released) {
             if (active.get(action.binding.id()) != action) continue;
             if (action.waitUntil == 0) {

@@ -161,6 +161,69 @@ class InputDispatcherTest {
         assertEquals(List.of("open", "commit"), wheelEvents);
     }
 
+    @Test void wheelDefaultNotFiredWhenReleasedPastThresholdBetweenTicks() {
+        dispatcher.setHoldMs(400);
+        List<String> wheelEvents = new ArrayList<>();
+        dispatcher.setWheelListener(new InputDispatcher.WheelListener() {
+            @Override public void open(Shortcut shortcut, List<InputDispatcher.Binding> bindings) {
+                wheelEvents.add("open");
+            }
+            @Override public void commit(Shortcut shortcut) {
+                wheelEvents.add("commit");
+            }
+            @Override public void cancel() {
+                wheelEvents.add("cancel");
+            }
+        });
+        Shortcut r = Shortcut.parse("R");
+        var def = new InputDispatcher.Binding("default", r, InputDispatcher.Gesture.WHEEL_DEFAULT,
+            () -> calls.add("+default"), () -> calls.add("-default"));
+        var extra = new InputDispatcher.Binding("extra", r, InputDispatcher.Gesture.WHEEL,
+            () -> calls.add("+extra"), () -> calls.add("-extra"));
+        List<InputDispatcher.Binding> targets = List.of(def, extra);
+
+        // Last tick at 390 ms (< 400 ms), release at 410 ms (>= 400 ms) -> must NOT fire default action
+        assertTrue(dispatcher.press("key.keyboard.r", Set.of("key.keyboard.r"), Set.of(), manager, () -> fail(), targets, 1000));
+        dispatcher.tick(1390);
+        assertFalse(dispatcher.isWheelOpen());
+        assertTrue(dispatcher.release("key.keyboard.r", Set.of(), Set.of(), 1410));
+        assertFalse(dispatcher.isWheelOpen());
+        assertEquals(List.of(), calls);
+        assertEquals(List.of(), wheelEvents);
+    }
+
+    @Test void wheelReleaseNotFiredWhenReleasedPastThresholdBetweenTicks() {
+        dispatcher.setHoldMs(400);
+        List<String> wheelEvents = new ArrayList<>();
+        dispatcher.setWheelListener(new InputDispatcher.WheelListener() {
+            @Override public void open(Shortcut shortcut, List<InputDispatcher.Binding> bindings) {
+                wheelEvents.add("open");
+            }
+            @Override public void commit(Shortcut shortcut) {
+                wheelEvents.add("commit");
+            }
+            @Override public void cancel() {
+                wheelEvents.add("cancel");
+            }
+        });
+        Shortcut r = Shortcut.parse("R");
+        var wheel = new InputDispatcher.Binding("wheel", r, InputDispatcher.Gesture.WHEEL,
+            () -> calls.add("+wheel"), () -> calls.add("-wheel"));
+        var rel = new InputDispatcher.Binding("rel", r, InputDispatcher.Gesture.RELEASE,
+            () -> calls.add("+rel"), () -> calls.add("-rel"));
+        // Place wheel before rel to also ensure ordering does not affect suppression
+        List<InputDispatcher.Binding> targets = List.of(wheel, rel);
+
+        // Last tick at 390 ms (< 400 ms), release at 410 ms (>= 400 ms) -> must NOT fire RELEASE
+        assertTrue(dispatcher.press("key.keyboard.r", Set.of("key.keyboard.r"), Set.of(), manager, () -> fail(), targets, 1000));
+        dispatcher.tick(1390);
+        assertFalse(dispatcher.isWheelOpen());
+        assertTrue(dispatcher.release("key.keyboard.r", Set.of(), Set.of(), 1410));
+        assertFalse(dispatcher.isWheelOpen());
+        assertEquals(List.of(), calls);
+        assertEquals(List.of(), wheelEvents);
+    }
+
     private InputDispatcher.Binding binding(String id, String expression) {
         return new InputDispatcher.Binding(id, Shortcut.parse(expression), () -> calls.add("+" + id),
             () -> calls.add("-" + id));
