@@ -377,7 +377,7 @@ def plan(current, catalog, previous, message, changed, markdown="", *, build_onl
         tag = f"{TAG_PREFIXES[component]}/v{current_ver}"
         if old_rule and old_rule["version"] == current_ver:
             # A failed build can leave the version committed without a published tag.
-            if not force_release or not release_targets or git("tag", "--list", tag).strip():
+            if not force_release or git("tag", "--list", tag).strip():
                 continue
         component_tags.append({
             "component": component,

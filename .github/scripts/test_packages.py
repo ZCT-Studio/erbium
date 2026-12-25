@@ -178,6 +178,13 @@ class PackageTests(unittest.TestCase):
             git.return_value = "MOD/v1.4.2+christmas\n"
             self.assertEqual(plan(versions, RELEASE_CATALOG, versions, message, [], notes)["tags"]["components"], [])
 
+            # Untargeted [force-release] [only-github] [no-targets-bukkit] should also create missing MOD tag
+            git.return_value = ""
+            untargeted = plan(versions, RELEASE_CATALOG, versions, "[force-release] [only-github] [no-targets-bukkit]", [], notes)
+            self.assertEqual([t["tag"] for t in untargeted["tags"]["components"]], ["MOD/v1.4.2+christmas"])
+            self.assertTrue(untargeted["github_release"])
+            self.assertEqual(untargeted["storefronts"], [])
+
     def test_no_merge_jars_splits_release_into_individual_targets(self):
         catalog = RELEASE_CATALOG
         changelog = "## [0.1.0-alpha.1]\n\n- Alpha\n<br> 内测\n"
