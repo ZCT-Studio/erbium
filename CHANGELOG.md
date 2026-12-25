@@ -10,6 +10,14 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 - Added support for icon text translation files.
 <br> 新增图标文字翻译文件支持。
 
+### Fixed / 修复
+
+- Fixed startup crashes caused by the shortcut wheel's HUD and mouse hooks on Minecraft 26.2 and 26.3.
+  <br> 修复 Minecraft 26.2 和 26.3 上快捷键轮盘的 HUD 和鼠标注入导致的启动崩溃。
+  - [Issue#76]
+
+[Issue#76]: https://github.com/ZCT-Studio/erbium/issues/76
+
 ## [1.5.2-alpha.1] - 2026-12-25
 
 ### Added / 新增

@@ -21,8 +21,8 @@ abstract class MouseMixin {
     @Shadow private double xpos;
     @Shadow private double ypos;
 
-    //? if mc >= 26.4
-    @Inject(method = "onMove", at = @At("HEAD"), cancellable = true)
+    //? if mc >= 26
+    @Inject(method = "onMove(JDDDD)V", require = 0, at = @At("HEAD"), cancellable = true)
     private void erbium$wheelMove(long window, double x, double y, double dx, double dy, CallbackInfo callback) {
         if (window != Minecraft.getInstance().getWindow().handle()) return;
         ClientErbium client = ClientErbium.existing();
@@ -33,8 +33,9 @@ abstract class MouseMixin {
             callback.cancel();
         }
     }
-    //? else
-//?~     @Inject(method = "onMove", at = @At("HEAD"), cancellable = true)
+    //? end
+    //? if mc < 26.4
+//?~     @Inject(method = "onMove(JDD)V", require = 0, at = @At("HEAD"), cancellable = true)
 //?~     private void erbium$wheelMove(long window, double x, double y, CallbackInfo callback) {
 //?~         //? if mc >= 1.21.9
 //?~         if (window != Minecraft.getInstance().getWindow().handle()) return;
