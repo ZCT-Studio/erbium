@@ -25,6 +25,9 @@ plugins {
 
 val game = parent!!.name.removePrefix("mc").replace('_', '.')
 val loader = name
+@Suppress("UNCHECKED_CAST")
+val supportedGames = (rootProject.extra["modSeries"] as Map<String, List<String>>)[game] ?: listOf(game)
+val gameRange = supportedGames.joinToString(",") { "[$it]" }
 val forge = loader == "forge"
 val fabric = loader == "fabric"
 val versions = Properties().apply {
@@ -33,7 +36,6 @@ val versions = Properties().apply {
 val loaderVersion = versions.getProperty(if (fabric) "fabric.runtime.loader.$game" else "fml.runtime.$loader.$game")
 val mcpConfigVersion = if (forge) when (game) {
     "1.20" -> "1.20-20230608.053357"
-    "1.20.1" -> "1.20.1-20230612.114412"
     else -> null
 } else null
 val srgMappings = if (mcpConfigVersion != null) configurations.create("srgMappings") else null
@@ -88,7 +90,7 @@ val generateFmlMetadata = fmlDescriptor?.let { descriptor ->
         appendLine("authors=\"WJiangzhi\"")
         appendLine("credits=\"Sodium\"")
         if (forge) appendLine("displayTest=\"IGNORE_ALL_VERSION\"")
-        for ((dependency, range) in listOf("minecraft" to "[$game]", loader to "[1.0,)")) {
+        for ((dependency, range) in listOf("minecraft" to gameRange, loader to "[1.0,)")) {
             appendLine("[[dependencies.erbium]]")
             appendLine("modId=\"$dependency\"")
             appendLine(if (forge) "mandatory=true" else "type=\"required\"")
@@ -147,11 +149,11 @@ tasks.processResources {
     }
     val javaRelease = if (game == "1.20" || game == "1.20.1") "17" else "21"
     inputs.property("erbiumVersion", project.version.toString())
-    inputs.property("minecraftVersion", game)
+    inputs.property("minecraftVersion", supportedGames)
     inputs.property("loaderVersion", loaderVersion)
     inputs.property("javaVersion", javaRelease)
     filesMatching(listOf("fabric.mod.json", "erbium.version")) {
-        expand("erbiumVersion" to project.version.toString(), "minecraftVersion" to game, "fabricLoaderVersion" to "0.14.0", "javaVersion" to javaRelease)
+        expand("erbiumVersion" to project.version.toString(), "minecraftVersion" to supportedGames.joinToString(",") { "\"$it\"" }, "fabricLoaderVersion" to "0.14.0", "javaVersion" to javaRelease)
     }
     val tables = rootProject.fileTree("compats/context") { include("**/*.json", "**/*.json5") }
     from(tables) { into("assets/erbium/compats") }

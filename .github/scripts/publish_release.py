@@ -13,7 +13,7 @@ import re
 import subprocess
 import tempfile
 from urllib.parse import quote
-from package_mod import package_target
+from package_mod import SERIES, package_target
 
 
 MODRINTH = "https://api.modrinth.com/v2"
@@ -47,7 +47,11 @@ def storefront_loaders(job):
         "bukkit" if loader in PLUGIN_LOADERS else loader
         for loader in loaders if loader != "quilt"
     ))
-    _, target = package_target(job["games"], build_loaders)
+    games = job["games"]
+    if (target_loader != "bukkit" and len(build_loaders) == 1
+            and games == SERIES.get(games[0], "").split(",") and job.get("game_list") == games[0]):
+        games = games[:1]
+    _, target = package_target(games, build_loaders)
     if not loaders or len(set(loaders)) != len(loaders) or any(loader not in LOADERS for loader in loaders):
         raise ValueError(f"Invalid storefront loader selection for {job['target']}: {loaders}")
     if target_loader == "universal":

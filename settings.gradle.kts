@@ -53,10 +53,15 @@ fun normalizeLoader(loader: String) = when (loader.lowercase()) {
     else -> loader.lowercase()
 }
 
+val modSeries = Properties().apply {
+    file("gradle/mod-series.properties").inputStream().use { load(it) }
+}.entries.associate { it.key.toString() to it.value.toString().split(',') }
+gradle.extensions.extraProperties["modSeries"] = modSeries
+val bases = modSeries.flatMap { (base, versions) -> versions.map { it to base } }.toMap()
 val games = selected("gameVersion")
 val loaders = selected("loaders").map(::normalizeLoader).distinct()
 require(games.isNotEmpty() || loaders.isEmpty()) { "Specify gameVersion when selecting loaders" }
-for (game in games) {
+for (game in games.map { if (loaders == listOf("bukkit")) it else bases[it] ?: it }.distinct()) {
     require(game.matches(Regex("[0-9]+(\\.[0-9]+)+"))) { "Invalid game version: $game" }
     val node = "mc" + game.replace('.', '_')
     val selectedLoaders = loaders.ifEmpty {

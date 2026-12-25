@@ -12,5 +12,5 @@
   "custom": {"modmenu": {"links": {"erbium.modmenu.releases": "https://github.com/ZCT-Studio/erbium/releases", "erbium.modmenu.modrinth": "https://modrinth.com/project/erbium-ukm"}}},
   "entrypoints": {"client": ["io.github.zct_studio.erbium.fabric.FabricEntrypoint"]},
   "mixins": ["erbium.mixins.json"],
-  "depends": {"minecraft": "${minecraftVersion}", "fabricloader": ">=${fabricLoaderVersion}", "java": ">=${javaVersion}"}
+  "depends": {"minecraft": [${minecraftVersion}], "fabricloader": ">=${fabricLoaderVersion}", "java": ">=${javaVersion}"}
 }

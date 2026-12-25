@@ -24,6 +24,11 @@ allprojects {
 
 val targets = BuildTargets.load(rootDir.toPath(), file("gradle/compatibility-targets.properties").toPath())
 
+@Suppress("UNCHECKED_CAST")
+val modSeries = gradle.extensions.extraProperties["modSeries"] as Map<String, List<String>>
+extra["modSeries"] = modSeries
+val patchBases = modSeries.flatMap { (base, versions) -> versions.drop(1).map { it to base } }.toMap()
+
 val bukkitFamily = setOf("bukkit", "spigot", "paper", "purpur", "folia")
 fun normalizeLoader(loader: String) = when (loader.lowercase()) {
     "quilt" -> "fabric"
@@ -38,11 +43,16 @@ val targetWrapper = if (System.getProperty("os.name").startsWith("Windows")) "./
 for (target in project(":targets").childProjects.values) {
     val game = target.name
     val loaders = listOf("fabric", "forge", "neoforge").filter {
-        compatibility.containsKey(if (it == "fabric") "fabric.runtime.loader.$game" else "fml.runtime.$it.$game")
+        game !in patchBases && compatibility.containsKey(if (it == "fabric") "fabric.runtime.loader.$game" else "fml.runtime.$it.$game")
     } + listOf("bukkit").filter { compatibility.containsKey("bukkit.runtime.$game") }
+    if (game == "1.20.1") {
+        target.tasks.register("neoforge") {
+            group = "build"
+            dependsOn(":targets:1.20:forge")
+        }
+    }
     val aliases = buildMap {
         if ("fabric" in loaders) put("quilt", "fabric")
-        if (game == "1.20.1" && "forge" in loaders) put("neoforge", "forge")
     }
     for ((alias, loader) in aliases) {
         target.tasks.register(alias) {
@@ -158,7 +168,7 @@ if ("bukkit" in selectedLoaders && selectedGames.isNotEmpty()) {
 
 tasks.register<ActivateTarget>("activateTarget") {
     group = "ide"
-    game.set(providers.gradleProperty("gameVersion"))
+    game.set(providers.gradleProperty("gameVersion").map { patchBases[it] ?: it })
     loader.set(providers.gradleProperty("loaders").map { if (it == "quilt") "fabric" else it })
     rootDirectory.set(layout.projectDirectory)
 }
