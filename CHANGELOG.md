@@ -25,14 +25,17 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 <br> 新增 CurseForge 520 下载量纪念感谢主题「铒遇」（Erbium Encounter），内置并默认向所有玩家开放。
   - [Issue#60] [PR#73]
 
+- Added the dark-tech theme "Optical Fiber" (`纤`) featuring a pitch-black surface, crisp bright violet-blue borders, an animated 12×12 optical fiber bundle logo, and ice-blue to violet fiber light pulses, unlocked via the new 5-star Collector achievement "Tester" (`测试者 "<游戏名>"`) automatically granted on Minecraft Snapshot or Erbium Snapshot/Alpha builds.
+<br> 新增深色科技主题「纤」（Optical Fiber），采用漆黑底色、细亮紫蓝边框、12×12 动态光纤束 Logo 与冰蓝至紫色光纤流光特效，通过全新 5 星典藏成就「测试者 "<游戏名>"」（检测到 Minecraft Snapshot 或 Erbium Snapshot / Alpha 版本时自动解锁）获得。
+
 ### Changed / 变更
 
 - Replaced the inline trigger text button with a compact Masa-style options button (left-click cycles trigger mode, Shift + left-click opens the unified configuration popup) with mode and hint tooltips.
 <br> 将主列表中的触发方式文字按钮替换为紧凑的 Masa 风格选项按钮（左键循环切换触发方式，Shift + 左键打开统一配置弹窗），并在悬浮提示中展示当前模式与说明。
   - [Issue#70] [PR#73]
 
-- Renamed the "2026 Christmas" theme to "Christmas Annual Theme" (`圣诞年度主题`) and automatically migrated existing theme selections.
-<br> 将「2026 圣诞」主题更名为「圣诞年度主题」，并自动迁移已有配置。
+- Renamed the "2026 Christmas" theme to "Christmas Annual Theme" (`圣诞年度主题`), changed its unlock condition to any Christmas Day (updated annually), and automatically migrated existing theme selections.
+<br> 将「2026 圣诞」主题更名为「圣诞年度主题」，获取条件改为每年圣诞节进入游戏（年度更新），并自动迁移已有配置。
   - [PR#73]
 
 - Switched mod UI strings to native Minecraft language files (`en_us.json` / `zh_cn.json`) to reduce resident memory usage and allow resource-pack translation overrides.

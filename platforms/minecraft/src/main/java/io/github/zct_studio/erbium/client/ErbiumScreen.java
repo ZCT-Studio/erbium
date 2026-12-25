@@ -209,6 +209,8 @@ final class ErbiumScreen extends Screen {
     private static final int ROW = 25;
     private static final int NAV_ROW = 21;
     private static final String VERSION = readVersion();
+
+    static String modVersion() { return VERSION; }
     private static final String AUTHORS = "WJiangzhi";
     private static final String GITHUB_URL = "https://github.com/ZCT-Studio/erbium";
     private static final String SODIUM_GITHUB_URL = "https://github.com/CaffeineMC/sodium";
@@ -9114,8 +9116,11 @@ final class ErbiumScreen extends Screen {
             ErbiumAchievement.Rarity rarity = achievement.rarity();
             double seconds = System.nanoTime() * 1.0e-9;
             boolean collector = rarity.isCollector();
+            boolean fiberCollector = collector && ErbiumAchievements.TESTER.id().equals(achievement.id());
             int rarityColor = collector
-                ? (ACTIVE_THEME.isLight() ? 0xffa83878 : (0xff000000 | pearlIridescentRgb(seconds * 0.22)))
+                ? (ACTIVE_THEME.isLight()
+                    ? (fiberCollector ? 0xff4d56c8 : 0xffa83878)
+                    : (0xff000000 | collectorShimmerRgb(fiberCollector, seconds * 0.22)))
                 : rarity.color(ACTIVE_THEME.isLight());
             int accentRgb = rarityColor & 0xffffff;
 
@@ -9124,16 +9129,15 @@ final class ErbiumScreen extends Screen {
             int stroke = BORDER;
             if (unlocked) {
                 if (collector) {
-                    // Pearl-iridescent horizontal gradient tint (erbium pink -> silver white -> soft lavender)
                     int segs = 12;
                     for (int s = 0; s < segs; s++) {
                         int sx0 = left + 1 + (cardW - 2) * s / segs;
                         int sx1 = left + 1 + (cardW - 2) * (s + 1) / segs;
-                        int segRgb = pearlIridescentRgb(seconds * 0.18 + s / (double) segs);
+                        int segRgb = collectorShimmerRgb(fiberCollector, seconds * 0.18 + s / (double) segs);
                         int a = hover ? 0x36000000 : 0x24000000;
                         g.fill(sx0, top + 1, sx1, bottom - 1, a | segRgb);
                     }
-                    stroke = 0xd8000000 | pearlIridescentRgb(seconds * 0.25);
+                    stroke = 0xd8000000 | collectorShimmerRgb(fiberCollector, seconds * 0.25);
                 } else {
                     int tintAlpha = hover ? 0x26000000 : 0x16000000;
                     g.fill(left + 1, top + 1, right - 1, bottom - 1, tintAlpha | accentRgb);
@@ -9155,12 +9159,12 @@ final class ErbiumScreen extends Screen {
                 if (phase < 0.45) {
                     double progress = phase / 0.45;
                     int sweepCenter = left + (int) Math.round(progress * (cardW + 64)) - 32;
-                    int bright = collector ? pearlIridescentRgb(seconds * 0.45 + 0.33) : lightenRgb(accentRgb);
+                    int bright = collector ? collectorShimmerRgb(fiberCollector, seconds * 0.45 + 0.33) : lightenRgb(accentRgb);
                     drawBackgroundSweep(g, left + 1, top + 1, right - 1, bottom - 1, sweepCenter, bright);
                 }
             }
 
-            // 5-star Collector: pearlescent floating diamond motes
+            // 5-star Collector: iridescent floating diamond motes
             if (unlocked && collector && cardW > 48) {
                 for (int i = 0; i < 8; i++) {
                     double wave = Math.sin(seconds * (1.8 + i * 0.37) + i * 1.5);
@@ -9168,11 +9172,11 @@ final class ErbiumScreen extends Screen {
                     int alpha = Math.min(230, (int) Math.round(((wave - 0.15) / 0.85) * 215)) << 24;
                     int px = left + 36 + ((i * 47 + 13) % Math.max(12, cardW - 48));
                     int py = top + 5 + ((i * 23 + 9) % Math.max(8, cardH - 10));
-                    int moteRgb = pearlIridescentRgb(seconds * 0.3 + i * 0.19);
+                    int moteRgb = collectorShimmerRgb(fiberCollector, seconds * 0.3 + i * 0.19);
                     int c = alpha | moteRgb;
                     g.fill(px, py, px + 1, py + 1, c);
                     if (wave > 0.6) {
-                        int soft = ((alpha >>> 1) & 0xff000000) | 0xf4f2fa;
+                        int soft = ((alpha >>> 1) & 0xff000000) | (fiberCollector ? 0xeaf8ff : 0xf4f2fa);
                         g.fill(px - 1, py, px, py + 1, soft);
                         g.fill(px + 1, py, px + 2, py + 1, soft);
                         g.fill(px, py - 1, px + 1, py, soft);
@@ -9206,8 +9210,8 @@ final class ErbiumScreen extends Screen {
                 for (int s = 0; s < segs; s++) {
                     int bx0 = left + cardW * s / segs;
                     int bx1 = left + cardW * (s + 1) / segs;
-                    int topC = 0xff000000 | pearlIridescentRgb(seconds * 0.25 + s / (double) segs);
-                    int botC = 0xff000000 | pearlIridescentRgb(seconds * 0.25 + 0.5 - s / (double) segs);
+                    int topC = 0xff000000 | collectorShimmerRgb(fiberCollector, seconds * 0.25 + s / (double) segs);
+                    int botC = 0xff000000 | collectorShimmerRgb(fiberCollector, seconds * 0.25 + 0.5 - s / (double) segs);
                     g.fill(bx0, top, bx1, top + 1, topC);
                     g.fill(bx0, bottom - 1, bx1, bottom, botC);
                 }
@@ -9215,8 +9219,8 @@ final class ErbiumScreen extends Screen {
                 for (int s = 0; s < vSegs; s++) {
                     int by0 = top + 1 + (cardH - 2) * s / vSegs;
                     int by1 = top + 1 + (cardH - 2) * (s + 1) / vSegs;
-                    int leftC = 0xff000000 | pearlIridescentRgb(seconds * 0.25 + s * 0.14);
-                    int rightC = 0xff000000 | pearlIridescentRgb(seconds * 0.25 + 0.5 + s * 0.14);
+                    int leftC = 0xff000000 | collectorShimmerRgb(fiberCollector, seconds * 0.25 + s * 0.14);
+                    int rightC = 0xff000000 | collectorShimmerRgb(fiberCollector, seconds * 0.25 + 0.5 + s * 0.14);
                     g.fill(left, by0, left + 1, by1, leftC);
                     g.fill(right - 1, by0, right, by1, rightC);
                     g.fill(left + 1, by0, left + 4, by1, leftC);
@@ -9264,9 +9268,9 @@ final class ErbiumScreen extends Screen {
             if (collector) {
                 for (int i = 0; i < ErbiumAchievement.MAX_RARITY; i++) {
                     int rim = unlocked
-                        ? (0xff000000 | pearlIridescentRgb(seconds * 0.25 + i * 0.16))
+                        ? (0xff000000 | collectorShimmerRgb(fiberCollector, seconds * 0.25 + i * 0.16))
                         : 0xff9a8a9c;
-                    int core = unlocked ? 0xfffff7fc : 0xff6e6270;
+                    int core = unlocked ? (fiberCollector ? 0xffebf9ff : 0xfffff7fc) : 0xff6e6270;
                     drawPixelDiamond(g, starsX + i * 7, top + 9, rim, core);
                 }
             } else {
@@ -9376,6 +9380,11 @@ final class ErbiumScreen extends Screen {
             if (b2 > a2) g.fill(a2, y, b2, y + 1, 0xaa000000 | bright);
             int a3 = Math.max(minX, center - 3), b3 = Math.min(maxX, center + 3);
             if (b3 > a3) g.fill(a3, y, b3, y + 1, 0xff000000 | bright);
+        }
+
+        private static int collectorShimmerRgb(boolean fiber, double phase) {
+            return fiber ? io.github.zct_studio.erbium.client.themes.OpticalFiberTheme.fiberIridescentRgb(phase)
+                : pearlIridescentRgb(phase);
         }
 
         private int lightenRgb(int rgb) {

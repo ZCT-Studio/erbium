@@ -50,7 +50,7 @@ final class ErbiumAchievements {
         ErbiumAchievement.DEFAULT_TITLE_COLOR,
         ErbiumAchievement.Icon.CHRISTMAS_TREE,
         ErbiumThemes.CHRISTMAS_ANNUAL.id(),
-        LocalDate.of(2026, Month.DECEMBER, 25)
+        null
     );
 
     static final ErbiumAchievement ANDROID_DEV = new ErbiumAchievement(
@@ -197,8 +197,21 @@ final class ErbiumAchievements {
         null
     );
 
+    static final ErbiumAchievement TESTER = new ErbiumAchievement(
+        "tester",
+        "achievement.tester.title",
+        "achievement.tester.desc",
+        ErbiumAchievement.Category.PUBLIC,
+        ErbiumAchievement.Rarity.COLLECTOR,
+        0xff8eeeff,
+        ErbiumAchievement.Icon.OPTICAL_FIBER,
+        ErbiumThemes.OPTICAL_FIBER.id(),
+        null
+    );
+
     private static final List<ErbiumAchievement> ALL = List.of(
         CONTRIBUTOR,
+        TESTER,
         CHRISTMAS_2026,
         ANDROID_DEV,
         KEYBOARD_PEACE,
@@ -232,6 +245,14 @@ final class ErbiumAchievements {
                 return Translations.label("achievement.contributor.title_named", name);
             }
             return Translations.label("achievement.contributor.title_unknown");
+        }
+        if (TESTER.id().equals(achievement.id()) && unlocked) {
+            var mc = net.minecraft.client.Minecraft.getInstance();
+            var user = mc != null ? mc.getUser() : null;
+            String name = user != null ? user.getName() : null;
+            if (name != null && !name.isBlank()) {
+                return Translations.label("achievement.tester.title_named", name);
+            }
         }
         return Translations.label(achievement.titleKey());
     }
@@ -269,13 +290,44 @@ final class ErbiumAchievements {
         if (client.contributorDisplayName() != null) {
             client.unlockAchievement(CONTRIBUTOR);
         }
+        if (isSnapshotOrAlphaBuild()) {
+            client.unlockAchievement(TESTER);
+        }
         LocalDate today = LocalDate.now();
-        if (today.getYear() == 2026 && today.getMonth() == Month.DECEMBER && today.getDayOfMonth() == 25) {
+        if (today.getMonth() == Month.DECEMBER && today.getDayOfMonth() == 25) {
             client.unlockAchievement(CHRISTMAS_2026);
         }
         if (isSodiumInstalled()) {
             client.unlockAchievement(PERIODIC_TABLE);
         }
+    }
+
+    private static boolean isSnapshotOrAlphaBuild() {
+        String modVer = ErbiumScreen.modVersion();
+        if (modVer != null) {
+            String lower = modVer.toLowerCase(java.util.Locale.ROOT);
+            if (lower.contains("snapshot") || lower.contains("alpha")) return true;
+        }
+        try {
+            Object mcVer = net.minecraft.SharedConstants.getCurrentVersion();
+            if (mcVer != null) {
+                for (String method : List.of("stable", "isStable")) {
+                    try {
+                        Object stable = mcVer.getClass().getMethod(method).invoke(mcVer);
+                        if (Boolean.FALSE.equals(stable)) return true;
+                    } catch (ReflectiveOperationException ignored) {}
+                }
+                for (String method : List.of("name", "getName", "id", "getId")) {
+                    try {
+                        Object raw = mcVer.getClass().getMethod(method).invoke(mcVer);
+                        if (raw instanceof String s && s.toLowerCase(java.util.Locale.ROOT).contains("snapshot")) {
+                            return true;
+                        }
+                    } catch (ReflectiveOperationException ignored) {}
+                }
+            }
+        } catch (Throwable ignored) {}
+        return false;
     }
 
     static void checkShortcutSaved(ClientErbium client, String ref, Shortcut shortcut) {

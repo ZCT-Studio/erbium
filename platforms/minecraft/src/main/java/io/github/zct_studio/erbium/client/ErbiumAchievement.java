@@ -81,7 +81,8 @@ record ErbiumAchievement(
         SPARKLE,
         SLASHED_KEYBOARD,
         HOURGLASS,
-        PEARL_BLOCK
+        PEARL_BLOCK,
+        OPTICAL_FIBER
     }
 
     int resolvedToastTitleColor() {

@@ -243,6 +243,23 @@ final class ErbiumToast implements Toast {
         ".............."
     };
 
+    private static final String[] OPTICAL_FIBER_ICON = {
+        ".........C.W..",
+        "......W.VCW...",
+        ".....CVVVV....",
+        "....VVV.VV.W..",
+        "...VVV.CV.CV..",
+        "...VV.CVVVV...",
+        "..VV.CVVVV....",
+        "..BVVVVVV.....",
+        ".BVVVVV.......",
+        ".BVVV.........",
+        "..BB..........",
+        "..............",
+        "..............",
+        ".............."
+    };
+
     private static final String[] CHRISTMAS_TREE_ICON = {
         "....G....",
         "...GGG...",
@@ -640,6 +657,7 @@ final class ErbiumToast implements Toast {
             case SLASHED_KEYBOARD -> SLASHED_KEYBOARD_ICON;
             case HOURGLASS -> HOURGLASS_ICON;
             case PEARL_BLOCK -> PEARL_BLOCK_ICON;
+            case OPTICAL_FIBER -> OPTICAL_FIBER_ICON;
             default -> ERBIUM_ICON;
         };
         for (int row = 0; row < bitmap.length; row++) {
@@ -672,11 +690,11 @@ final class ErbiumToast implements Toast {
             case 'W' -> 0xffffffff;
             case 'P' -> (icon == ErbiumAchievement.Icon.HANDS || icon == ErbiumAchievement.Icon.HOURGLASS)
                 ? 0xffb56cff : 0xffffadc9;
-            case 'V' -> 0xffc8a2ff;
+            case 'V' -> icon == ErbiumAchievement.Icon.OPTICAL_FIBER ? 0xff787de8 : 0xffc8a2ff;
             case 'Y' -> 0xfff2c14e;
             case 'D' -> 0xffb88c2e;
             case 'R' -> 0xffff5566;
-            case 'C' -> 0xff4de8ff;
+            case 'C' -> icon == ErbiumAchievement.Icon.OPTICAL_FIBER ? 0xff6ce6ff : 0xff4de8ff;
             case 'B' -> icon == ErbiumAchievement.Icon.SODIUM ? 0xff182226
                 : icon == ErbiumAchievement.Icon.CLOCK ? 0xff2b384c
                 : icon == ErbiumAchievement.Icon.MOUSE ? 0xff3b4d5e : 0xff282032;
