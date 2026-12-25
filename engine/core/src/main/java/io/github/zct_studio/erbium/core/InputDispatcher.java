@@ -144,10 +144,12 @@ public final class InputDispatcher {
         }
     }
 
+    private record Tap(long timestamp, long expiresAt) {}
+
     private long nextOrder;
     private final Map<String, Activation> active = new LinkedHashMap<>();
     private final List<Activation> releasedWaiting = new ArrayList<>();
-    private final Map<String, Long> taps = new HashMap<>();
+    private final Map<String, Tap> taps = new HashMap<>();
     private final Set<String> reserved = new java.util.HashSet<>();
     private final Set<String> compatibilityKeys = new LinkedHashSet<>();
     private WheelListener wheelListener;
@@ -377,8 +379,8 @@ public final class InputDispatcher {
         switch (action.binding.gesture()) {
             case SINGLE, CHANGE -> action.fire();
             case DOUBLE -> {
-                Long first = taps.remove(action.binding.id());
-                if (first != null && action.start - first <= effectiveDoubleMs(action.binding)) action.fire();
+                Tap first = taps.remove(action.binding.id());
+                if (first != null && action.start - first.timestamp() <= effectiveDoubleMs(action.binding)) action.fire();
                 else action.firstTap = true;
             }
             case HOLD, RELEASE, WHEEL, WHEEL_DEFAULT -> { }
@@ -411,7 +413,10 @@ public final class InputDispatcher {
             action.fire();
             action.binding.release().run();
         }
-        if (action.firstTap && timestamp - action.start <= effectiveDoubleMs(action.binding)) taps.put(action.binding.id(), timestamp);
+        long doubleWindow = effectiveDoubleMs(action.binding);
+        if (action.firstTap && timestamp - action.start <= doubleWindow) {
+            taps.put(action.binding.id(), new Tap(timestamp, timestamp + doubleWindow));
+        }
     }
 
     private void resolveWaiting(long timestamp) {
@@ -460,7 +465,7 @@ public final class InputDispatcher {
 
     public void tick(long timestamp) {
         resolveWaiting(timestamp);
-        taps.values().removeIf(first -> timestamp - first > doubleMs);
+        taps.values().removeIf(tap -> timestamp > tap.expiresAt());
         for (Activation action : List.copyOf(active.values())) {
             if (action.waitUntil == 0 && !action.fired && action.binding.gesture() == Gesture.HOLD
                     && timestamp - action.start >= effectiveHoldMs(action.binding)) {

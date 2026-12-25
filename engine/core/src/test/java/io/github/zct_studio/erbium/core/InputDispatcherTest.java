@@ -314,6 +314,35 @@ class InputDispatcherTest {
         assertEquals(List.of(), wheelEvents);
     }
 
+    @Test void perBindingDoubleClickSurvivesGlobalExpiryTick() {
+        dispatcher.setTiming(InputDispatcher.CHORD_MS, 250, false, false);
+        var dbl = new InputDispatcher.Binding("dbl", Shortcut.parse("G"), InputDispatcher.Gesture.DOUBLE,
+            () -> calls.add("+dbl"), () -> calls.add("-dbl"), order -> {}, 600, -1);
+        List<InputDispatcher.Binding> targets = List.of(dbl);
+
+        // First tap at 0 ms, released at 20 ms
+        assertTrue(dispatcher.press("key.keyboard.g", Set.of("key.keyboard.g"), Set.of(), manager, () -> fail(), targets, 0));
+        assertTrue(dispatcher.release("key.keyboard.g", Set.of(), Set.of(), 20));
+        assertEquals(List.of(), calls);
+
+        // Tick past global 250 ms double-click window, still inside per-binding 600 ms window
+        dispatcher.tick(271);
+
+        // Second tap at 400 ms -> must still trigger DOUBLE
+        assertTrue(dispatcher.press("key.keyboard.g", Set.of("key.keyboard.g"), Set.of(), manager, () -> fail(), targets, 400));
+        assertTrue(dispatcher.release("key.keyboard.g", Set.of(), Set.of(), 420));
+        assertEquals(List.of("+dbl", "-dbl"), calls);
+
+        // Verify expiry still happens after per-binding 600 ms window
+        calls.clear();
+        assertTrue(dispatcher.press("key.keyboard.g", Set.of("key.keyboard.g"), Set.of(), manager, () -> fail(), targets, 1000));
+        assertTrue(dispatcher.release("key.keyboard.g", Set.of(), Set.of(), 1020));
+        dispatcher.tick(1621);
+        assertTrue(dispatcher.press("key.keyboard.g", Set.of("key.keyboard.g"), Set.of(), manager, () -> fail(), targets, 1621));
+        assertTrue(dispatcher.release("key.keyboard.g", Set.of(), Set.of(), 1640));
+        assertEquals(List.of(), calls);
+    }
+
     private InputDispatcher.Binding binding(String id, String expression) {
         return new InputDispatcher.Binding(id, Shortcut.parse(expression), () -> calls.add("+" + id),
             () -> calls.add("-" + id));
