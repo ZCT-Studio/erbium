@@ -311,5 +311,8 @@
   "erbium.unified.wheel_move_next": "Move clockwise",
   "erbium.unified.icon_search_hint": "Search icons...",
   "erbium.unified.item_in_world_only": "Full preview available in-world",
-  "erbium.unified.item_2d_preview": "2D flat preview; in-game icon may differ"
+  "erbium.unified.item_2d_preview": "2D flat preview; in-game icon may differ",
+  "erbium.icon.erbium:compass": "Compass",
+  "erbium.icon.erbium:gear": "Gear",
+  "erbium.icon.erbium:star": "Star"
 }

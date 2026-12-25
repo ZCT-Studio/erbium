@@ -54,6 +54,16 @@ final class WheelIcons {
         int width();
         int height();
         int pixelColor(int x, int y, ErbiumTheme theme);
+        default String displayName() { return translatedName(id()); }
+    }
+
+    static String translatedName(String id) {
+        if (id == null || id.isEmpty()) return "";
+        String key = "erbium.icon." + id;
+        if (net.minecraft.locale.Language.getInstance().has(key)) {
+            return Component.translatable(key).getString();
+        }
+        return id;
     }
 
     private record FallbackTex(

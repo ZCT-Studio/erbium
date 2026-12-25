@@ -311,5 +311,8 @@
   "erbium.unified.wheel_move_next": "顺时针后移一位",
   "erbium.unified.icon_search_hint": "搜索图标名称或 ID...",
   "erbium.unified.item_in_world_only": "该物品在局内才能完全显示",
-  "erbium.unified.item_2d_preview": "该图标为2D平面图，以游戏内为准"
+  "erbium.unified.item_2d_preview": "该图标为2D平面图，以游戏内为准",
+  "erbium.icon.erbium:compass": "指南针",
+  "erbium.icon.erbium:gear": "齿轮",
+  "erbium.icon.erbium:star": "星标"
 }

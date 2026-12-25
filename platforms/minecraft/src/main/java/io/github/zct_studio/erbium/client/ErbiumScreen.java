@@ -6798,7 +6798,13 @@ final class ErbiumScreen extends Screen {
             }
         };
         List<Component> iconBoxTip = new ArrayList<>();
-        iconBoxTip.add(curIcon != null ? Component.literal(curIcon.id()) : label("wheel.icon.none"));
+        if (curIcon != null) {
+            String curDisplay = curIcon.displayName();
+            if (!curDisplay.equals(curIcon.id())) iconBoxTip.add(Component.literal(curDisplay));
+            iconBoxTip.add(Component.literal(curIcon.id()));
+        } else {
+            iconBoxTip.add(label("wheel.icon.none"));
+        }
         if (curIcon instanceof WheelIcons.ItemIcon ii) {
             if (ii.needsInWorldPreview()) iconBoxTip.add(label("unified.item_in_world_only"));
             else if (ii.is2dFallback()) iconBoxTip.add(label("unified.item_2d_preview"));
@@ -8549,10 +8555,10 @@ final class ErbiumScreen extends Screen {
             wheelIconNsMaxOffset = 0;
             filtered = merged.stream().filter(ic -> {
                 if (ic.id().toLowerCase(Locale.ROOT).contains(q)) return true;
+                String disp = ic.displayName();
+                if (disp.toLowerCase(Locale.ROOT).contains(q) || JechSearch.contains(disp, rawQ)) return true;
                 if (ic instanceof WheelIcons.ItemIcon ii) {
-                    return ii.itemKey().toLowerCase(Locale.ROOT).contains(q)
-                        || ii.displayName().toLowerCase(Locale.ROOT).contains(q)
-                        || JechSearch.contains(ii.displayName(), rawQ);
+                    return ii.itemKey().toLowerCase(Locale.ROOT).contains(q);
                 }
                 return JechSearch.contains(ic.id(), rawQ);
             }).toList();
@@ -8695,16 +8701,15 @@ final class ErbiumScreen extends Screen {
                 }
             };
             List<Component> slotTip = new ArrayList<>();
+            String iconDisplay = icon.displayName();
+            if (!iconDisplay.equals(iconId)) slotTip.add(Component.literal(iconDisplay));
+            slotTip.add(Component.literal(iconId));
             if (icon instanceof WheelIcons.ItemIcon itemIcon) {
-                slotTip.add(Component.literal(itemIcon.displayName()));
-                slotTip.add(Component.literal(itemIcon.id()));
                 if (itemIcon.needsInWorldPreview()) {
                     slotTip.add(label("unified.item_in_world_only"));
                 } else if (itemIcon.is2dFallback()) {
                     slotTip.add(label("unified.item_2d_preview"));
                 }
-            } else {
-                slotTip.add(Component.literal(iconId));
             }
             setThemedTooltip(slot, slotTip);
             addWidget(slot);

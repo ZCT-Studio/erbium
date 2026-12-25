@@ -5,6 +5,11 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ## [Unreleased / 未发布]
 
+### Added / 新增
+
+- Added support for icon text translation files.
+<br> 新增图标文字翻译文件支持。
+
 ## [1.5.2-alpha.1] - 2026-12-25
 
 ### Added / 新增
