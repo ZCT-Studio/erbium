@@ -1142,9 +1142,9 @@ final class ErbiumScreen extends Screen {
             int color = !active ? MUTED : bindingColor != 0 ? bindingColor : highlighted || style == ButtonStyle.ADD ? ACCENT : INK;
             if (style == ButtonStyle.ADD) {
 //? if mc >= 26
-                centeredPlain(g, fitText(this, getMessage(), getWidth() - 8), left + getWidth() / 2, top + 6, color);
+                centeredPlain(g, fitText(this, getMessage(), getWidth() - 8), left + getWidth() / 2, top + (getHeight() - font.lineHeight) / 2, color);
 //? else
-//?~                 centeredPlain(g, fitText(this, getMessage(), getWidth() - 8), left + getWidth() / 2, top + 6, color);
+//?~                 centeredPlain(g, fitText(this, getMessage(), getWidth() - 8), left + getWidth() / 2, top + (getHeight() - font.lineHeight) / 2, color);
 //? end
             } else if (style == ButtonStyle.LINK) {
 //? if mc >= 26
@@ -6507,24 +6507,45 @@ final class ErbiumScreen extends Screen {
         }
 
         int confTop = popupY + 72 + wheelActionHeight;
-        int confAvailH = Math.max(22, popupY + popupH - 6 - confTop);
-        int perPageFull = Math.max(1, confAvailH / 22);
+        int confAvailH = Math.max(34, popupY + popupH - 6 - confTop);
+        int perPageFull = Math.max(1, confAvailH / 34);
         boolean needsConfPager = rowConflicts.size() > perPageFull;
-        int perPage = needsConfPager ? Math.max(1, (confAvailH - 22) / 22) : perPageFull;
+        int perPage = needsConfPager ? Math.max(1, (confAvailH - 34) / 34) : perPageFull;
         int confPages = Math.max(1, (rowConflicts.size() + perPage - 1) / perPage);
         unifiedConflictPage = Math.max(0, Math.min(unifiedConflictPage, confPages - 1));
         int cStart = unifiedConflictPage * perPage;
         int cEnd = Math.min(rowConflicts.size(), cStart + perPage);
         int cy = confTop;
-        for (int i = cStart; i < cEnd && cy + 20 <= popupY + popupH - (confPages > 1 ? 26 : 4); i++) {
+        for (int i = cStart; i < cEnd && cy + 32 <= popupY + popupH - (confPages > 1 ? 26 : 4); i++) {
             ConflictItem item = rowConflicts.get(i);
-            var chip = new ConflictRowChip(item, leftX, cy, leftW, 20, () -> {
+            var other = allRows.stream().filter(r -> r.ref().equals(item.ref())).findFirst().orElse(null);
+            boolean canAdd = other != null && !other.gesture().isWheel()
+                && candidates.stream().anyMatch(r -> r.ref().equals(item.ref()));
+            var chip = new ConflictRowChip(item, leftX, cy, leftW - (canAdd ? 24 : 0), 32, () -> {
                 closePopup();
                 jumpToBinding(item.ref());
             });
+            var hint = new ArrayList<Component>();
+            hint.add(Component.literal(item.name()));
+            hint.add(Component.literal(displayShortcut(item.shortcut())));
+            if (other != null) {
+                hint.add(label(other.gesture() == Gesture.WHEEL_DEFAULT ? "unified.mode_wheel_default"
+                    : "gesture." + gestureDisplayKey(other.gesture())));
+            }
+            setThemedTooltip(chip, hint);
+            if (canAdd) {
+                var add = new OutlineButton(Component.literal("+"), leftX + leftW - 22, cy, 22, 32,
+                    ButtonStyle.ADD, () -> {
+                        if (!commitDrafts()) return;
+                        update(() -> client.saveGesture(other, Gesture.WHEEL));
+                    });
+                setThemedTooltip(add, label("gesture.wheel"), Component.literal(item.name()));
+                addWidget(add);
+                popupWidgets.add(add);
+            }
             addWidget(chip);
             popupWidgets.add(chip);
-            cy += 22;
+            cy += 34;
         }
         if (confPages > 1) {
             int navY = popupY + popupH - 24;
@@ -8880,9 +8901,11 @@ final class ErbiumScreen extends Screen {
             String fitted = fitText(Component.literal(labelText), avail, tx, top, avail, getHeight(),
                 Component.literal(labelText));
 //? if mc >= 26
-            g.text(font, fitted, tx, top + 6, hover ? ACCENT : INK, TEXT_SHADOW);
+            g.text(font, fitText(this, Component.literal(displayShortcut(item.shortcut())), avail), tx, top + 17, MUTED, TEXT_SHADOW);
+            g.text(font, fitted, tx, top + 4, hover ? ACCENT : INK, TEXT_SHADOW);
 //? else
-//?~             g.drawString(font, fitted, tx, top + 6, hover ? ACCENT : INK, TEXT_SHADOW);
+//?~             g.drawString(font, fitText(this, Component.literal(displayShortcut(item.shortcut())), avail), tx, top + 17, MUTED, TEXT_SHADOW);
+//?~             g.drawString(font, fitted, tx, top + 4, hover ? ACCENT : INK, TEXT_SHADOW);
 //? end
         }
     }
