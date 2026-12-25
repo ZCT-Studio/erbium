@@ -440,7 +440,7 @@ public final class InputDispatcher {
                 action.fire();
             } else if (openWheelShortcut == null && action.waitUntil == 0 && !action.wheelOpened
                     && action.binding.gesture().isWheel()
-                    && timestamp - action.start >= Math.min(effectiveHoldMs(action.binding), 180L)) {
+                    && timestamp - action.start >= effectiveHoldMs(action.binding)) {
                 Shortcut trigger = action.binding.shortcut();
                 List<Binding> wheelBindings = new ArrayList<>();
                 for (Activation candidate : active.values()) {

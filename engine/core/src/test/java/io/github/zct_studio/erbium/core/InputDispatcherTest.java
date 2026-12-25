@@ -78,6 +78,89 @@ class InputDispatcherTest {
             registry.register("example", "open", "Open", "Example", null, new Action.KeyState()).status());
     }
 
+    @Test void wheelWithDefaultRespectsConfiguredHoldThresholdOnShortPress() {
+        dispatcher.setHoldMs(400);
+        List<String> wheelEvents = new ArrayList<>();
+        dispatcher.setWheelListener(new InputDispatcher.WheelListener() {
+            @Override public void open(Shortcut shortcut, List<InputDispatcher.Binding> bindings) {
+                wheelEvents.add("open");
+            }
+            @Override public void commit(Shortcut shortcut) {
+                wheelEvents.add("commit");
+            }
+            @Override public void cancel() {
+                wheelEvents.add("cancel");
+            }
+        });
+        Shortcut r = Shortcut.parse("R");
+        var def = new InputDispatcher.Binding("default", r, InputDispatcher.Gesture.WHEEL_DEFAULT,
+            () -> calls.add("+default"), () -> calls.add("-default"));
+        var extra = new InputDispatcher.Binding("extra", r, InputDispatcher.Gesture.WHEEL,
+            () -> calls.add("+extra"), () -> calls.add("-extra"));
+        List<InputDispatcher.Binding> targets = List.of(def, extra);
+
+        // Short press: hold 250 ms (< 400 ms threshold) -> wheel must NOT open, default fires on release
+        assertTrue(dispatcher.press("key.keyboard.r", Set.of("key.keyboard.r"), Set.of(), manager, () -> fail(), targets, 1000));
+        dispatcher.tick(1250);
+        assertFalse(dispatcher.isWheelOpen());
+        assertEquals(List.of(), wheelEvents);
+        assertTrue(dispatcher.release("key.keyboard.r", Set.of(), Set.of(), 1250));
+        assertEquals(List.of("+default", "-default"), calls);
+        assertEquals(List.of(), wheelEvents);
+
+        // Long hold: hold 400 ms (>= 400 ms threshold) -> wheel opens and commits on release without firing default
+        calls.clear();
+        assertTrue(dispatcher.press("key.keyboard.r", Set.of("key.keyboard.r"), Set.of(), manager, () -> fail(), targets, 2000));
+        dispatcher.tick(2399);
+        assertFalse(dispatcher.isWheelOpen());
+        dispatcher.tick(2400);
+        assertTrue(dispatcher.isWheelOpen());
+        assertEquals(List.of("open"), wheelEvents);
+        assertTrue(dispatcher.release("key.keyboard.r", Set.of(), Set.of(), 2450));
+        assertFalse(dispatcher.isWheelOpen());
+        assertEquals(List.of(), calls);
+        assertEquals(List.of("open", "commit"), wheelEvents);
+    }
+
+    @Test void wheelWithReleaseRespectsConfiguredHoldThreshold() {
+        dispatcher.setHoldMs(400);
+        List<String> wheelEvents = new ArrayList<>();
+        dispatcher.setWheelListener(new InputDispatcher.WheelListener() {
+            @Override public void open(Shortcut shortcut, List<InputDispatcher.Binding> bindings) {
+                wheelEvents.add("open");
+            }
+            @Override public void commit(Shortcut shortcut) {
+                wheelEvents.add("commit");
+            }
+            @Override public void cancel() {
+                wheelEvents.add("cancel");
+            }
+        });
+        Shortcut r = Shortcut.parse("R");
+        var rel = new InputDispatcher.Binding("rel", r, InputDispatcher.Gesture.RELEASE,
+            () -> calls.add("+rel"), () -> calls.add("-rel"));
+        var wheel = new InputDispatcher.Binding("wheel", r, InputDispatcher.Gesture.WHEEL,
+            () -> calls.add("+wheel"), () -> calls.add("-wheel"));
+        List<InputDispatcher.Binding> targets = List.of(rel, wheel);
+
+        // Short press (250 ms < 400 ms) -> fires RELEASE, wheel does not open
+        assertTrue(dispatcher.press("key.keyboard.r", Set.of("key.keyboard.r"), Set.of(), manager, () -> fail(), targets, 1000));
+        dispatcher.tick(1250);
+        assertFalse(dispatcher.isWheelOpen());
+        assertTrue(dispatcher.release("key.keyboard.r", Set.of(), Set.of(), 1250));
+        assertEquals(List.of("+rel", "-rel"), calls);
+        assertEquals(List.of(), wheelEvents);
+
+        // Long hold (400 ms >= 400 ms) -> opens wheel and suppresses RELEASE
+        calls.clear();
+        assertTrue(dispatcher.press("key.keyboard.r", Set.of("key.keyboard.r"), Set.of(), manager, () -> fail(), targets, 2000));
+        dispatcher.tick(2400);
+        assertTrue(dispatcher.isWheelOpen());
+        assertTrue(dispatcher.release("key.keyboard.r", Set.of(), Set.of(), 2450));
+        assertEquals(List.of(), calls);
+        assertEquals(List.of("open", "commit"), wheelEvents);
+    }
+
     private InputDispatcher.Binding binding(String id, String expression) {
         return new InputDispatcher.Binding(id, Shortcut.parse(expression), () -> calls.add("+" + id),
             () -> calls.add("-" + id));
