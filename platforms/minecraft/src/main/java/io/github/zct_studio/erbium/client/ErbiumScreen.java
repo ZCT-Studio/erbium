@@ -1685,6 +1685,7 @@ final class ErbiumScreen extends Screen {
     private SearchField profileSearch;
     private String profileQuery = "";
     private boolean profileRefreshPending;
+    private boolean vanillaControlsPending;
     private List<FormattedCharSequence> confirmationLines = List.of();
     private ClientErbium.Row popupRow;
     private int popupX, popupY, popupW, popupH;
@@ -4873,6 +4874,13 @@ final class ErbiumScreen extends Screen {
     }
 
     @Override public void tick() {
+        if (vanillaControlsPending) {
+            vanillaControlsPending = false;
+            if (client.currentScreen() == this) {
+                openVanillaNow();
+                return;
+            }
+        }
         boolean activeWindow = minecraft.isWindowActive();
         if (activeWindow && !profileWindowActive && onProfilesPage()) profileRefreshPending = true;
         profileWindowActive = activeWindow;
@@ -5404,6 +5412,11 @@ final class ErbiumScreen extends Screen {
     }
 
     private void openVanilla() {
+        // Let the character event from Shift+P finish on this screen.
+        vanillaControlsPending = true;
+    }
+
+    private void openVanillaNow() {
         if (commitDrafts()) {
             cancelCapture();
             Compats.flushAll();
@@ -9482,6 +9495,7 @@ final class ErbiumScreen extends Screen {
     }
 
     @Override public void removed() {
+        vanillaControlsPending = false;
         if (namingProfile != null) setFocused(null);
         pressedProfile = null;
         commitDrafts();

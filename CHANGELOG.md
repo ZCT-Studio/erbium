@@ -23,6 +23,10 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ### Fixed / 修复
 
+- Fixed Shift+P entering P in the search box when opening the vanilla key bindings screen.
+<br> 修复了按 Shift+P 打开原版按键设置时，搜索框自动输入 P 的问题。
+  - [Issue#81]
+
 - Fixed a shorter shortcut’s wheel blocking the wheel for a completed key combination.
 <br> 修复了按下组合键后，已打开的单键轮盘挡住组合键轮盘的问题。
 
@@ -33,6 +37,7 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 [Issue#76]: https://github.com/ZCT-Studio/erbium/issues/76
 [Issue#78]: https://github.com/ZCT-Studio/erbium/issues/78
 [Issue#80]: https://github.com/ZCT-Studio/erbium/issues/80
+[Issue#81]: https://github.com/ZCT-Studio/erbium/issues/81
 
 ## [1.5.2-alpha.1] - 2026-12-25
 
