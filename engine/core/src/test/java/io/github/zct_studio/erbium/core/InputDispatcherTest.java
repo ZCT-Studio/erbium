@@ -78,6 +78,41 @@ class InputDispatcherTest {
             registry.register("example", "open", "Open", "Example", null, new Action.KeyState()).status());
     }
 
+    @Test void ordinaryPrefixDoesNotDelayChordWheel() {
+        var chord = Shortcut.parse("A+B");
+        var bindings = List.of(binding("prefix", "A"),
+            new InputDispatcher.Binding("chord", chord, InputDispatcher.Gesture.WHEEL, () -> fail(), () -> fail()));
+        String a = Shortcut.parse("A").key();
+        String b = chord.key();
+        dispatcher.press(a, Set.of(a), Set.of(), null, () -> fail(), bindings, 1000);
+        assertFalse(dispatcher.isWheelOpen());
+        dispatcher.press(b, Set.of(a, b), Set.of(), null, () -> fail(), bindings, 1030);
+        assertTrue(dispatcher.isWheelOpen());
+    }
+
+    @Test void chordWheelReplacesPrefixWheelOnSecondKey() {
+        var prefix = Shortcut.parse("A");
+        var chord = Shortcut.parse("A+B");
+        var bindings = List.of(
+            new InputDispatcher.Binding("prefix", prefix, InputDispatcher.Gesture.WHEEL, () -> fail(), () -> fail()),
+            new InputDispatcher.Binding("chord", chord, InputDispatcher.Gesture.WHEEL, () -> fail(), () -> fail()));
+        dispatcher.setWheelListener(new InputDispatcher.WheelListener() {
+            @Override public void open(Shortcut shortcut, List<InputDispatcher.Binding> items) {
+                calls.add("open:" + items.get(0).id());
+            }
+            @Override public void commit(Shortcut shortcut) { calls.add("commit"); }
+            @Override public void cancel() { calls.add("cancel"); }
+        });
+        String a = prefix.key();
+        String b = chord.key();
+        dispatcher.press(a, Set.of(a), Set.of(), null, () -> fail(), bindings, 1000);
+        dispatcher.press(b, Set.of(a, b), Set.of(), null, () -> fail(), bindings, 1030);
+        assertEquals(List.of("open:prefix", "cancel", "open:chord"), calls);
+        dispatcher.release(b, Set.of(a), Set.of(), 1050);
+        dispatcher.release(a, Set.of(), Set.of(), 1060);
+        assertEquals(List.of("open:prefix", "cancel", "open:chord", "commit"), calls);
+    }
+
     @Test void wheelWithDefaultRespectsConfiguredHoldThresholdOnShortPress() {
         dispatcher.setHoldMs(400);
         List<String> wheelEvents = new ArrayList<>();

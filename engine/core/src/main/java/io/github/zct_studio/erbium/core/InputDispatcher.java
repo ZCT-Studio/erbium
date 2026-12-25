@@ -186,6 +186,10 @@ public final class InputDispatcher {
         for (Binding binding : matches) {
             if (binding.shortcut().size() != specificity) continue;
             if (active.containsKey(binding.id())) continue;
+            if (binding.gesture().isWheel() && openWheelShortcut != null
+                    && extendsShortcut(openWheelShortcut, binding.shortcut(), strictOrder, held)) {
+                cancelOpenWheel();
+            }
             Activation action = new Activation(binding, timestamp, ++nextOrder);
             active.put(binding.id(), action);
             active.values().removeIf(shorter -> shorter.waitUntil != 0 && shorter.releasedAt == null

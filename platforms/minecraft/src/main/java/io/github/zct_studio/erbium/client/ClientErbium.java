@@ -539,7 +539,7 @@ public final class ClientErbium {
             return true;
         }
         if (active instanceof ErbiumScreen menu) {
-            if ("key.mouse.right".equals(key) && !input.contains(Modifier.SHIFT) && menu.previousOptionAtCursor(x, y)) {
+            if ("key.mouse.right".equals(key) && menu.rightClickAtCursor(x, y, input.contains(Modifier.SHIFT))) {
                 consumedKeys.add(key);
                 return true;
             }

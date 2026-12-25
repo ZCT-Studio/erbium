@@ -1482,6 +1482,13 @@ final class ErbiumScreen extends Screen {
 
         boolean canClear() { return !getValue().isEmpty(); }
 
+        boolean clearOnRightClick(double x, double y) {
+            if (!isMouseOver(x, y) || !canClear()) return false;
+            ErbiumScreen.this.setFocused(this);
+            setValue("");
+            return true;
+        }
+
         private int outerRight() { return getX() + getWidth() + HORIZONTAL_INSET + CLEAR_WIDTH; }
 
         private boolean clearHit(double x, double y) {
@@ -5239,14 +5246,22 @@ final class ErbiumScreen extends Screen {
 
     boolean capturesWheel() { return isCapturing() && !redirectTarget && captured.size() < 4; }
 
-    boolean previousOptionAtCursor(double rawX, double rawY) {
-        if (popupOpen() || isCapturing()) return false;
+    boolean rightClickAtCursor(double rawX, double rawY, boolean shift) {
+        if (isCapturing()) return false;
         var window = minecraft.getWindow();
         double x = rawX * window.getGuiScaledWidth() / window.getScreenWidth();
         double y = rawY * window.getGuiScaledHeight() / window.getScreenHeight();
+        if (popupOpen()) {
+            for (var widget : popupWidgets) {
+                if (widget instanceof SearchField field && field.clearOnRightClick(x, y)) return true;
+            }
+            return false;
+        }
+        if (search.clearOnRightClick(x, y) || profileSearch.clearOnRightClick(x, y)) return true;
         if (x < sidebar || y < paneTop() || y >= paneBottom() || isInVisualDrawer(x, y)) return false;
         for (var widget : paneWidgets) {
-            if (widget instanceof AdvancedSettingsButton button && button.onCycleMode != null
+            if (widget instanceof SearchField field && field.clearOnRightClick(x, y)) return true;
+            if (!shift && widget instanceof AdvancedSettingsButton button && button.onCycleMode != null
                     && button.active && button.isMouseOver(x, y)) {
                 button.playDownSound(minecraft.getSoundManager());
                 button.onCycleMode.accept(-1);

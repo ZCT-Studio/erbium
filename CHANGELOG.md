@@ -7,6 +7,9 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ### Added / 新增
 
+- Right-click a text field to clear it and keep typing.
+<br> 右键点击文本框可清空内容并继续输入。
+
 - Right-click a trigger mode button to switch to the previous option.
 <br> 右键点击触发方式按钮可切换到上一项。
   - [Issue#78]
@@ -15,6 +18,9 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 <br> 新增图标文字翻译文件支持。
 
 ### Fixed / 修复
+
+- Fixed a shorter shortcut’s wheel blocking the wheel for a completed key combination.
+<br> 修复了按下组合键后，已打开的单键轮盘挡住组合键轮盘的问题。
 
 - Fixed startup crashes caused by the shortcut wheel's HUD and mouse hooks on Minecraft 26.2 and 26.3.
   <br> 修复 Minecraft 26.2 和 26.3 上快捷键轮盘的 HUD 和鼠标注入导致的启动崩溃。
@@ -61,6 +67,9 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
   - [PR#73]
 
 ### Fixed / 修复
+
+- Fixed a shorter shortcut’s wheel blocking the wheel for a completed key combination.
+<br> 修复了按下组合键后，已打开的单键轮盘挡住组合键轮盘的问题。
 
 - Fixed locally registered SAPI mod binding names and categories appearing untranslated on the main menu, and fixed SAPI categories disappearing after exiting a world back to the main menu.
 <br> 修复本机已注册 SAPI 模组按键在主菜单中翻译失效的问题，以及进入游戏后退回主界面时 SAPI 分类消失的问题。
