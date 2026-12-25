@@ -324,6 +324,139 @@ final class ClientConfig {
         saveSetting("tooltipShowBindings", value);
     }
 
+    record SubBinding(Shortcut shortcut, Gesture gesture) {}
+
+    String wheelIcon(String ref) {
+        return ref == null ? "" : settings.getProperty("wheelIcon." + ref, "");
+    }
+
+    void setWheelIcon(String ref, String iconId) throws IOException {
+        saveOptionalSetting("wheelIcon." + ref, iconId);
+    }
+
+    String wheelName(String ref) {
+        return ref == null ? "" : settings.getProperty("wheelName." + ref, "");
+    }
+
+    void setWheelName(String ref, String name) throws IOException {
+        saveOptionalSetting("wheelName." + ref, name == null ? "" : name.trim());
+    }
+
+    int wheelOrder(String ref) {
+        if (ref == null) return Integer.MAX_VALUE;
+        String raw = settings.getProperty("wheelOrder." + ref);
+        if (raw == null || raw.isBlank()) return Integer.MAX_VALUE;
+        try { return Integer.parseInt(raw.trim()); }
+        catch (NumberFormatException ignored) { return Integer.MAX_VALUE; }
+    }
+
+    void setWheelOrder(String ref, int order) throws IOException {
+        if (ref == null || ref.isBlank()) return;
+        saveSetting("wheelOrder." + ref, Integer.toString(order));
+    }
+
+    int bindingDoubleMs(String ref) {
+        return readOptionalTiming("doubleMs." + ref);
+    }
+
+    void setBindingDoubleMs(String ref, int ms) throws IOException {
+        saveOptionalTiming("doubleMs." + ref, ms);
+    }
+
+    int bindingHoldMs(String ref) {
+        return readOptionalTiming("holdMs." + ref);
+    }
+
+    void setBindingHoldMs(String ref, int ms) throws IOException {
+        saveOptionalTiming("holdMs." + ref, ms);
+    }
+
+    private int readOptionalTiming(String key) {
+        String raw = settings.getProperty(key);
+        if (raw == null || raw.isBlank()) return -1;
+        try {
+            int val = Integer.parseInt(raw.trim());
+            return val < 50 ? -1 : Math.min(2000, val);
+        } catch (NumberFormatException ignored) {
+            return -1;
+        }
+    }
+
+    private void saveOptionalTiming(String key, int ms) throws IOException {
+        if (ms < 50) saveOptionalSetting(key, "");
+        else saveSetting(key, Integer.toString(Math.min(2000, ms)));
+    }
+
+    private void saveOptionalSetting(String key, String value) throws IOException {
+        if (key == null || key.endsWith(".")) return;
+        if (value == null || value.isBlank()) {
+            if (!settings.containsKey(key)) return;
+            var updated = new Properties();
+            updated.putAll(settings);
+            updated.remove(key);
+            writeProperties(settingsFile, updated, SETTINGS_COMMENT);
+            settings = updated;
+        } else {
+            saveSetting(key, value);
+        }
+    }
+
+    List<SubBinding> subBindings(String ref) {
+        if (ref == null || ref.isBlank()) return List.of();
+        String prefix = "sub." + ref + ".";
+        int count;
+        try { count = Integer.parseInt(settings.getProperty(prefix + "count", "0")); }
+        catch (NumberFormatException ignored) { return List.of(); }
+        if (count <= 0) return List.of();
+        List<SubBinding> list = new ArrayList<>(Math.min(count, 16));
+        for (int i = 0; i < Math.min(count, 16); i++) {
+            String rawKey = settings.getProperty(prefix + i + ".key", "");
+            Shortcut sc = null;
+            if (!rawKey.isBlank()) {
+                try { sc = Shortcut.parse(rawKey); } catch (IllegalArgumentException ignored) {}
+            }
+            Gesture g = Gesture.SINGLE;
+            String rawG = settings.getProperty(prefix + i + ".gesture", "SINGLE");
+            try {
+                Gesture parsed = Gesture.valueOf(rawG);
+                if (!parsed.isWheel()) g = parsed;
+            } catch (IllegalArgumentException ignored) {}
+            list.add(new SubBinding(sc, g));
+        }
+        return List.copyOf(list);
+    }
+
+    void setSubBindings(String ref, List<SubBinding> subs) throws IOException {
+        if (ref == null || ref.isBlank()) return;
+        String prefix = "sub." + ref + ".";
+        var updated = new Properties();
+        updated.putAll(settings);
+        updated.keySet().removeIf(k -> k instanceof String s && s.startsWith(prefix));
+        if (subs != null && !subs.isEmpty()) {
+            updated.setProperty(prefix + "count", Integer.toString(subs.size()));
+            for (int i = 0; i < subs.size(); i++) {
+                SubBinding sb = subs.get(i);
+                updated.setProperty(prefix + i + ".key", sb.shortcut() == null ? "" : sb.shortcut().toString());
+                Gesture g = sb.gesture() == null || sb.gesture().isWheel() ? Gesture.SINGLE : sb.gesture();
+                updated.setProperty(prefix + i + ".gesture", g.name());
+            }
+        }
+        writeProperties(settingsFile, updated, SETTINGS_COMMENT);
+        settings = updated;
+    }
+
+    Map<String, List<SubBinding>> allSubBindings() {
+        Map<String, List<SubBinding>> result = new LinkedHashMap<>();
+        for (String name : settings.stringPropertyNames()) {
+            if (name.startsWith("sub.") && name.endsWith(".count")) {
+                String ref = name.substring("sub.".length(), name.length() - ".count".length());
+                List<SubBinding> subs = subBindings(ref);
+                if (!subs.isEmpty()) result.put(ref, subs);
+            }
+        }
+        return result;
+    }
+
     // [CHRISTMAS_1_4_0] START
     private static final String SETTINGS_COMMENT =
         "Erbium\n[Temporary 1.4.0+christmas] Christmas greeting marker (christmasGreetingShown) will be automatically removed in the next version update.";

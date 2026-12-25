@@ -136,7 +136,7 @@ public enum BindingConflict {
     private static BindingConflict between(Shortcut first, Gesture firstGesture, Shortcut second, Gesture secondGesture,
                                            boolean strictOrder) {
         if (first == null || second == null) return NONE;
-        if (sameShortcut(first, second, strictOrder)) return firstGesture == secondGesture ? EXACT : TIMING;
+        if (sameShortcut(first, second, strictOrder)) return gestureConflict(firstGesture, secondGesture);
         return sharesKey(first, second) || sharesKey(second, first) ? PARTIAL : NONE;
     }
 
@@ -145,10 +145,20 @@ public enum BindingConflict {
         boolean firstCoversSecond = first.covers(second);
         boolean secondCoversFirst = second.covers(first);
         if (firstCoversSecond && secondCoversFirst) {
-            return firstGesture == secondGesture ? EXACT : TIMING;
+            return gestureConflict(firstGesture, secondGesture);
         }
         boolean partial = (firstCombo && secondCoversFirst) || (secondCombo && firstCoversSecond);
         return partial ? PARTIAL : NONE;
+    }
+
+    private static BindingConflict gestureConflict(Gesture first, Gesture second) {
+        if (first == Gesture.WHEEL && (second == Gesture.WHEEL || second == Gesture.WHEEL_DEFAULT || second == Gesture.RELEASE)) {
+            return NONE;
+        }
+        if (second == Gesture.WHEEL && (first == Gesture.WHEEL_DEFAULT || first == Gesture.RELEASE)) {
+            return NONE;
+        }
+        return first == second ? EXACT : TIMING;
     }
 
     private static boolean sharesKey(Shortcut first, Shortcut second) {

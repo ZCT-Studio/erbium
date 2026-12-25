@@ -4,6 +4,7 @@
     "LegacyButtonRenderMixin", "KeyboardMixin", "DebugKeyHandler",
     "MouseMixin",
     "MinecraftMixin",
+    "GuiMixin",
     "KeyMappingMixin", "InputIndexMixin", "MinecraftInputMixin", "SyntheticKeyExtensionMixin", "KeyBindsParent", "ScreenSwitchMixin",
     "CreateKeysMixin", "PonderKeybindsMixin", "CreateLegacyPonderMixin", "EffortlessWheelMixin",
     "ClientBindingConnectionMixin", "ClientBindingConfigurationMixin"
