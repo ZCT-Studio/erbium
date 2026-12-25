@@ -70,7 +70,7 @@ abstract class MouseMixin {
         if (window != Minecraft.getInstance().getWindow().handle()) return;
         String key = InputConstants.Type.MOUSE.getOrCreate(event.button()).getName();
         ClientErbium client = ClientErbium.get();
-        if (client.wheelMouseButton(key, action) || client.input(key, action, event)) callback.cancel();
+        if (client.wheelMouseButton(key, action) || client.mouseInput(key, action, ClientErbium.modifiers(event), xpos, ypos)) callback.cancel();
     }
     //? else
 //?~     @Inject(method = "onPress", at = @At("HEAD"), cancellable = true)
@@ -78,7 +78,7 @@ abstract class MouseMixin {
 //?~         if (window != Minecraft.getInstance().getWindow().getWindow()) return;
 //?~         String key = InputConstants.Type.MOUSE.getOrCreate(button).getName();
 //?~         ClientErbium client = ClientErbium.get();
-//?~         if (client.wheelMouseButton(key, action) || client.input(key, action, modifiers)) callback.cancel();
+//?~         if (client.wheelMouseButton(key, action) || client.mouseInput(key, action, ClientErbium.modifiers(modifiers), xpos, ypos)) callback.cancel();
 //?~     }
     //? end
 }

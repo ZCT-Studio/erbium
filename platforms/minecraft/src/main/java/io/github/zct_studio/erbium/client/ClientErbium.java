@@ -479,7 +479,15 @@ public final class ClientErbium {
         return pressed || released;
     }
 
+    public boolean mouseInput(String key, int action, EnumSet<Modifier> input, double x, double y) {
+        return input(key, action, input, x, y);
+    }
+
     private boolean input(String key, int action, EnumSet<Modifier> input) {
+        return input(key, action, input, 0, 0);
+    }
+
+    private boolean input(String key, int action, EnumSet<Modifier> input, double x, double y) {
         if (!minecraft.isWindowActive()) { reset(); return false; }
         Screen active = currentScreen();
         long now = InputDispatcher.now();
@@ -531,6 +539,10 @@ public final class ClientErbium {
             return true;
         }
         if (active instanceof ErbiumScreen menu) {
+            if ("key.mouse.right".equals(key) && !input.contains(Modifier.SHIFT) && menu.previousOptionAtCursor(x, y)) {
+                consumedKeys.add(key);
+                return true;
+            }
             if (!menu.acceptsProfileShortcuts()) return false;
             var candidates = customCandidates(key).stream()
                 .filter(binding -> isProfileShortcut(binding.id()))
@@ -1910,14 +1922,14 @@ public final class ClientErbium {
         return config.values().gestures().getOrDefault(ref, fallback);
     }
 
-    void saveGesture(Row row) throws IOException {
+    void cycleGesture(Row row, int direction) throws IOException {
         Gesture[] uiCycle = row.supportsWheel()
             ? new Gesture[] { Gesture.SINGLE, Gesture.DOUBLE, Gesture.HOLD, Gesture.RELEASE, Gesture.CHANGE, Gesture.WHEEL }
             : new Gesture[] { Gesture.SINGLE, Gesture.DOUBLE, Gesture.HOLD, Gesture.RELEASE, Gesture.CHANGE };
         Gesture cur = row.gesture() == Gesture.WHEEL_DEFAULT ? Gesture.WHEEL : row.gesture();
         int idx = 0;
         for (int i = 0; i < uiCycle.length; i++) if (uiCycle[i] == cur) { idx = i; break; }
-        saveGesture(row, uiCycle[(idx + 1) % uiCycle.length]);
+        saveGesture(row, uiCycle[Math.floorMod(idx + direction, uiCycle.length)]);
     }
 
     void saveGesture(Row row, Gesture target) throws IOException {

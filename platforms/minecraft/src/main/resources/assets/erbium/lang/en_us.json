@@ -306,7 +306,7 @@
   "erbium.unified.icon_clear": "Clear",
   "erbium.unified.mode_current": "Mode: %s",
   "erbium.unified.mode_wheel_default": "Wheel (Default)",
-  "erbium.unified.options_hint": "Left-click: Cycle mode · Shift+Left-click: Configure",
+  "erbium.unified.options_hint": "Left-click for next · Right-click for previous · Shift+left-click to configure",
   "erbium.unified.wheel_move_prev": "Move counter-clockwise",
   "erbium.unified.wheel_move_next": "Move clockwise",
   "erbium.unified.icon_search_hint": "Search icons...",

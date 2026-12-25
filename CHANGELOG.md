@@ -7,6 +7,10 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ### Added / 新增
 
+- Right-click a trigger mode button to switch to the previous option.
+<br> 右键点击触发方式按钮可切换到上一项。
+  - [Issue#78]
+
 - Added support for icon text translation files.
 <br> 新增图标文字翻译文件支持。
 
@@ -17,6 +21,7 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
   - [Issue#76]
 
 [Issue#76]: https://github.com/ZCT-Studio/erbium/issues/76
+[Issue#78]: https://github.com/ZCT-Studio/erbium/issues/78
 
 ## [1.5.2-alpha.1] - 2026-12-25
 

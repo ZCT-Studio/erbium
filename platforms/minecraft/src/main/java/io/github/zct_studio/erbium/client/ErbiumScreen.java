@@ -610,7 +610,7 @@ final class ErbiumScreen extends Screen {
         private final boolean modified;
         private final BindingConflict conflict;
         private final Runnable onOpenConfig;
-        private final Runnable onCycleMode;
+        private final Consumer<Integer> onCycleMode;
 
         AdvancedSettingsButton(int x, int y, boolean modified, Runnable onOpenConfig) {
             this(x, y, modified, BindingConflict.NONE, onOpenConfig, null);
@@ -620,7 +620,7 @@ final class ErbiumScreen extends Screen {
             this(x, y, modified, conflict, onOpenConfig, null);
         }
 
-        AdvancedSettingsButton(int x, int y, boolean modified, BindingConflict conflict, Runnable onOpenConfig, Runnable onCycleMode) {
+        AdvancedSettingsButton(int x, int y, boolean modified, BindingConflict conflict, Runnable onOpenConfig, Consumer<Integer> onCycleMode) {
             super(Component.empty(), x, y, 22, ButtonStyle.STANDARD, () -> {});
             this.modified = modified;
             this.conflict = conflict == null ? BindingConflict.NONE : conflict;
@@ -631,7 +631,7 @@ final class ErbiumScreen extends Screen {
 //? if mc >= 1.21.9
         @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
             if (onCycleMode != null && !event.hasShiftDown()) {
-                onCycleMode.run();
+                onCycleMode.accept(1);
             } else if (onOpenConfig != null) {
                 onOpenConfig.run();
             }
@@ -639,7 +639,7 @@ final class ErbiumScreen extends Screen {
 //? else
 //?~         @Override public void onClick(double mouseX, double mouseY) {
 //?~             if (onCycleMode != null && !Screen.hasShiftDown()) {
-//?~                 onCycleMode.run();
+//?~                 onCycleMode.accept(1);
 //?~             } else if (onOpenConfig != null) {
 //?~                 onOpenConfig.run();
 //?~             }
@@ -4721,10 +4721,7 @@ final class ErbiumScreen extends Screen {
             var adv = new AdvancedSettingsButton(advX, y, entry.settingsModified(),
                 subConflicts.getOrDefault(row.ref(), BindingConflict.NONE),
                 () -> openPopup(row.ref()),
-                () -> {
-                    var s = client.thirdParty.maLiLibSettings(row);
-                    update(() -> client.thirdParty.maLiLibSettings(row, s.withActivateOn(s.activateOn().next())));
-                });
+                direction -> cycleTrigger(row, direction));
             adv.active = row.shortcut() != null;
             List<Component> tip = new ArrayList<>();
             if (row.shortcut() == null) {
@@ -4811,6 +4808,20 @@ final class ErbiumScreen extends Screen {
         }
     }
 
+    private void cycleTrigger(ClientErbium.Row row, int direction) {
+        if (!commitDrafts()) return;
+        triggerDropdownOpen = false;
+        contextDropdownOpen = false;
+        if (row.malilib() == null) {
+            update(() -> client.cycleGesture(row, direction));
+        } else {
+            var settings = client.thirdParty.maLiLibSettings(row);
+            var modes = MaLiLibKeys.Trigger.values();
+            var next = modes[Math.floorMod(settings.activateOn().ordinal() + direction, modes.length)];
+            update(() -> client.thirdParty.maLiLibSettings(row, settings.withActivateOn(next)));
+        }
+    }
+
     private void addBindingOptionsButton(ClientErbium.Row row, int advX, int y, boolean canConfigure) {
         boolean modified = row.gesture() != Gesture.SINGLE
             || !client.subBindings(row.ref()).isEmpty()
@@ -4821,10 +4832,7 @@ final class ErbiumScreen extends Screen {
         var adv = new AdvancedSettingsButton(advX, y, modified,
             subConflicts.getOrDefault(row.ref(), BindingConflict.NONE),
             () -> openPopup(row.ref()),
-            canConfigure ? () -> {
-                if (!commitDrafts()) return;
-                update(() -> client.saveGesture(row));
-            } : null);
+            canConfigure ? direction -> cycleTrigger(row, direction) : null);
         adv.active = canConfigure && row.shortcut() != null;
         Component modeLabel = row.gesture() == Gesture.WHEEL_DEFAULT
             ? label("unified.mode_wheel_default")
@@ -4901,7 +4909,7 @@ final class ErbiumScreen extends Screen {
             : label("gesture." + gestureDisplayKey(row.gesture()));
         var button = control(text, x, y, width, () -> {
             if (!commitDrafts()) return;
-            update(() -> client.saveGesture(row));
+            update(() -> client.cycleGesture(row, 1));
         });
         if (client.conflictOptions().triggers().showHints()) {
             String hint = row.malilib() == null ? gestureDisplayKey(row.gesture())
@@ -5230,6 +5238,23 @@ final class ErbiumScreen extends Screen {
     boolean isCapturing() { return recording != null; }
 
     boolean capturesWheel() { return isCapturing() && !redirectTarget && captured.size() < 4; }
+
+    boolean previousOptionAtCursor(double rawX, double rawY) {
+        if (popupOpen() || isCapturing()) return false;
+        var window = minecraft.getWindow();
+        double x = rawX * window.getGuiScaledWidth() / window.getScreenWidth();
+        double y = rawY * window.getGuiScaledHeight() / window.getScreenHeight();
+        if (x < sidebar || y < paneTop() || y >= paneBottom() || isInVisualDrawer(x, y)) return false;
+        for (var widget : paneWidgets) {
+            if (widget instanceof AdvancedSettingsButton button && button.onCycleMode != null
+                    && button.active && button.isMouseOver(x, y)) {
+                button.playDownSound(minecraft.getSoundManager());
+                button.onCycleMode.accept(-1);
+                return true;
+            }
+        }
+        return false;
+    }
 
     boolean captureInput(String key, int action) {
         if (!isCapturing()) return false;
