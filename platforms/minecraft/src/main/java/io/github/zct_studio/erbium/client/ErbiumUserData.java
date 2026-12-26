@@ -26,7 +26,7 @@ import java.util.Set;
 
 /**
  * Stores user-global unlocked themes and achievements as JSON under the platform user data directory
- * ({@code %APPDATA%\io.github.zct_studio.erbium\data\}, {@code ~/.config/io.github.zct_studio.erbium/data/},
+ * ({@code %APPDATA%\io.github.zct_studio.erbium\data\}, {@code ~/.local/share/io.github.zct_studio.erbium/data/},
  * or {@code ~/Library/Application Support/io.github.zct_studio.erbium/data/}).
  */
 final class ErbiumUserData {
@@ -78,9 +78,15 @@ final class ErbiumUserData {
         if (os.contains("mac") || os.contains("darwin")) {
             return Path.of(home, "Library", "Application Support", APP_DIR);
         }
-        String xdg = System.getenv("XDG_CONFIG_HOME");
-        if (xdg != null && !xdg.isBlank()) return Path.of(xdg, APP_DIR);
-        return Path.of(home, ".config", APP_DIR);
+        String xdg = System.getenv("XDG_DATA_HOME");
+        if (xdg != null && !xdg.isBlank()) {
+            try {
+                Path xdgPath = Path.of(xdg);
+                if (xdgPath.isAbsolute()) return xdgPath.resolve(APP_DIR);
+            } catch (java.nio.file.InvalidPathException ignored) {
+            }
+        }
+        return Path.of(home, ".local", "share", APP_DIR);
     }
 
     private static Path resolveWindowsAppData(String home) {
