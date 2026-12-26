@@ -2072,7 +2072,7 @@ public final class ClientErbium {
         }
         boolean localChanged = !gestures.equals(current.gestures());
         if (localChanged) {
-            config.save(new ClientConfig.Values(current.manager(), current.users(), current.overrides(), gestures, current.conflicts()));
+            config.save(new ClientConfig.Values(current.manager(), current.users(), current.overrides(), gestures, current.conflicts(), current.extras()));
         }
         if (localChanged && warnings > 0) {
             ErbiumToast.show(minecraft, ErbiumToast.wheelCompatibility(Translations.label("unified.wheel_warning_count", warnings)));
@@ -2103,7 +2103,7 @@ public final class ClientErbium {
         var current = config.values();
         var gestures = new LinkedHashMap<>(current.gestures());
         putGesture(gestures, row, target);
-        config.save(new ClientConfig.Values(current.manager(), current.users(), current.overrides(), gestures, current.conflicts()));
+        config.save(new ClientConfig.Values(current.manager(), current.users(), current.overrides(), gestures, current.conflicts(), current.extras()));
         resetBindings();
         if (target.isWheel() && needsWheelWarning(row)) {
             ErbiumToast.show(minecraft, ErbiumToast.wheelCompatibility(Component.literal(row.name())));
@@ -2424,6 +2424,7 @@ public final class ClientErbium {
     }
 
     boolean differsFromDefaults(Row row) {
+        if (!row.isReadOnly() && config.values().extras().differsFor(row.ref(), config.defaults().extras())) return true;
         if (row.malilib() != null || row.kuma() != null || KumaKeys.isManaged(row.vanilla())) {
             var defaultMode = config.defaults().gestures().getOrDefault(row.ref(), Gesture.SINGLE);
             if (defaultMode.isWheel() ? row.gesture() != defaultMode : row.gesture().isWheel()) return true;
@@ -2476,14 +2477,14 @@ public final class ClientErbium {
 
     void saveConflictOptions(ClientConfig.ConflictOptions options) throws IOException {
         var current = config.values();
-        config.save(new ClientConfig.Values(current.manager(), current.users(), current.overrides(), current.gestures(), options));
+        config.save(new ClientConfig.Values(current.manager(), current.users(), current.overrides(), current.gestures(), options, current.extras()));
         applyTiming(options);
     }
 
     void saveHoldThreshold(int value, java.util.function.Consumer<IOException> onFailure) {
         var current = config.values();
         config.saveSettingsAsync(new ClientConfig.Values(current.manager(), current.users(), current.overrides(),
-            current.gestures(), current.conflicts().withHoldMs(value)), error -> minecraft.execute(() -> onFailure.accept(error)));
+            current.gestures(), current.conflicts().withHoldMs(value), current.extras()), error -> minecraft.execute(() -> onFailure.accept(error)));
         managerDispatcher.setHoldMs(value);
         dispatcher.setHoldMs(value);
     }
@@ -2503,14 +2504,14 @@ public final class ClientErbium {
         }
         config.save(new ClientConfig.Values(defaults.manager(),
             config.hasDefaultProfile() && !config.usingDefaultProfile() ? defaults.users() : current.users(),
-            defaults.overrides(), defaults.gestures(), current.conflicts()));
+            defaults.overrides(), defaults.gestures(), current.conflicts(), defaults.extras()));
         resetBindings();
     }
 
     void resetSettingsOnly() throws IOException {
         var current = config.values();
         config.save(new ClientConfig.Values(current.manager(), current.users(),
-            current.overrides(), current.gestures(), config.defaults().conflicts()));
+            current.overrides(), current.gestures(), config.defaults().conflicts(), current.extras()));
         applyTiming(config.values().conflicts());
         resetBindings();
     }
@@ -2520,7 +2521,7 @@ public final class ClientErbium {
         var users = new ArrayList<>(current.users());
         UUID id = UUID.randomUUID();
         users.add(new ClientConfig.UserBinding(id, "", category, null, kind, ""));
-        config.save(new ClientConfig.Values(current.manager(), users, current.overrides(), current.gestures(), current.conflicts()));
+        config.save(new ClientConfig.Values(current.manager(), users, current.overrides(), current.gestures(), current.conflicts(), current.extras()));
         return "user:" + id;
     }
 
@@ -2536,6 +2537,7 @@ public final class ClientErbium {
         List<ClientConfig.UserBinding> users = new ArrayList<>(current.users());
         Map<String, String> overrides = new LinkedHashMap<>(current.overrides());
         var gestures = new LinkedHashMap<>(current.gestures());
+        ClientConfig.BindingExtras extras = current.extras();
         Shortcut manager = current.manager();
         if (row.isReadOnly()) return;
         if (isProfileShortcut(row.ref())) {
@@ -2550,7 +2552,8 @@ public final class ClientErbium {
             thirdParty.edit(row, shortcut, restoreDefault);
             if (restoreDefault && (row.malilib() != null || row.kuma() != null || KumaKeys.isManaged(row.vanilla()))) {
                 restoreGesture(gestures, row.ref());
-                config.save(new ClientConfig.Values(manager, users, overrides, gestures, current.conflicts()));
+                extras = extras.restore(row.ref(), config.defaults().extras());
+                config.save(new ClientConfig.Values(manager, users, overrides, gestures, current.conflicts(), extras));
             }
             resetBindings();
             if (!delete && !restoreDefault) ErbiumAchievements.checkShortcutSaved(this, row.ref(), shortcut);
@@ -2559,7 +2562,10 @@ public final class ClientErbium {
         if (shortcut != null) shortcut.keys().forEach(ClientErbium::validateBindingKey);
         if (row.ref().equals("manager")) {
             manager = shortcut;
-            if (restoreDefault) restoreGesture(gestures, row.ref());
+            if (restoreDefault) {
+                restoreGesture(gestures, row.ref());
+                extras = extras.restore(row.ref(), config.defaults().extras());
+            }
         } else if (row.user() != null) {
             UUID id = row.user().id();
             int index = 0;
@@ -2567,6 +2573,7 @@ public final class ClientErbium {
             if (delete) {
                 users.remove(index);
                 gestures.remove(row.ref());
+                extras = extras.without(row.ref());
             } else {
                 var user = new ClientConfig.UserBinding(id, name.strip(), category.strip(), shortcut, row.user().kind(), expression);
                 if (user.action() instanceof Action.Macro macro) macroTargets(macro.shortcut()).forEach(ClientErbium::validateKey);
@@ -2577,6 +2584,7 @@ public final class ClientErbium {
             if (profileValue == null) overrides.remove(row.ref());
             else overrides.put(row.ref(), profileValue);
             restoreGesture(gestures, row.ref());
+            extras = extras.restore(row.ref(), config.defaults().extras());
             if (row.vanilla() != null && profileValue == null && !oneConfig.manages(row.vanilla())) {
                 row.vanilla().setKey(row.vanilla().getDefaultKey());
                 KeyMapping.resetMapping();
@@ -2585,7 +2593,7 @@ public final class ClientErbium {
         } else {
             overrides.put(row.ref(), shortcut == null ? "" : shortcut.toString());
         }
-        config.save(new ClientConfig.Values(manager, users, overrides, gestures, current.conflicts()));
+        config.save(new ClientConfig.Values(manager, users, overrides, gestures, current.conflicts(), extras));
         resetBindings();
         if (!delete && !restoreDefault) ErbiumAchievements.checkShortcutSaved(this, row.ref(), shortcut);
     }

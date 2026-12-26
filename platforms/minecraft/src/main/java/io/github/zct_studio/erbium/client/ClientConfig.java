@@ -102,14 +102,141 @@ final class ClientConfig {
         }
     }
 
+    record SubBinding(Shortcut shortcut, Gesture gesture) {}
+
+    record BindingExtras(
+        Map<String, List<SubBinding>> subBindings,
+        Map<String, String> wheelIcons,
+        Map<String, String> wheelNames,
+        Map<String, Integer> wheelOrders,
+        Map<String, Integer> doubleMs,
+        Map<String, Integer> holdMs
+    ) {
+        static final BindingExtras EMPTY = new BindingExtras(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
+
+        BindingExtras {
+            Map<String, List<SubBinding>> copiedSubs = new LinkedHashMap<>();
+            if (subBindings != null) {
+                subBindings.forEach((k, v) -> {
+                    if (k != null && !k.isBlank() && v != null && !v.isEmpty()) copiedSubs.put(k, List.copyOf(v));
+                });
+            }
+            subBindings = Map.copyOf(copiedSubs);
+            wheelIcons = wheelIcons == null ? Map.of() : Map.copyOf(wheelIcons);
+            wheelNames = wheelNames == null ? Map.of() : Map.copyOf(wheelNames);
+            wheelOrders = wheelOrders == null ? Map.of() : Map.copyOf(wheelOrders);
+            doubleMs = doubleMs == null ? Map.of() : Map.copyOf(doubleMs);
+            holdMs = holdMs == null ? Map.of() : Map.copyOf(holdMs);
+        }
+
+        boolean isEmpty() {
+            return subBindings.isEmpty() && wheelIcons.isEmpty() && wheelNames.isEmpty()
+                && wheelOrders.isEmpty() && doubleMs.isEmpty() && holdMs.isEmpty();
+        }
+
+        BindingExtras withSubBindings(String ref, List<SubBinding> subs) {
+            var next = new LinkedHashMap<>(subBindings);
+            if (subs == null || subs.isEmpty()) next.remove(ref);
+            else next.put(ref, List.copyOf(subs));
+            return new BindingExtras(next, wheelIcons, wheelNames, wheelOrders, doubleMs, holdMs);
+        }
+
+        BindingExtras withWheelIcon(String ref, String icon) {
+            var next = new LinkedHashMap<>(wheelIcons);
+            if (icon == null || icon.isBlank()) next.remove(ref);
+            else next.put(ref, icon.trim());
+            return new BindingExtras(subBindings, next, wheelNames, wheelOrders, doubleMs, holdMs);
+        }
+
+        BindingExtras withWheelName(String ref, String name) {
+            var next = new LinkedHashMap<>(wheelNames);
+            if (name == null || name.isBlank()) next.remove(ref);
+            else next.put(ref, name.trim());
+            return new BindingExtras(subBindings, wheelIcons, next, wheelOrders, doubleMs, holdMs);
+        }
+
+        BindingExtras withWheelOrder(String ref, int order) {
+            var next = new LinkedHashMap<>(wheelOrders);
+            next.put(ref, order);
+            return new BindingExtras(subBindings, wheelIcons, wheelNames, next, doubleMs, holdMs);
+        }
+
+        BindingExtras withDoubleMs(String ref, int ms) {
+            var next = new LinkedHashMap<>(doubleMs);
+            if (ms < 50) next.remove(ref);
+            else next.put(ref, Math.min(2000, ms));
+            return new BindingExtras(subBindings, wheelIcons, wheelNames, wheelOrders, next, holdMs);
+        }
+
+        BindingExtras withHoldMs(String ref, int ms) {
+            var next = new LinkedHashMap<>(holdMs);
+            if (ms < 50) next.remove(ref);
+            else next.put(ref, Math.min(2000, ms));
+            return new BindingExtras(subBindings, wheelIcons, wheelNames, wheelOrders, doubleMs, next);
+        }
+
+        BindingExtras without(String ref) {
+            var nextSubs = new LinkedHashMap<>(subBindings); nextSubs.remove(ref);
+            var nextIcons = new LinkedHashMap<>(wheelIcons); nextIcons.remove(ref);
+            var nextNames = new LinkedHashMap<>(wheelNames); nextNames.remove(ref);
+            var nextOrders = new LinkedHashMap<>(wheelOrders); nextOrders.remove(ref);
+            var nextDouble = new LinkedHashMap<>(doubleMs); nextDouble.remove(ref);
+            var nextHold = new LinkedHashMap<>(holdMs); nextHold.remove(ref);
+            return new BindingExtras(nextSubs, nextIcons, nextNames, nextOrders, nextDouble, nextHold);
+        }
+
+        BindingExtras restore(String ref, BindingExtras defaults) {
+            BindingExtras base = defaults == null ? EMPTY : defaults;
+            var nextSubs = new LinkedHashMap<>(subBindings);
+            if (base.subBindings().containsKey(ref)) nextSubs.put(ref, base.subBindings().get(ref)); else nextSubs.remove(ref);
+            var nextIcons = new LinkedHashMap<>(wheelIcons);
+            if (base.wheelIcons().containsKey(ref)) nextIcons.put(ref, base.wheelIcons().get(ref)); else nextIcons.remove(ref);
+            var nextNames = new LinkedHashMap<>(wheelNames);
+            if (base.wheelNames().containsKey(ref)) nextNames.put(ref, base.wheelNames().get(ref)); else nextNames.remove(ref);
+            var nextOrders = new LinkedHashMap<>(wheelOrders);
+            if (base.wheelOrders().containsKey(ref)) nextOrders.put(ref, base.wheelOrders().get(ref)); else nextOrders.remove(ref);
+            var nextDouble = new LinkedHashMap<>(doubleMs);
+            if (base.doubleMs().containsKey(ref)) nextDouble.put(ref, base.doubleMs().get(ref)); else nextDouble.remove(ref);
+            var nextHold = new LinkedHashMap<>(holdMs);
+            if (base.holdMs().containsKey(ref)) nextHold.put(ref, base.holdMs().get(ref)); else nextHold.remove(ref);
+            return new BindingExtras(nextSubs, nextIcons, nextNames, nextOrders, nextDouble, nextHold);
+        }
+
+        boolean differsFor(String ref, BindingExtras defaults) {
+            BindingExtras base = defaults == null ? EMPTY : defaults;
+            return !subBindings.getOrDefault(ref, List.of()).equals(base.subBindings().getOrDefault(ref, List.of()))
+                || !wheelIcons.getOrDefault(ref, "").equals(base.wheelIcons().getOrDefault(ref, ""))
+                || !wheelNames.getOrDefault(ref, "").equals(base.wheelNames().getOrDefault(ref, ""))
+                || !doubleMs.getOrDefault(ref, -1).equals(base.doubleMs().getOrDefault(ref, -1))
+                || !holdMs.getOrDefault(ref, -1).equals(base.holdMs().getOrDefault(ref, -1));
+        }
+
+        BindingExtras mergeDefaults(BindingExtras legacy) {
+            if (legacy == null || legacy.isEmpty()) return this;
+            var nextSubs = new LinkedHashMap<>(legacy.subBindings()); nextSubs.putAll(subBindings);
+            var nextIcons = new LinkedHashMap<>(legacy.wheelIcons()); nextIcons.putAll(wheelIcons);
+            var nextNames = new LinkedHashMap<>(legacy.wheelNames()); nextNames.putAll(wheelNames);
+            var nextOrders = new LinkedHashMap<>(legacy.wheelOrders()); nextOrders.putAll(wheelOrders);
+            var nextDouble = new LinkedHashMap<>(legacy.doubleMs()); nextDouble.putAll(doubleMs);
+            var nextHold = new LinkedHashMap<>(legacy.holdMs()); nextHold.putAll(holdMs);
+            return new BindingExtras(nextSubs, nextIcons, nextNames, nextOrders, nextDouble, nextHold);
+        }
+    }
+
     record Values(Shortcut manager, List<UserBinding> users, Map<String, String> overrides,
-                  Map<String, Gesture> gestures, ConflictOptions conflicts) {
+                  Map<String, Gesture> gestures, ConflictOptions conflicts, BindingExtras extras) {
         Values {
             users = List.copyOf(users);
             overrides = Map.copyOf(overrides);
             gestures = Map.copyOf(gestures);
+            extras = extras == null ? BindingExtras.EMPTY : extras;
         }
-        static Values defaults(ConflictOptions conflicts) { return new Values(DEFAULT_MANAGER, List.of(), Map.of(), Map.of(), conflicts); }
+        Values withExtras(BindingExtras next) {
+            return new Values(manager, users, overrides, gestures, conflicts, next);
+        }
+        static Values defaults(ConflictOptions conflicts) {
+            return new Values(DEFAULT_MANAGER, List.of(), Map.of(), Map.of(), conflicts, BindingExtras.EMPTY);
+        }
     }
 
     private static final java.util.concurrent.Executor SETTINGS_IO = new java.util.concurrent.ThreadPoolExecutor(
@@ -162,6 +289,7 @@ final class ClientConfig {
         } catch (IOException | RuntimeException e) {
             ErbiumLog.warn("Could not reopen selected Erbium profile", e);
         }
+        migrateLegacyExtrasFromSettings();
     }
 
     Path profiles() { return profiles; }
@@ -324,55 +452,156 @@ final class ClientConfig {
         saveSetting("tooltipShowBindings", value);
     }
 
-    record SubBinding(Shortcut shortcut, Gesture gesture) {}
-
     String wheelIcon(String ref) {
-        return ref == null ? "" : settings.getProperty("wheelIcon." + ref, "");
+        return ref == null ? "" : values.extras().wheelIcons().getOrDefault(ref, "");
     }
 
     void setWheelIcon(String ref, String iconId) throws IOException {
-        saveOptionalSetting("wheelIcon." + ref, iconId);
+        if (ref == null || ref.isBlank()) return;
+        save(values.withExtras(values.extras().withWheelIcon(ref, iconId)));
     }
 
     String wheelName(String ref) {
-        return ref == null ? "" : settings.getProperty("wheelName." + ref, "");
+        return ref == null ? "" : values.extras().wheelNames().getOrDefault(ref, "");
     }
 
     void setWheelName(String ref, String name) throws IOException {
-        saveOptionalSetting("wheelName." + ref, name == null ? "" : name.trim());
+        if (ref == null || ref.isBlank()) return;
+        save(values.withExtras(values.extras().withWheelName(ref, name)));
     }
 
     int wheelOrder(String ref) {
         if (ref == null) return Integer.MAX_VALUE;
-        String raw = settings.getProperty("wheelOrder." + ref);
-        if (raw == null || raw.isBlank()) return Integer.MAX_VALUE;
-        try { return Integer.parseInt(raw.trim()); }
-        catch (NumberFormatException ignored) { return Integer.MAX_VALUE; }
+        return values.extras().wheelOrders().getOrDefault(ref, Integer.MAX_VALUE);
     }
 
     void setWheelOrder(String ref, int order) throws IOException {
         if (ref == null || ref.isBlank()) return;
-        saveSetting("wheelOrder." + ref, Integer.toString(order));
+        save(values.withExtras(values.extras().withWheelOrder(ref, order)));
     }
 
     int bindingDoubleMs(String ref) {
-        return readOptionalTiming("doubleMs." + ref);
+        if (ref == null) return -1;
+        return values.extras().doubleMs().getOrDefault(ref, -1);
     }
 
     void setBindingDoubleMs(String ref, int ms) throws IOException {
-        saveOptionalTiming("doubleMs." + ref, ms);
+        if (ref == null || ref.isBlank()) return;
+        save(values.withExtras(values.extras().withDoubleMs(ref, ms)));
     }
 
     int bindingHoldMs(String ref) {
-        return readOptionalTiming("holdMs." + ref);
+        if (ref == null) return -1;
+        return values.extras().holdMs().getOrDefault(ref, -1);
     }
 
     void setBindingHoldMs(String ref, int ms) throws IOException {
-        saveOptionalTiming("holdMs." + ref, ms);
+        if (ref == null || ref.isBlank()) return;
+        save(values.withExtras(values.extras().withHoldMs(ref, ms)));
     }
 
-    private int readOptionalTiming(String key) {
-        String raw = settings.getProperty(key);
+    List<SubBinding> subBindings(String ref) {
+        if (ref == null || ref.isBlank()) return List.of();
+        return values.extras().subBindings().getOrDefault(ref, List.of());
+    }
+
+    void setSubBindings(String ref, List<SubBinding> subs) throws IOException {
+        if (ref == null || ref.isBlank()) return;
+        List<SubBinding> cleaned = subs == null ? List.of() : subs.stream()
+            .map(sb -> new SubBinding(sb.shortcut(), sb.gesture() == null || sb.gesture().isWheel() ? Gesture.SINGLE : sb.gesture()))
+            .toList();
+        save(values.withExtras(values.extras().withSubBindings(ref, cleaned)));
+    }
+
+    Map<String, List<SubBinding>> allSubBindings() {
+        return values.extras().subBindings();
+    }
+
+    private void migrateLegacyExtrasFromSettings() {
+        BindingExtras legacy = readExtras(settings);
+        if (legacy.isEmpty()) return;
+        try {
+            Values merged = values.withExtras(values.extras().mergeDefaults(legacy));
+            save(merged);
+            var cleaned = new Properties();
+            cleaned.putAll(settings);
+            cleaned.keySet().removeIf(k -> k instanceof String s && isExtraPropertyKey(s));
+            writeProperties(settingsFile, cleaned, SETTINGS_COMMENT);
+            settings = cleaned;
+        } catch (IOException e) {
+            ErbiumLog.warn("Could not migrate per-binding settings into active Erbium profile", e);
+        }
+    }
+
+    private static boolean isExtraPropertyKey(String key) {
+        return key.startsWith("sub.")
+            || key.startsWith("wheelIcon.")
+            || key.startsWith("wheelName.")
+            || key.startsWith("wheelOrder.")
+            || key.startsWith("doubleMs.")
+            || key.startsWith("holdMs.");
+    }
+
+    private static BindingExtras readExtras(Properties properties) {
+        Map<String, List<SubBinding>> subs = new LinkedHashMap<>();
+        Map<String, String> icons = new LinkedHashMap<>();
+        Map<String, String> names = new LinkedHashMap<>();
+        Map<String, Integer> orders = new LinkedHashMap<>();
+        Map<String, Integer> doubles = new LinkedHashMap<>();
+        Map<String, Integer> holds = new LinkedHashMap<>();
+        for (String key : properties.stringPropertyNames()) {
+            if (key.startsWith("sub.") && key.endsWith(".count")) {
+                String ref = key.substring("sub.".length(), key.length() - ".count".length());
+                if (ref.isBlank()) continue;
+                int count;
+                try { count = Integer.parseInt(properties.getProperty(key, "0").trim()); }
+                catch (NumberFormatException ignored) { continue; }
+                if (count <= 0) continue;
+                String prefix = "sub." + ref + ".";
+                List<SubBinding> list = new ArrayList<>(Math.min(count, 16));
+                for (int i = 0; i < Math.min(count, 16); i++) {
+                    String rawKey = properties.getProperty(prefix + i + ".key", "");
+                    Shortcut sc = null;
+                    if (!rawKey.isBlank()) {
+                        try { sc = Shortcut.parse(rawKey); } catch (IllegalArgumentException ignored) {}
+                    }
+                    Gesture g = Gesture.SINGLE;
+                    String rawG = properties.getProperty(prefix + i + ".gesture", "SINGLE");
+                    try {
+                        Gesture parsed = Gesture.valueOf(rawG);
+                        if (!parsed.isWheel()) g = parsed;
+                    } catch (IllegalArgumentException ignored) {}
+                    list.add(new SubBinding(sc, g));
+                }
+                if (!list.isEmpty()) subs.put(ref, list);
+            } else if (key.startsWith("wheelIcon.")) {
+                String ref = key.substring("wheelIcon.".length());
+                String val = properties.getProperty(key, "").trim();
+                if (!ref.isBlank() && !val.isEmpty()) icons.put(ref, val);
+            } else if (key.startsWith("wheelName.")) {
+                String ref = key.substring("wheelName.".length());
+                String val = properties.getProperty(key, "").trim();
+                if (!ref.isBlank() && !val.isEmpty()) names.put(ref, val);
+            } else if (key.startsWith("wheelOrder.")) {
+                String ref = key.substring("wheelOrder.".length());
+                String raw = properties.getProperty(key);
+                if (!ref.isBlank() && raw != null && !raw.isBlank()) {
+                    try { orders.put(ref, Integer.parseInt(raw.trim())); } catch (NumberFormatException ignored) {}
+                }
+            } else if (key.startsWith("doubleMs.")) {
+                String ref = key.substring("doubleMs.".length());
+                int val = readOptionalTimingValue(properties.getProperty(key));
+                if (!ref.isBlank() && val >= 50) doubles.put(ref, val);
+            } else if (key.startsWith("holdMs.")) {
+                String ref = key.substring("holdMs.".length());
+                int val = readOptionalTimingValue(properties.getProperty(key));
+                if (!ref.isBlank() && val >= 50) holds.put(ref, val);
+            }
+        }
+        return new BindingExtras(subs, icons, names, orders, doubles, holds);
+    }
+
+    private static int readOptionalTimingValue(String raw) {
         if (raw == null || raw.isBlank()) return -1;
         try {
             int val = Integer.parseInt(raw.trim());
@@ -382,79 +611,24 @@ final class ClientConfig {
         }
     }
 
-    private void saveOptionalTiming(String key, int ms) throws IOException {
-        if (ms < 50) saveOptionalSetting(key, "");
-        else saveSetting(key, Integer.toString(Math.min(2000, ms)));
-    }
-
-    private void saveOptionalSetting(String key, String value) throws IOException {
-        if (key == null || key.endsWith(".")) return;
-        if (value == null || value.isBlank()) {
-            if (!settings.containsKey(key)) return;
-            var updated = new Properties();
-            updated.putAll(settings);
-            updated.remove(key);
-            writeProperties(settingsFile, updated, SETTINGS_COMMENT);
-            settings = updated;
-        } else {
-            saveSetting(key, value);
-        }
-    }
-
-    List<SubBinding> subBindings(String ref) {
-        if (ref == null || ref.isBlank()) return List.of();
-        String prefix = "sub." + ref + ".";
-        int count;
-        try { count = Integer.parseInt(settings.getProperty(prefix + "count", "0")); }
-        catch (NumberFormatException ignored) { return List.of(); }
-        if (count <= 0) return List.of();
-        List<SubBinding> list = new ArrayList<>(Math.min(count, 16));
-        for (int i = 0; i < Math.min(count, 16); i++) {
-            String rawKey = settings.getProperty(prefix + i + ".key", "");
-            Shortcut sc = null;
-            if (!rawKey.isBlank()) {
-                try { sc = Shortcut.parse(rawKey); } catch (IllegalArgumentException ignored) {}
-            }
-            Gesture g = Gesture.SINGLE;
-            String rawG = settings.getProperty(prefix + i + ".gesture", "SINGLE");
-            try {
-                Gesture parsed = Gesture.valueOf(rawG);
-                if (!parsed.isWheel()) g = parsed;
-            } catch (IllegalArgumentException ignored) {}
-            list.add(new SubBinding(sc, g));
-        }
-        return List.copyOf(list);
-    }
-
-    void setSubBindings(String ref, List<SubBinding> subs) throws IOException {
-        if (ref == null || ref.isBlank()) return;
-        String prefix = "sub." + ref + ".";
-        var updated = new Properties();
-        updated.putAll(settings);
-        updated.keySet().removeIf(k -> k instanceof String s && s.startsWith(prefix));
-        if (subs != null && !subs.isEmpty()) {
-            updated.setProperty(prefix + "count", Integer.toString(subs.size()));
-            for (int i = 0; i < subs.size(); i++) {
-                SubBinding sb = subs.get(i);
-                updated.setProperty(prefix + i + ".key", sb.shortcut() == null ? "" : sb.shortcut().toString());
+    private static void encodeExtras(Properties properties, BindingExtras extras) {
+        if (extras == null || extras.isEmpty()) return;
+        extras.subBindings().forEach((ref, list) -> {
+            if (list.isEmpty()) return;
+            String prefix = "sub." + ref + ".";
+            properties.setProperty(prefix + "count", Integer.toString(list.size()));
+            for (int i = 0; i < list.size(); i++) {
+                SubBinding sb = list.get(i);
+                properties.setProperty(prefix + i + ".key", sb.shortcut() == null ? "" : sb.shortcut().toString());
                 Gesture g = sb.gesture() == null || sb.gesture().isWheel() ? Gesture.SINGLE : sb.gesture();
-                updated.setProperty(prefix + i + ".gesture", g.name());
+                properties.setProperty(prefix + i + ".gesture", g.name());
             }
-        }
-        writeProperties(settingsFile, updated, SETTINGS_COMMENT);
-        settings = updated;
-    }
-
-    Map<String, List<SubBinding>> allSubBindings() {
-        Map<String, List<SubBinding>> result = new LinkedHashMap<>();
-        for (String name : settings.stringPropertyNames()) {
-            if (name.startsWith("sub.") && name.endsWith(".count")) {
-                String ref = name.substring("sub.".length(), name.length() - ".count".length());
-                List<SubBinding> subs = subBindings(ref);
-                if (!subs.isEmpty()) result.put(ref, subs);
-            }
-        }
-        return result;
+        });
+        extras.wheelIcons().forEach((ref, icon) -> properties.setProperty("wheelIcon." + ref, icon));
+        extras.wheelNames().forEach((ref, name) -> properties.setProperty("wheelName." + ref, name));
+        extras.wheelOrders().forEach((ref, order) -> properties.setProperty("wheelOrder." + ref, Integer.toString(order)));
+        extras.doubleMs().forEach((ref, ms) -> properties.setProperty("doubleMs." + ref, Integer.toString(ms)));
+        extras.holdMs().forEach((ref, ms) -> properties.setProperty("holdMs." + ref, Integer.toString(ms)));
     }
 
     // [CHRISTMAS_1_4_0] START
@@ -537,6 +711,7 @@ final class ClientConfig {
         }
         updated.overrides().forEach((key, value) -> properties.setProperty("override." + key, value));
         updated.gestures().forEach((key, value) -> properties.setProperty("gesture." + key, value.name()));
+        encodeExtras(properties, updated.extras());
         return properties;
     }
 
@@ -669,7 +844,8 @@ final class ClientConfig {
                     Boolean.parseBoolean(properties.getProperty("preferLongerChords", "false")),
                     Boolean.parseBoolean(properties.getProperty("strictChordOrder", "false")),
                     Boolean.parseBoolean(properties.getProperty("showTriggerHints", "true"))));
-            return new Values(manager.isEmpty() ? null : Shortcut.parse(manager), users, overrides, gestures, conflicts);
+            BindingExtras extras = readExtras(properties);
+            return new Values(manager.isEmpty() ? null : Shortcut.parse(manager), users, overrides, gestures, conflicts, extras);
         }
     }
 
