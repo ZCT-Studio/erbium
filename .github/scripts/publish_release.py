@@ -328,6 +328,16 @@ def project_ids(prefix, auth):
     return projects, slugs
 
 
+def modrinth_retry_version(version, target, force_run):
+    """Keep retry identifiers within Modrinth's 32-character version_number limit."""
+    separator = "." if "+" in version else "+"
+    compact_target = target.replace("universal", "u").replace("bukkitMerged", "p")
+    retry = f"{version}{separator}{compact_target}.b{str(force_run)[-7:]}"
+    if len(retry) > 32:
+        raise ValueError(f"Cannot make a unique Modrinth retry version within 32 characters: {retry}")
+    return retry
+
+
 def modrinth(job, entry, files, ids, *, force_run=None):
     component = entry["component"]
     project = ids[component]
@@ -340,7 +350,7 @@ def modrinth(job, entry, files, ids, *, force_run=None):
     if old is not None and force_run:
         hashes = {f["filename"]: f["hashes"]["sha512"] for f in old["files"]}
         if hashes != {file.name: digest(file, "sha512") for file in files}:
-            version += f".build.{force_run}"
+            version = modrinth_retry_version(entry["version"], job["target"], force_run)
             old = request(f"{MODRINTH}/project/{project}/version/{quote(version, safe='')}",
                           auth=auth, allow_missing=True)
     environment = "server_only" if job["loader"] == "bukkit" else MODRINTH_ENVIRONMENT
