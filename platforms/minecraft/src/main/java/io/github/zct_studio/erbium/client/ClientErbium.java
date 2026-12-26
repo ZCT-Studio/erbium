@@ -51,7 +51,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 //? end
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.TitleScreen;
 //? if mc >= 1.21
 import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
@@ -215,11 +214,6 @@ public final class ClientErbium {
     private final ErbiumUserData userData = new ErbiumUserData();
     private boolean seasonalAchievementsChecked;
     final ThirdPartyProfiles thirdParty;
-//? if mc >= 1.20.3
-    private static final SystemToast.SystemToastId PROFILE_SWITCH_TOAST = new SystemToast.SystemToastId();
-//? else
-//?~     private static final SystemToast.SystemToastIds PROFILE_SWITCH_TOAST = SystemToast.SystemToastIds.PERIODIC_NOTIFICATION;
-//? end
     static final String PROFILE_SHORTCUT_CATEGORY = "Erbium Profiles";
     private static final String PROFILE_SHORTCUT_OWNER = "erbium-profiles";
     private static final String PROFILE_SHORTCUT_PREFIX = "external:" + PROFILE_SHORTCUT_OWNER + ":switch/";
@@ -2210,16 +2204,15 @@ public final class ClientErbium {
 
     private void switchProfileInGame(ProfileLibrary.Card target) {
         if (target == null || !minecraft.isWindowActive() || currentScreen() != null || minecraft.player == null) return;
-        Component name = Component.literal(target.name());
         if (target.id().equals(activeProfile())) {
-            showProfileShortcutToast(Translations.label("profiles.already_active"), name);
+            showProfileShortcutToast(target, Translations.label("profiles.already_active"), false);
             return;
         }
         try {
             activateProfile(target);
-            showProfileShortcutToast(Translations.label("profiles.switched_to"), name);
+            showProfileShortcutToast(target, Translations.label("profiles.switched_to"), false);
         } catch (IOException | IllegalArgumentException failure) {
-            showProfileShortcutToast(Translations.label("profiles.switch_failed"), Component.literal(target.name()));
+            showProfileShortcutToast(target, Translations.label("profiles.switch_failed"), true);
             ErbiumLog.warn("Could not switch Erbium profile to " + target.id(), failure);
         }
     }
@@ -2275,22 +2268,11 @@ public final class ClientErbium {
             return;
         }
         if (active != null || minecraft.player == null) return;
-        Component name = Component.literal(target.name());
-        if (target.id().equals(activeProfile())) {
-            showProfileShortcutToast(Translations.label("profiles.already_active"), name);
-            return;
-        }
-        try {
-            activateProfile(target);
-            showProfileShortcutToast(Translations.label("profiles.switched_to"), name);
-        } catch (IOException | IllegalArgumentException failure) {
-            showProfileShortcutToast(Translations.label("profiles.switch_failed"), Component.literal(target.name()));
-            ErbiumLog.warn("Could not switch Erbium profile to " + target.id(), failure);
-        }
+        switchProfileInGame(target);
     }
 
-    private void showProfileShortcutToast(Component title, Component message) {
-        SystemToast.addOrUpdate(ClientGui.toasts(minecraft), PROFILE_SWITCH_TOAST, title, message);
+    private void showProfileShortcutToast(ProfileLibrary.Card target, Component status, boolean failed) {
+        ErbiumToast.show(minecraft, ErbiumToast.profileSwitch(target, status, failed));
     }
 
     String activeProfile() { return config.activeProfile(); }

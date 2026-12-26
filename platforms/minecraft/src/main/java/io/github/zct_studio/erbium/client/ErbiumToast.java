@@ -45,6 +45,7 @@ final class ErbiumToast implements Toast {
     private final int titleColor;
     private final ErbiumAchievement.Icon achievementIcon;
     private final int[] themeSwatch;
+    private final ProfileLibrary.Card profileCard;
     private final ErbiumAchievement.Sound sound;
     private final int toastWidth;
     private final int toastHeight;
@@ -62,19 +63,26 @@ final class ErbiumToast implements Toast {
 
     private ErbiumToast(Component header, Component title, Component description, int titleColor,
                         ErbiumAchievement.Icon achievementIcon, int[] themeSwatch, ErbiumAchievement.Sound sound) {
+        this(header, title, description, titleColor, achievementIcon, themeSwatch, null, sound);
+    }
+
+    private ErbiumToast(Component header, Component title, Component description, int titleColor,
+                        ErbiumAchievement.Icon achievementIcon, int[] themeSwatch, ProfileLibrary.Card profileCard,
+                        ErbiumAchievement.Sound sound) {
         this.header = header;
         this.title = title;
         this.description = description;
         this.titleColor = titleColor;
         this.achievementIcon = achievementIcon;
         this.themeSwatch = themeSwatch;
+        this.profileCard = profileCard;
         this.sound = sound;
         Font font = Minecraft.getInstance().font;
         int needed = Math.max(font.width(header), Math.min(240, Math.max(font.width(title), font.width(description))));
         this.toastWidth = Math.max(DEFAULT_TOAST_W, Math.min(278, TEXT_X + needed + 10));
         int maxTextW = this.toastWidth - TEXT_X - 8;
-        this.titleLines = font.split(title, maxTextW);
-        this.descLines = font.split(description, maxTextW);
+        this.titleLines = title.getString().isEmpty() ? List.of() : font.split(title, maxTextW);
+        this.descLines = description.getString().isEmpty() ? List.of() : font.split(description, maxTextW);
         int extraLines = Math.max(0, this.titleLines.size() + this.descLines.size() - 2);
         this.toastHeight = extraLines == 0 ? 32 : 32 + extraLines * 9;
     }
@@ -98,6 +106,35 @@ final class ErbiumToast implements Toast {
     static ErbiumToast wheelCompatibility(Component title) {
         return new ErbiumToast(Translations.label("unified.wheel_warning_title"), title,
             Translations.label("unified.wheel_warning"), 0xFFFFC857, null, null, null);
+    }
+
+    static ErbiumToast profileSwitch(ProfileLibrary.Card card, Component status, boolean failed) {
+        Component desc = card.isUser() ? Translations.label("profiles.user_note")
+            : card.isDefault() ? Translations.label("profiles.default_note")
+            : Component.literal(card.note());
+        return new ErbiumToast(
+            status,
+            Component.literal(card.name()),
+            desc,
+            failed ? 0xFFFF7A7A : ErbiumAchievement.DEFAULT_TITLE_COLOR,
+            null,
+            null,
+            card,
+            ErbiumAchievement.Sound.COMMON
+        );
+    }
+
+    static ErbiumToast serverWarning(Component message) {
+        return new ErbiumToast(
+            Translations.label("server"),
+            message,
+            Component.empty(),
+            0xFFFFC857,
+            null,
+            null,
+            null,
+            ErbiumAchievement.Sound.COMMON
+        );
     }
 
     static ErbiumToast theme(ErbiumTheme theme) {
@@ -352,6 +389,20 @@ final class ErbiumToast implements Toast {
             drawAchievementIcon(g, achievementIcon, iconX, iconY, false);
         } else if (themeSwatch != null) {
             drawThemeSwatchIcon(g, themeSwatch, iconX, iconY);
+        } else if (profileCard != null) {
+            if (iconClient != null) {
+                ErbiumIcons.Icon chosen = profileCard.iconId() != null && !profileCard.iconId().isBlank()
+                    ? iconClient.icons().get(profileCard.iconId()) : null;
+                if (chosen != null) {
+                    ErbiumIcons.draw(g, chosen, iconClient.activeTheme(), iconX, iconY, ICON_SIZE);
+                } else if (profileCard.isUser()) {
+                    iconClient.icons().drawPlayerHead(g, iconClient.activeTheme(), iconX, iconY, ICON_SIZE, titleColor);
+                } else if (profileCard.isDefault()) {
+                    iconClient.icons().drawGlyph(g, "erbium:profile/default", iconX, iconY, symbol -> titleColor);
+                } else {
+                    iconClient.icons().drawGlyph(g, "erbium:settings/profiles", iconX, iconY, symbol -> ERBIUM_PINK);
+                }
+            }
         } else {
             ClientErbium client = ClientErbium.existing();
             if (client != null) {
