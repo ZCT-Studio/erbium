@@ -6206,6 +6206,15 @@ final class ErbiumScreen extends Screen {
             addWidget(slider);
             popupWidgets.add(slider);
         }
+        int resetY = popupY + popupH - 28;
+        var resetAdvBtn = new OutlineButton(label("malilib.reset_advanced"), rx, resetY, rw, ButtonStyle.STANDARD, () -> {
+            contextDropdownOpen = false;
+            triggerDropdownOpen = false;
+            update(() -> client.resetNativeAdvancedSettings(row));
+        });
+        resetAdvBtn.active = client.hasModifiedNativeAdvanced(row);
+        addWidget(resetAdvBtn);
+        popupWidgets.add(resetAdvBtn);
     }
 
     private List<ClientErbium.Row> wheelGroupFor(ClientErbium.Row row) {
@@ -6237,7 +6246,7 @@ final class ErbiumScreen extends Screen {
         ClientErbium.Row selRow = group.get(unifiedWheelSelectedIdx);
 
         int maxWheelW = Math.max(68, rw - 98);
-        int maxWheelH = Math.max(68, rh - 24);
+        int maxWheelH = Math.max(68, rh - 48);
         int wheelBoxSize = Math.min(168, Math.min(maxWheelW, maxWheelH));
         var wheelWidget = new WheelEditorWidget(rx, ry, wheelBoxSize, wheelBoxSize, group, unifiedWheelPage,
             unifiedWheelSelectedIdx, unifiedWheelSwapIdx, clickedIdx -> {
@@ -6495,6 +6504,24 @@ final class ErbiumScreen extends Screen {
         popupWidgets.add(moveNext);
         addWidget(swapBtn);
         popupWidgets.add(swapBtn);
+
+        int resetY = popupY + popupH - 28;
+        var resetAdvBtn = new OutlineButton(label("malilib.reset_advanced"), rx, resetY, rw, ButtonStyle.STANDARD, () -> {
+            contextDropdownOpen = false;
+            triggerDropdownOpen = false;
+            unifiedWheelSelectedIdx = -1;
+            unifiedWheelSwapIdx = -1;
+            update(() -> {
+                client.resetNativeAdvancedSettings(row);
+                if (row.malilib() != null && row.malilib().settingsModified()) {
+                    client.thirdParty.resetMaLiLibSettings(row);
+                }
+            });
+        });
+        resetAdvBtn.active = client.hasModifiedNativeAdvanced(row)
+            || (row.malilib() != null && row.malilib().settingsModified());
+        addWidget(resetAdvBtn);
+        popupWidgets.add(resetAdvBtn);
     }
 
     private static Component ipnSettingValue(int index, Object value) {

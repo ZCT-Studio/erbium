@@ -205,10 +205,28 @@ final class ClientConfig {
         boolean differsFor(String ref, BindingExtras defaults) {
             BindingExtras base = defaults == null ? EMPTY : defaults;
             return !subBindings.getOrDefault(ref, List.of()).equals(base.subBindings().getOrDefault(ref, List.of()))
-                || !wheelIcons.getOrDefault(ref, "").equals(base.wheelIcons().getOrDefault(ref, ""))
+                || differsAdvancedFor(ref, base);
+        }
+
+        boolean differsAdvancedFor(String ref, BindingExtras defaults) {
+            BindingExtras base = defaults == null ? EMPTY : defaults;
+            return !wheelIcons.getOrDefault(ref, "").equals(base.wheelIcons().getOrDefault(ref, ""))
                 || !wheelNames.getOrDefault(ref, "").equals(base.wheelNames().getOrDefault(ref, ""))
                 || !doubleMs.getOrDefault(ref, -1).equals(base.doubleMs().getOrDefault(ref, -1))
                 || !holdMs.getOrDefault(ref, -1).equals(base.holdMs().getOrDefault(ref, -1));
+        }
+
+        BindingExtras restoreAdvanced(String ref, BindingExtras defaults) {
+            BindingExtras base = defaults == null ? EMPTY : defaults;
+            var nextIcons = new LinkedHashMap<>(wheelIcons);
+            if (base.wheelIcons().containsKey(ref)) nextIcons.put(ref, base.wheelIcons().get(ref)); else nextIcons.remove(ref);
+            var nextNames = new LinkedHashMap<>(wheelNames);
+            if (base.wheelNames().containsKey(ref)) nextNames.put(ref, base.wheelNames().get(ref)); else nextNames.remove(ref);
+            var nextDouble = new LinkedHashMap<>(doubleMs);
+            if (base.doubleMs().containsKey(ref)) nextDouble.put(ref, base.doubleMs().get(ref)); else nextDouble.remove(ref);
+            var nextHold = new LinkedHashMap<>(holdMs);
+            if (base.holdMs().containsKey(ref)) nextHold.put(ref, base.holdMs().get(ref)); else nextHold.remove(ref);
+            return new BindingExtras(subBindings, nextIcons, nextNames, wheelOrders, nextDouble, nextHold);
         }
 
         BindingExtras mergeDefaults(BindingExtras legacy) {

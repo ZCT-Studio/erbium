@@ -2320,6 +2320,33 @@ public final class ClientErbium {
             resetBindings();
         }
     }
+
+    boolean hasModifiedNativeAdvanced(Row row) {
+        if (row == null) return false;
+        return row.gesture() != row.defaultGesture()
+            || config.values().extras().differsAdvancedFor(row.ref(), config.defaults().extras());
+    }
+
+    void resetNativeAdvancedSettings(Row row) throws IOException {
+        if (row == null) return;
+        if (row.ref().startsWith("remote:")) {
+            remote.editGesture(row.ref().substring("remote:".length()), row.defaultGesture(), row.defaultGesture());
+            var current = config.values();
+            var nextExtras = current.extras().restoreAdvanced(row.ref(), config.defaults().extras());
+            if (!nextExtras.equals(current.extras())) config.save(current.withExtras(nextExtras));
+            settingsRevision++;
+            resetBindings();
+            return;
+        }
+        var current = config.values();
+        var gestures = new LinkedHashMap<>(current.gestures());
+        restoreGesture(gestures, row.ref());
+        var nextExtras = current.extras().restoreAdvanced(row.ref(), config.defaults().extras());
+        config.save(new ClientConfig.Values(current.manager(), current.users(), current.overrides(),
+            gestures, current.conflicts(), nextExtras));
+        settingsRevision++;
+        resetBindings();
+    }
     Map<String, List<ClientConfig.SubBinding>> allSubBindings() { return config.allSubBindings(); }
     public boolean isWheelOpen() { return wheelOverlay.isOpen(); }
     public void wheelMouseMove(double dx, double dy) { wheelOverlay.onMouseMove(dx, dy); }
