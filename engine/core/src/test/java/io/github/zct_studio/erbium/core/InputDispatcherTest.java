@@ -17,6 +17,13 @@ class InputDispatcherTest {
     private final List<String> calls = new ArrayList<>();
     private final Shortcut manager = Shortcut.parse("ctrl+k");
 
+    @Test void wheelExcludesDebugKeyEvenInsideCombinations() {
+        assertFalse(InputDispatcher.supportsWheelShortcut(Shortcut.parse("F3")));
+        assertFalse(InputDispatcher.supportsWheelShortcut(Shortcut.parse("F3+A")));
+        assertFalse(InputDispatcher.supportsWheelShortcut(Shortcut.parse("Ctrl+F3")));
+        assertTrue(InputDispatcher.supportsWheelShortcut(Shortcut.parse("F4+A")));
+    }
+
     @Test void managerWinsAndReservesRelease() {
         var custom = binding("custom", "Ctrl+Shift+K");
         assertTrue(dispatcher.press("key.keyboard.k", Set.of(Modifier.CTRL, Modifier.SHIFT), manager,

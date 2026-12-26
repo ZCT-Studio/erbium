@@ -18,6 +18,10 @@ import java.util.function.LongConsumer;
 import java.util.function.Predicate;
 
 public final class InputDispatcher {
+    public static boolean supportsWheelShortcut(Shortcut shortcut) {
+        return shortcut != null && !shortcut.keys().contains("key.keyboard.f3");
+    }
+
     public enum Gesture {
         SINGLE, DOUBLE, HOLD, RELEASE, CHANGE, WHEEL, WHEEL_DEFAULT;
 

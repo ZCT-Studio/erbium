@@ -4798,7 +4798,7 @@ final class ErbiumScreen extends Screen {
             }
             return;
         }
-        if (row.rei() != null || row.kuma() != null || ClientErbium.isProfileShortcut(row.ref())) {
+        if (row.rei() != null || ClientErbium.isProfileShortcut(row.ref())) {
             int keyWidth = Math.min(keysWidth, Math.max(36, right - 19 - left));
             bindingButton(row, right - 19 - keyWidth, y, keyWidth);
             if (client.differsFromDefaults(row)) {
@@ -4830,7 +4830,7 @@ final class ErbiumScreen extends Screen {
             var modes = MaLiLibKeys.Trigger.values();
             int wheelIndex = modes.length;
             int current = row.gesture().isWheel() ? wheelIndex : settings.activateOn().ordinal();
-            int next = Math.floorMod(current + direction, wheelIndex + (row.supportsWheel() ? 1 : 0));
+            int next = Math.floorMod(current + direction, wheelIndex + (client.supportsWheel(row) ? 1 : 0));
             if (next == wheelIndex) {
                 update(() -> client.saveGesture(row, Gesture.WHEEL));
             } else {
@@ -6517,7 +6517,7 @@ final class ErbiumScreen extends Screen {
         popupWidgets.add(resetKeyBtn);
 
         List<ConflictItem> rowConflicts = unifiedConflictItems(row);
-        var candidates = client.canGroupInWheel(row) ? client.wheelCandidates(row.shortcut()) : List.<ClientErbium.Row>of();
+        var candidates = client.supportsWheel(row) ? client.wheelCandidates(row.shortcut()) : List.<ClientErbium.Row>of();
         long pending = candidates.stream().filter(candidate -> !candidate.gesture().isWheel()).count();
         wheelActionHeight = candidates.size() > 1 && pending > 0 ? 22 : 0;
         if (wheelActionHeight > 0) {
@@ -6601,7 +6601,8 @@ final class ErbiumScreen extends Screen {
         int actionWidth = Math.max(24, rightW - dropW - 6);
         addPopupLabel(label("unified.trigger"), rightX, trigY + 6, actionWidth);
 
-        boolean canChangeTrigger = !row.hasFixedTrigger() && row.rei() == null && row.kuma() == null
+        boolean canChangeTrigger = !row.hasFixedTrigger() && row.rei() == null
+            && (!client.isKumaBinding(row) || client.supportsWheel(row))
             && !row.ref().startsWith("ipn:") && !row.ref().startsWith("emi:");
         Component trigText = row.malilib() != null && !row.gesture().isWheel()
             ? label("malilib.trigger." + client.thirdParty.maLiLibSettings(row).activateOn().name().toLowerCase(Locale.ROOT))
@@ -6637,8 +6638,9 @@ final class ErbiumScreen extends Screen {
         if (triggerDropdownOpen && canChangeTrigger) {
             int menuTop = trigY + 20;
             int itemH = 19;
-            boolean allowWheel = row.supportsWheel();
-            int itemCount = row.malilib() != null ? MaLiLibKeys.Trigger.values().length + (allowWheel ? 1 : 0) : (allowWheel ? 6 : 5);
+            boolean allowWheel = client.supportsWheel(row);
+            int itemCount = client.isKumaBinding(row) ? 2
+                : row.malilib() != null ? MaLiLibKeys.Trigger.values().length + (allowWheel ? 1 : 0) : (allowWheel ? 6 : 5);
             int sepExtra = allowWheel ? 5 : 0;
             int menuH = itemCount * itemH + sepExtra + 2;
             triggerMenuX = dropX;
@@ -6671,19 +6673,20 @@ final class ErbiumScreen extends Screen {
                         });
                 }
             } else {
-                Gesture[] choices = allowWheel
-                    ? new Gesture[] { Gesture.SINGLE, Gesture.DOUBLE, Gesture.HOLD, Gesture.RELEASE, Gesture.CHANGE, Gesture.WHEEL }
+                Gesture[] choices = client.isKumaBinding(row) ? new Gesture[] { Gesture.SINGLE, Gesture.WHEEL }
+                    : allowWheel ? new Gesture[] { Gesture.SINGLE, Gesture.DOUBLE, Gesture.HOLD, Gesture.RELEASE, Gesture.CHANGE, Gesture.WHEEL }
                     : new Gesture[] { Gesture.SINGLE, Gesture.DOUBLE, Gesture.HOLD, Gesture.RELEASE, Gesture.CHANGE };
                 Gesture curG = row.gesture() == Gesture.WHEEL_DEFAULT ? Gesture.WHEEL : row.gesture();
                 for (int i = 0; i < choices.length; i++) {
                     Gesture gChoice = choices[i];
-                    if (i == 5) menuY += sepExtra;
+                    if (gChoice.isWheel()) menuY += sepExtra;
                     boolean sel = curG == gChoice;
                     addOpaqueDropdownOption(label("gesture." + gestureDisplayKey(gChoice)),
                         dropX + 1, menuY, dropW - 2, itemH, sel, () -> {
                             triggerDropdownOpen = false;
                             if (gChoice.isWheel()) unifiedWheelSelectedIdx = -1;
-                            update(() -> client.saveGesture(row, gChoice));
+                            if (sel) buildPopup();
+                            else update(() -> client.saveGesture(row, gChoice));
                         });
                     menuY += itemH;
                 }
@@ -7466,7 +7469,7 @@ final class ErbiumScreen extends Screen {
             int controlsLeft = advX - 4 - keyWidth;
             return Math.max(8, controlsLeft - left - 8);
         }
-        if (row.rei() != null || row.kuma() != null || ClientErbium.isProfileShortcut(row.ref())) {
+        if (row.rei() != null || ClientErbium.isProfileShortcut(row.ref())) {
             int keyWidth = Math.min(keysWidth, Math.max(36, right - 19 - left));
             int controlsLeft = right - 19 - keyWidth;
             return Math.max(8, controlsLeft - left - 8);

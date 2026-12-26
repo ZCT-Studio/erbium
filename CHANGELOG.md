@@ -7,6 +7,9 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ### Added / 新增
 
+- Added wheel support for Kuma-managed in-game bindings, including virtual bindings with a stable ID.
+<br> Kuma 托管的游戏内按键可以加入轮盘，包括有稳定标识的虚拟按键。
+
 - Added wheel support for in-game MaLiLib and MaFgLib hotkeys, including the default tap action.
 <br> MaLiLib 和 MaFgLib 的游戏内热键现在可以加入轮盘，也可以设为短按默认项。
 
@@ -24,7 +27,15 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 - Added support for icon text translation files.
 <br> 新增图标文字翻译文件支持。
 
+### Changed / 变更
+
+- Show a compatibility notice when adding mod key bindings without dedicated wheel support. Debug bindings cannot use the wheel.
+<br> 将未经专门适配的模组按键加入轮盘时会显示兼容提示。调试按键 的快捷键不能使用轮盘。
+
 ### Fixed / 修复
+
+- Fixed Amecs modifiers being shown in the settings but ignored when matching shortcuts.
+<br> 修复了 Amecs 组合键在设置中显示正确，但触发时忽略修饰键的问题。
 
 - Fixed Shift+P entering P in the search box when opening the vanilla key bindings screen.
 <br> 修复了按 Shift+P 打开原版按键设置时，搜索框自动输入 P 的问题。
@@ -34,7 +45,7 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 <br> 修复了按下组合键后，已打开的单键轮盘挡住组合键轮盘的问题。
 
 - Fixed startup crashes caused by the shortcut wheel's HUD and mouse hooks on Minecraft 26.2 and 26.3.
-  <br> 修复 Minecraft 26.2 和 26.3 上快捷键轮盘的 HUD 和鼠标注入导致的启动崩溃。
+<br> 修复 Minecraft 26.2 和 26.3 上快捷键轮盘的 HUD 和鼠标注入导致的启动崩溃。
   - [Issue#76]
 
 [Issue#76]: https://github.com/ZCT-Studio/erbium/issues/76

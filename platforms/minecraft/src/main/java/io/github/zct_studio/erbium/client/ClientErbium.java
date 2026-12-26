@@ -11,6 +11,7 @@ import io.github.zct_studio.erbium.compats.muonium.MuoniumCompat;
 import io.github.zct_studio.erbium.compats.oneconfig.OneConfigCompat;
 import io.github.zct_studio.erbium.compats.jei.JeiKeys;
 import io.github.zct_studio.erbium.compats.kuma.KumaKeys;
+import io.github.zct_studio.erbium.compats.kuma.KumaWheel;
 import io.github.zct_studio.erbium.compats.malilib.MaLiLibKeys;
 import io.github.zct_studio.erbium.compats.malilib.MaLiLibWheel;
 import io.github.zct_studio.erbium.compats.modernui.ModernUiCompat;
@@ -185,10 +186,6 @@ public final class ClientErbium {
         boolean isExternalLibrary() { return malilib != null || rei != null || ref.startsWith("ipn:") || ref.startsWith("emi:"); }
         boolean isReadOnly() { return ref.equals(SCREEN_VANILLA_CONTROLS); }
         boolean hasFixedTrigger() { return ref.startsWith(PROFILE_SHORTCUT_PREFIX) || ref.startsWith("erbium:") || ref.startsWith("ipn:") || ref.startsWith("emi:"); }
-        boolean supportsWheel() {
-            return !hasFixedTrigger() && !ref.startsWith("minecraft:key.debug.")
-                && (malilib == null || MaLiLibWheel.supports(malilib));
-        }
         String externalProvider() {
             if (malilib != null) return MaLiLibKeys.providerName();
             if (rei != null) return "REI";
@@ -228,6 +225,8 @@ public final class ClientErbium {
     private final WheelIcons wheelIcons;
     private final WheelOverlay wheelOverlay = new WheelOverlay();
     private final MaLiLibWheel maLiLibWheel = new MaLiLibWheel();
+    private final KumaWheel kumaWheel = new KumaWheel();
+    private boolean kumaWheelDirty = true;
     private final Set<String> wheelConsumedButtons = new java.util.HashSet<>();
     private Runnable pendingWheelRelease;
     private final ExternalBindings external;
@@ -658,7 +657,10 @@ public final class ClientErbium {
     private volatile boolean inputIndexDirty = true;
     private int indexedMappings;
 
-    public void invalidateInputIndex() { inputIndexDirty = true; }
+    public void invalidateInputIndex() {
+        inputIndexDirty = true;
+        kumaWheelDirty = true;
+    }
 
     private void refreshInputIndex() {
         var all = KeyMappingMixin.erbium$all();
@@ -672,6 +674,7 @@ public final class ClientErbium {
                 .sorted(java.util.Comparator.comparing(KeyMapping::getName)).toList()) {
             String ref = "minecraft:" + mapping.getName();
             Gesture trigger = liveGesture(ref);
+            if (trigger.isWheel() && !supportsVanillaWheel(mapping)) trigger = Gesture.SINGLE;
             if ((oneConfig.manages(mapping) && !oneConfig.dispatches(mapping)) || isDirectVanillaKey(mapping, trigger)) continue;
             if (KumaKeys.isManaged(mapping)) {
                 dynamicInputs.add(mapping);
@@ -681,6 +684,7 @@ public final class ClientErbium {
                 ModernUiCompat.effectiveNativeShortcut(mapping, mappingShortcut(mapping, false)), false);
             Shortcut current = oneConfig.dispatches(mapping) ? oneConfig.shortcut(mapping) : liveShortcut(ref, nativeBinding);
             if (current != null) {
+                trigger = effectiveVanillaGesture(mapping, trigger, current);
                 boolean custom = isCustomVanilla(mapping)
                     || (ModernUiCompat.isOpenCenter(mapping) && ModernUiCompat.available())
                     || (MuoniumCompat.isQuickSearch(mapping) && MuoniumCompat.available());
@@ -725,9 +729,10 @@ public final class ClientErbium {
             for (KeyMapping mapping : dynamicInputs) {
                 String ref = "minecraft:" + mapping.getName();
                 Shortcut shortcut = KumaKeys.shortcut(mapping, false);
+                if (effectiveVanillaGesture(mapping, liveGesture(ref), shortcut).isWheel()) continue;
                 if (shortcut != null && (InputDispatcher.matchesShortcut(shortcut, key, physicalKeys, held, strictOrder) || preferLonger
                         && shortcut.matches(key, Set.copyOf(shortcut.keys()), shortcut.modifiers()))) {
-                    candidates.add(new VanillaInput(mapping, ref, shortcut, liveGesture(ref), isCustomVanilla(mapping)));
+                    candidates.add(new VanillaInput(mapping, ref, shortcut, effectiveVanillaGesture(mapping, liveGesture(ref), shortcut), isCustomVanilla(mapping)));
                 }
             }
             candidates.sort(java.util.Comparator.comparing(VanillaInput::ref));
@@ -766,6 +771,11 @@ public final class ClientErbium {
 
     private List<InputDispatcher.Binding> customCandidates(String key) {
         var values = config.liveValues();
+        if (kumaWheelDirty) {
+            kumaWheel.refresh(values.gestures(), KeyMappingMixin.erbium$all().values());
+            kumaWheelDirty = false;
+            indexedConfig = null;
+        }
         var entries = external.entries();
         boolean remoteActive = remote.active();
         int revision = remote.revision();
@@ -780,6 +790,7 @@ public final class ClientErbium {
             var bindings = new ArrayList<InputDispatcher.Binding>();
             if (remoteActive) addRemoteBindings(bindings);
             maLiLibWheel.addBindings(bindings);
+            kumaWheel.addBindings(bindings);
             for (var binding : entries) {
                 String ref = "external:" + binding.id();
                 var shortcut = liveShortcut(ref, binding.defaultShortcut());
@@ -828,7 +839,7 @@ public final class ClientErbium {
         for (var definition : remote.definitions()) {
             if (!remote.selected(definition.key())) continue;
             var shortcut = remote.shortcut(definition);
-            var gesture = remote.gesture(definition);
+            var gesture = effectiveActionGesture(remote.gesture(definition), shortcut);
             String ref = "remote:" + definition.key();
             List<ClientConfig.SubBinding> subs = config.subBindings(ref);
             switch (definition.kind()) {
@@ -1162,6 +1173,7 @@ public final class ClientErbium {
     private void add(List<InputDispatcher.Binding> result, String id, Shortcut shortcut, Action action,
                      ExternalBindings.State state, KeyMapping mapping, Gesture trigger) {
         if (shortcut == null) return;
+        trigger = mapping == null ? effectiveActionGesture(trigger, shortcut) : effectiveVanillaGesture(mapping, trigger, shortcut);
         Runnable press = () -> {};
         Runnable release = () -> {};
         if (action instanceof Action.Macro macro) {
@@ -1562,6 +1574,14 @@ public final class ClientErbium {
         indexedConfig = null;
     }
 
+    public boolean suppressKumaWheel(Object managed) {
+        return minecraft.player != null && currentScreen() == null && kumaWheel.suppressNative(managed);
+    }
+
+    public Boolean kumaWheelPressed(Object managed) {
+        return minecraft.player != null && currentScreen() == null ? kumaWheel.pressed(managed) : null;
+    }
+
     public void resetBindings() {
         refreshMaLiLibWheel();
         bindingResetCount++;
@@ -1572,6 +1592,8 @@ public final class ClientErbium {
         dispatcher.reset();
         releaseAllSynthetic();
         if (minecraft.options != null) syncOneConfig();
+        kumaWheel.refresh(config.liveValues().gestures(), KeyMappingMixin.erbium$all().values());
+        kumaWheelDirty = false;
     }
 
     public void reset() {
@@ -1584,9 +1606,14 @@ public final class ClientErbium {
         return oneConfig.dispatches(mapping) || (!oneConfig.manages(mapping) && isCustomVanilla(mapping, config.liveValues()));
     }
 
-    private static boolean isCustomVanilla(KeyMapping mapping, ClientConfig.Values values) {
+    private boolean isCustomVanilla(KeyMapping mapping, ClientConfig.Values values) {
         String id = "minecraft:" + mapping.getName();
-        return values.gestures().getOrDefault(id, Gesture.SINGLE) != Gesture.SINGLE
+        Gesture gesture = values.gestures().getOrDefault(id, Gesture.SINGLE);
+        if (gesture.isWheel()) {
+            var shortcut = KumaKeys.isManaged(mapping) ? KumaKeys.shortcut(mapping, false) : shortcut(values, id, mappingShortcut(mapping, false));
+            gesture = effectiveVanillaGesture(mapping, gesture, shortcut);
+        }
+        return gesture != Gesture.SINGLE
             || values.overrides().containsKey(id) && !KumaKeys.isManaged(mapping)
             || (MuoniumCompat.isQuickSearch(mapping) && MuoniumCompat.available());
     }
@@ -1605,14 +1632,15 @@ public final class ClientErbium {
     }
 
     public Shortcut effectiveVanillaShortcut(KeyMapping mapping) {
-        return liveShortcut("minecraft:" + mapping.getName(), mappingShortcut(mapping, false));
+        return KumaKeys.isManaged(mapping) ? KumaKeys.shortcut(mapping, false)
+            : liveShortcut("minecraft:" + mapping.getName(), mappingShortcut(mapping, false));
     }
 
     public boolean isVanillaShortcutHeld(KeyMapping mapping) {
         String id = "minecraft:" + mapping.getName();
         Shortcut current = effectiveVanillaShortcut(mapping);
         if (current == null) return false;
-        if (liveGesture(id) != Gesture.SINGLE) return mapping.isDown();
+        if (effectiveVanillaGesture(mapping, liveGesture(id), current) != Gesture.SINGLE) return mapping.isDown();
         return isPhysicallyHeld(current);
     }
 
@@ -1688,9 +1716,10 @@ public final class ClientErbium {
     List<Row> remoteRows() {
         return remote.definitions().stream().map(definition -> {
             var defaultTrigger = Gesture.valueOf(definition.defaultTrigger().name());
-            var trigger = remote.gesture(definition);
+            var shortcut = remote.shortcut(definition);
+            var trigger = effectiveActionGesture(remote.gesture(definition), shortcut);
             return new Row("remote:" + definition.key(), definition.name(), definition.category(),
-                remote.shortcut(definition), definition.defaultShortcut(), null, null, trigger, defaultTrigger,
+                shortcut, definition.defaultShortcut(), null, null, trigger, defaultTrigger,
                 null, null, null, definition.context());
         }).toList();
     }
@@ -1711,7 +1740,7 @@ public final class ClientErbium {
         addScreenShortcutRow(rows, SCREEN_JUMP_CONFLICT, "shortcut.jump_conflict");
         for (var user : config.values().users()) {
             String ref = "user:" + user.id();
-            rows.add(new Row(ref, user.name(), user.category(), user.shortcut(), null, user, null, gesture(ref)));
+            rows.add(new Row(ref, user.name(), user.category(), user.shortcut(), null, user, null, effectiveActionGesture(gesture(ref), user.shortcut())));
         }
         for (var binding : external.entries()) {
             String ref = "external:" + binding.id();
@@ -1720,9 +1749,11 @@ public final class ClientErbium {
                 rows.add(new Row(ref, Translations.label("profiles.switch_to", profile.card().name()).getString(),
                     PROFILE_SHORTCUT_CATEGORY, config.profileShortcut(ref), null, null, null, Gesture.SINGLE));
             } else {
+                var shortcut = shortcut(ref, binding.defaultShortcut());
                 rows.add(new Row(ref, Component.translatable(binding.name()).getString(),
-                    Component.translatable(binding.category()).getString(), shortcut(ref, binding.defaultShortcut()),
-                    defaultShortcut(ref, binding.defaultShortcut()), null, null, gesture(ref, binding.defaultGesture()), defaultGesture(ref, binding.defaultGesture())));
+                    Component.translatable(binding.category()).getString(), shortcut,
+                    defaultShortcut(ref, binding.defaultShortcut()), null, null,
+                    effectiveActionGesture(gesture(ref, binding.defaultGesture()), shortcut), defaultGesture(ref, binding.defaultGesture())));
             }
         }
         rows.addAll(vanillaRows(displayAll, true));
@@ -1751,7 +1782,8 @@ public final class ClientErbium {
         List<Row> rows = new ArrayList<>();
         for (var entry : KumaKeys.virtualEntries(mappings)) {
             rows.add(new Row(entry.ref(), entry.name(), entry.category(), entry.shortcut(), entry.defaults(),
-                null, null, Gesture.SINGLE, Gesture.SINGLE, null, null, entry, null));
+                null, null, KumaWheel.supports(entry) ? effectiveActionGesture(gesture(entry.ref()), entry.shortcut()) : Gesture.SINGLE,
+                Gesture.SINGLE, null, null, entry, null));
         }
         return rows;
     }
@@ -1841,9 +1873,9 @@ public final class ClientErbium {
             defaults = KumaKeys.shortcut(mapping, true);
         } else {
             current = MuoniumCompat.effectiveNativeShortcut(mapping,
-                ModernUiCompat.effectiveNativeShortcut(mapping, AmecsKeys.display(mapping, mappingShortcut(mapping, false), false)), false);
+                ModernUiCompat.effectiveNativeShortcut(mapping, mappingShortcut(mapping, false)), false);
             defaults = MuoniumCompat.effectiveNativeShortcut(mapping,
-                ModernUiCompat.effectiveNativeShortcut(mapping, AmecsKeys.display(mapping, mappingShortcut(mapping, true), true)), true);
+                ModernUiCompat.effectiveNativeShortcut(mapping, mappingShortcut(mapping, true)), true);
         }
         //? if mc >= 1.21.9
         String categoryLabel = mapping.getCategory().label().getString();
@@ -1853,9 +1885,10 @@ public final class ClientErbium {
         if (!isVanillaMinecraftMapping(mapping) && KeyContexts.categoryId(mapping).startsWith("minecraft:")) {
             categoryLabel = Translations.label("mod_category", categoryLabel).getString();
         }
+        var shortcut = kumaManaged ? current : shortcut(id, current);
         return new Row(id, Component.translatable(mapping.getName()).getString(), categoryLabel,
-            kumaManaged ? current : shortcut(id, current),
-            defaultShortcut(id, defaults), null, mapping, gesture(id), defaultGesture(id, Gesture.SINGLE));
+            shortcut, defaultShortcut(id, defaults), null, mapping,
+            effectiveVanillaGesture(mapping, gesture(id), shortcut), defaultGesture(id, Gesture.SINGLE));
     }
 
     String contextKey(Row row) {
@@ -1897,7 +1930,7 @@ public final class ClientErbium {
         };
         Set<Modifier> modifiers = JeiKeys.modifiers(mapping, defaults);
         try {
-            return key.equals(Shortcut.ESCAPE) && modifiers.isEmpty() ? null : new Shortcut(key, modifiers);
+            return key.equals(Shortcut.ESCAPE) && modifiers.isEmpty() ? null : AmecsKeys.display(mapping, new Shortcut(key, modifiers), defaults);
         } catch (IllegalArgumentException unsupportedNativeInput) {
             // Other mods can register inputs that Erbium cannot represent.
             return null;
@@ -1929,7 +1962,8 @@ public final class ClientErbium {
     private Gesture liveGesture(String ref) { return liveGesture(ref, Gesture.SINGLE); }
 
     private Gesture liveGesture(String ref, Gesture fallback) {
-        return config.liveValues().gestures().getOrDefault(ref, fallback);
+        var gesture = config.liveValues().gestures().getOrDefault(ref, fallback);
+        return gesture.isWheel() && ref.equals("manager") ? Gesture.SINGLE : gesture;
     }
 
     private Gesture gesture(String ref) {
@@ -1937,11 +1971,20 @@ public final class ClientErbium {
     }
 
     private Gesture gesture(String ref, Gesture fallback) {
-        return config.values().gestures().getOrDefault(ref, fallback);
+        var gesture = config.values().gestures().getOrDefault(ref, fallback);
+        return gesture.isWheel() && ref.equals("manager") ? Gesture.SINGLE : gesture;
+    }
+
+    boolean isKumaBinding(Row row) {
+        return row.kuma() != null || KumaKeys.isManaged(row.vanilla());
     }
 
     void cycleGesture(Row row, int direction) throws IOException {
-        Gesture[] uiCycle = row.supportsWheel()
+        if (isKumaBinding(row)) {
+            if (supportsWheel(row)) saveGesture(row, row.gesture().isWheel() ? Gesture.SINGLE : Gesture.WHEEL);
+            return;
+        }
+        Gesture[] uiCycle = supportsWheel(row)
             ? new Gesture[] { Gesture.SINGLE, Gesture.DOUBLE, Gesture.HOLD, Gesture.RELEASE, Gesture.CHANGE, Gesture.WHEEL }
             : new Gesture[] { Gesture.SINGLE, Gesture.DOUBLE, Gesture.HOLD, Gesture.RELEASE, Gesture.CHANGE };
         Gesture cur = row.gesture() == Gesture.WHEEL_DEFAULT ? Gesture.WHEEL : row.gesture();
@@ -1950,10 +1993,29 @@ public final class ClientErbium {
         saveGesture(row, uiCycle[Math.floorMod(idx + direction, uiCycle.length)]);
     }
 
-    boolean canGroupInWheel(Row row) {
-        return row.shortcut() != null && row.supportsWheel() && !row.isReadOnly()
-            && !row.ref().equals("manager") && (!row.isExternalLibrary() || row.malilib() != null) && row.kuma() == null
-            && (row.vanilla() == null || !oneConfig.manages(row.vanilla()) || oneConfig.dispatches(row.vanilla()));
+    private boolean supportsVanillaWheel(KeyMapping mapping) {
+        return !mapping.getName().startsWith("key.debug.")
+            && !KeyContexts.categoryId(mapping).equals("minecraft:debug")
+            && (!KumaKeys.isManaged(mapping) || KumaWheel.supports(mapping))
+            && (!oneConfig.manages(mapping) || oneConfig.dispatches(mapping));
+    }
+
+    boolean supportsWheel(Row row) {
+        if (!InputDispatcher.supportsWheelShortcut(row.shortcut()) || row.hasFixedTrigger() || row.isReadOnly()) return false;
+        if (row.malilib() != null) return MaLiLibWheel.supports(row.malilib());
+        if (row.kuma() != null) return KumaWheel.supports(row.kuma());
+        if (row.vanilla() != null) return supportsVanillaWheel(row.vanilla());
+        return row.user() != null && row.user().action() != null
+            || row.ref().startsWith("external:") || row.ref().startsWith("remote:");
+    }
+
+    private Gesture effectiveVanillaGesture(KeyMapping mapping, Gesture gesture, Shortcut shortcut) {
+        if (!gesture.isWheel()) return gesture;
+        return supportsVanillaWheel(mapping) && InputDispatcher.supportsWheelShortcut(shortcut) ? gesture : Gesture.SINGLE;
+    }
+
+    private static Gesture effectiveActionGesture(Gesture gesture, Shortcut shortcut) {
+        return gesture.isWheel() && !InputDispatcher.supportsWheelShortcut(shortcut) ? Gesture.SINGLE : gesture;
     }
 
     List<Row> wheelCandidates(Shortcut shortcut) {
@@ -1961,23 +2023,33 @@ public final class ClientErbium {
         bindings.addAll(remoteRows());
         boolean strict = conflictOptions().triggers().strictOrder();
         return bindings.stream()
-            .filter(this::canGroupInWheel)
+            .filter(this::supportsWheel)
             .filter(row -> BindingConflict.sameShortcut(shortcut, row.shortcut(), strict))
             .toList();
+    }
+
+    private boolean needsWheelWarning(Row row) {
+        return row.vanilla() != null && !KumaKeys.isManaged(row.vanilla())
+            && !isVanillaMinecraftMapping(row.vanilla()) && !row.gesture().isWheel();
     }
 
     void groupInWheel(Shortcut shortcut) throws IOException {
         var current = config.values();
         var gestures = new LinkedHashMap<>(current.gestures());
         var serverRows = new ArrayList<Row>();
+        int warnings = 0;
         for (var row : wheelCandidates(shortcut)) {
             if (row.gesture().isWheel()) continue;
+            if (needsWheelWarning(row)) warnings++;
             if (row.ref().startsWith("remote:")) serverRows.add(row);
             else putGesture(gestures, row, Gesture.WHEEL);
         }
         boolean localChanged = !gestures.equals(current.gestures());
         if (localChanged) {
             config.save(new ClientConfig.Values(current.manager(), current.users(), current.overrides(), gestures, current.conflicts()));
+        }
+        if (localChanged && warnings > 0) {
+            ErbiumToast.show(minecraft, ErbiumToast.wheelCompatibility(Translations.label("unified.wheel_warning_count", warnings)));
         }
         try {
             if (!serverRows.isEmpty()) remote.addToWheel(serverRows);
@@ -1993,19 +2065,23 @@ public final class ClientErbium {
 
     void saveGesture(Row row, Gesture target) throws IOException {
         if (row.hasFixedTrigger()) return;
-        if (target.isWheel() && !row.supportsWheel()) return;
+        if (target.isWheel() && !supportsWheel(row)) return;
         if (row.ref().startsWith("remote:")) {
             remote.editGesture(row.ref().substring("remote:".length()), target, row.defaultGesture());
             resetBindings();
             return;
         }
         if (row.malilib() != null && !target.isWheel()) target = Gesture.SINGLE;
-        if (row.rei() != null || row.kuma() != null || row.ref().startsWith("ipn:")) return;
+        if (row.rei() != null || row.ref().startsWith("ipn:")) return;
+        if ((row.kuma() != null || KumaKeys.isManaged(row.vanilla())) && !target.isWheel()) target = Gesture.SINGLE;
         var current = config.values();
         var gestures = new LinkedHashMap<>(current.gestures());
         putGesture(gestures, row, target);
         config.save(new ClientConfig.Values(current.manager(), current.users(), current.overrides(), gestures, current.conflicts()));
         resetBindings();
+        if (target.isWheel() && needsWheelWarning(row)) {
+            ErbiumToast.show(minecraft, ErbiumToast.wheelCompatibility(Component.literal(row.name())));
+        }
     }
 
     void setWheelDefault(Row row, List<Row> sameShortcutWheelRows, boolean makeDefault) throws IOException {
@@ -2322,7 +2398,7 @@ public final class ClientErbium {
     }
 
     boolean differsFromDefaults(Row row) {
-        if (row.malilib() != null) {
+        if (row.malilib() != null || row.kuma() != null || KumaKeys.isManaged(row.vanilla())) {
             var defaultMode = config.defaults().gestures().getOrDefault(row.ref(), Gesture.SINGLE);
             if (defaultMode.isWheel() ? row.gesture() != defaultMode : row.gesture().isWheel()) return true;
         }
@@ -2446,7 +2522,7 @@ public final class ClientErbium {
         }
         if (ThirdPartyProfiles.handles(row)) {
             thirdParty.edit(row, shortcut, restoreDefault);
-            if (row.malilib() != null && restoreDefault) {
+            if (restoreDefault && (row.malilib() != null || row.kuma() != null || KumaKeys.isManaged(row.vanilla()))) {
                 restoreGesture(gestures, row.ref());
                 config.save(new ClientConfig.Values(manager, users, overrides, gestures, current.conflicts()));
             }

@@ -330,6 +330,11 @@ final class ErbiumToast implements Toast {
         );
     }
 
+    static ErbiumToast wheelCompatibility(Component title) {
+        return new ErbiumToast(Translations.label("unified.wheel_warning_title"), title,
+            Translations.label("unified.wheel_warning"), 0xFFFFC857, null, null, null);
+    }
+
     static ErbiumToast theme(ErbiumTheme theme) {
         return new ErbiumToast(
             Translations.label("toast.theme_unlocked"),
@@ -580,6 +585,10 @@ final class ErbiumToast implements Toast {
             drawAchievementIcon(g, achievementIcon, iconX, iconY, false);
         } else if (themeSwatch != null) {
             drawThemeSwatchIcon(g, themeSwatch, iconX, iconY);
+        } else {
+            int center = iconX + ICON_SIZE / 2;
+            g.fill(center - 1, iconY + 3, center + 1, iconY + ICON_SIZE - 6, titleColor);
+            g.fill(center - 1, iconY + ICON_SIZE - 4, center + 1, iconY + ICON_SIZE - 2, titleColor);
         }
 
         int y = 3;

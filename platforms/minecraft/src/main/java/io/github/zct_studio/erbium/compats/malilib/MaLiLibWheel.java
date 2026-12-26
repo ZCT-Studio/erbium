@@ -19,7 +19,8 @@ public final class MaLiLibWheel {
     private final List<InputDispatcher.Binding> bindings = new ArrayList<>();
 
     public static boolean supports(MaLiLibKeys.Entry entry) {
-        return entry.keybind() instanceof Key && entry.settings().context() != MaLiLibKeys.Context.GUI;
+        return entry.keybind() instanceof Key && entry.settings().context() != MaLiLibKeys.Context.GUI
+            && InputDispatcher.supportsWheelShortcut(entry.shortcut());
     }
 
     public void refresh(Map<String, Gesture> gestures) {
@@ -28,7 +29,7 @@ public final class MaLiLibWheel {
         if (gestures.entrySet().stream().noneMatch(e -> e.getKey().startsWith("malilib:") && e.getValue().isWheel())) return;
         for (var entry : MaLiLibKeys.entries()) {
             var gesture = gestures.get(entry.ref());
-            if (gesture == null || !gesture.isWheel() || entry.shortcut() == null || !supports(entry)) continue;
+            if (gesture == null || !gesture.isWheel() || !supports(entry)) continue;
             var key = (Key) entry.keybind();
             if (managed.put(key, Boolean.TRUE) != null) continue;
             bindings.add(new InputDispatcher.Binding(entry.ref(), entry.shortcut(), gesture,
