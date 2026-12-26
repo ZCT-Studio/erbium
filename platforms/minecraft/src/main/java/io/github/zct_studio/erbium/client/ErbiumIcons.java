@@ -640,8 +640,10 @@ final class ErbiumIcons {
             if (live != null) return live;
         }
         try {
-            // The profile belongs to the authenticated User, not the Minecraft client instance.
-            Object profile = minecraft.getUser() != null ? minecraft.getUser().getGameProfile() : null;
+            // Build the authlib profile from the stable User identity fields shared across Minecraft versions.
+            var user = minecraft.getUser();
+            Object profile = user != null && user.getProfileId() != null
+                ? new com.mojang.authlib.GameProfile(user.getProfileId(), user.getName()) : null;
             if (profile == null) return null;
             String key = profile.toString();
             if (!key.equals(skinLookupKey)) {
