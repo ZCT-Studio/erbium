@@ -27,12 +27,38 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 - Added support for icon text translation files.
 <br> 新增图标文字翻译文件支持。
 
+- Added sub-binding support for Kuma (Balm) in-game bindings, covering both Kuma-managed vanilla key mappings and pure Kuma virtual bindings.
+<br> 为 Kuma (Balm) 的游戏内按键新增子按键支持，同时覆盖 Kuma 托管的原版按键与纯 Kuma 虚拟按键。
+
 ### Changed / 变更
 
 - Show a compatibility notice when adding mod key bindings without dedicated wheel support. Debug bindings cannot use the wheel.
-<br> 将未经专门适配的模组按键加入轮盘时会显示兼容提示。调试按键 的快捷键不能使用轮盘。
+<br> 将未经专门适配的模组按键加入轮盘时会显示兼容提示。调试按键的快捷键不能使用轮盘。
+
+- Standardized key-binding buttons across all rows to a uniform `150px` width with aligned right edges; replaced the inline sub-binding trigger text button with a compact options icon button (left/right-click to cycle modes) and extended the final tree connector line directly to the `+` add button.
+<br> 统一列表中所有按键绑定区宽度为 `150px` 并对齐右缘；将子按键右侧的触发方式文字按钮替换为紧凑配置图标（左/右键切换模式），并将树形列表末尾连线直接延伸连接到 `+` 添加按钮。
+
+- Migrated per-binding settings (sub-bindings, wheel icons/names/order, and per-binding double-click/hold timings) from global `settings.properties` into each profile's `_ProfileMain.properties`, with automatic one-time migration of existing data.
+<br> 将单按键配置（子按键、轮盘图标/名称/排序、单键双击间隔/长按阈值）从全局 `settings.properties` 迁移至各档案独立的 `_ProfileMain.properties` 按档案存储，并自动一次性迁移已有数据。
+
+- Migrated user-global achievement and theme unlock storage from `~/.erbium/data/` to the standard platform data directory (`%APPDATA%\io.github.zct_studio.erbium`, `$XDG_DATA_HOME/io.github.zct_studio.erbium` or `~/.local/share/io.github.zct_studio.erbium`, and `~/Library/Application Support/io.github.zct_studio.erbium`), automatically merging and cleaning up legacy files.
+<br> 将跨实例成就与主题解锁数据目录从 `~/.erbium/data/` 迁移至各平台标准数据目录（Windows `%APPDATA%\io.github.zct_studio.erbium`、Linux `$XDG_DATA_HOME/io.github.zct_studio.erbium` 或 `~/.local/share/io.github.zct_studio.erbium`、macOS `~/Library/Application Support/io.github.zct_studio.erbium`），并自动合并迁移与清理旧目录。
+
+- Baked built-in and custom JSON/PNG icons into cached GPU textures to fix severe FPS drops when browsing the `erbium` tab in the icon picker.
+<br> 将内置及自定义 JSON / PNG 图标烘焙缓存为 GPU 纹理，优化图标选择器中浏览 `erbium` 选项卡时的帧率骤降问题。
+
+### Removed / 移除
+
+- Removed the temporary `1.4.0+christmas` greeting popup and automatically clean up its legacy `christmasGreetingShown` marker from `settings.properties` (the annual Christmas theme and achievement remain).
+<br> 移除 `1.4.0+christmas` 临时圣诞祝福弹窗，并在加载配置时自动清理 `settings.properties` 中残留的 `christmasGreetingShown` 标记（年度圣诞主题与成就保持保留）。
 
 ### Fixed / 修复
+
+- Fixed debug key bindings (`key.debug.*`) allowing invalid trigger-mode switching or sub-bindings, and prevented inactive leftover per-binding settings (such as wheel icons/names or timings after switching back to Single) from keeping the options button highlighted.
+<br> 修复调试按键（`key.debug.*`）误允许切换触发方式或添加子按键的问题，并修复切回单击后残留的轮盘图标/名称或时间配置导致配置按钮误亮主题色的问题。
+
+- Fixed Creative hotbar activator sub-bindings (`Save/Load Hotbar Activator`) missing the dynamic `+ 1~9` preview both at rest and while recording keys.
+<br> 修复创造模式「保存/加载快捷栏」的子按键在展示与录制瞬间缺失 `+ 1~9` 动态数字预览的问题。
 
 - Fixed Amecs modifiers being shown in the settings but ignored when matching shortcuts.
 <br> 修复了 Amecs 组合键在设置中显示正确，但触发时忽略修饰键的问题。
