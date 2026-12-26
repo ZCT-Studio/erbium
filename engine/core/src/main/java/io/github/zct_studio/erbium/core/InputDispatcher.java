@@ -74,6 +74,10 @@ public final class InputDispatcher {
             this(id, shortcut, gesture, press, release, onActivation, -1, -1);
         }
 
+        public Binding withHoldMs(long ms) {
+            return new Binding(id, shortcut, gesture, press, release, onActivation, doubleMs, ms);
+        }
+
         public Binding {
             Objects.requireNonNull(id);
             Objects.requireNonNull(shortcut);
@@ -223,11 +227,12 @@ public final class InputDispatcher {
             long groupHold = Long.MAX_VALUE;
             for (Activation candidate : active.values()) {
                 if (candidate.binding.gesture().isWheel()
+                        && candidate.binding.holdMs() > 0
                         && BindingConflict.sameShortcut(candidate.binding.shortcut(), trigger, strictOrder)) {
-                    groupHold = Math.min(groupHold, effectiveHoldMs(candidate.binding));
+                    groupHold = Math.min(groupHold, candidate.binding.holdMs());
                 }
             }
-            if (groupHold == Long.MAX_VALUE) continue;
+            if (groupHold == Long.MAX_VALUE) groupHold = holdMs;
             for (Activation candidate : active.values()) {
                 Gesture g = candidate.binding.gesture();
                 if ((g.isWheel() || g == Gesture.RELEASE)
@@ -243,17 +248,18 @@ public final class InputDispatcher {
         for (Activation action : List.copyOf(active.values())) {
             if (action.waitUntil != 0 || action.wheelOpened || !action.binding.gesture().isWheel()) continue;
             Shortcut trigger = action.binding.shortcut();
-            boolean hasShortTap = false;
+            boolean delayWheel = false;
             List<Binding> wheelBindings = new ArrayList<>();
             for (Activation candidate : active.values()) {
                 if (candidate.waitUntil == 0
                         && BindingConflict.sameShortcut(candidate.binding.shortcut(), trigger, strictOrder)) {
                     Gesture g = candidate.binding.gesture();
-                    if (g == Gesture.WHEEL_DEFAULT || g == Gesture.RELEASE) hasShortTap = true;
+                    if (g == Gesture.WHEEL_DEFAULT || g == Gesture.RELEASE
+                            || (g.isWheel() && candidate.binding.holdMs() > 0)) delayWheel = true;
                     if (g.isWheel()) wheelBindings.add(candidate.binding);
                 }
             }
-            if (!hasShortTap && !wheelBindings.isEmpty()) {
+            if (!delayWheel && !wheelBindings.isEmpty()) {
                 for (Activation candidate : active.values()) {
                     if (candidate.waitUntil == 0 && candidate.binding.gesture().isWheel()
                             && BindingConflict.sameShortcut(candidate.binding.shortcut(), trigger, strictOrder)) {

@@ -170,10 +170,12 @@ final class ClientConfig {
             return new BindingExtras(subBindings, wheelIcons, wheelNames, wheelOrders, next, holdMs);
         }
 
-        BindingExtras withHoldMs(String ref, int ms) {
+        BindingExtras withHoldMs(List<String> refs, int ms) {
             var next = new LinkedHashMap<>(holdMs);
-            if (ms < 50) next.remove(ref);
-            else next.put(ref, Math.min(2000, ms));
+            for (String ref : refs) {
+                if (ms < 50) next.remove(ref);
+                else next.put(ref, Math.min(2000, ms));
+            }
             return new BindingExtras(subBindings, wheelIcons, wheelNames, wheelOrders, doubleMs, next);
         }
 
@@ -592,7 +594,7 @@ final class ClientConfig {
 
     void setBindingHoldMs(String ref, int ms) throws IOException {
         if (ref == null || ref.isBlank()) return;
-        save(values.withExtras(values.extras().withHoldMs(ref, ms)));
+        save(values.withExtras(values.extras().withHoldMs(List.of(ref), ms)));
     }
 
     List<SubBinding> subBindings(String ref) {

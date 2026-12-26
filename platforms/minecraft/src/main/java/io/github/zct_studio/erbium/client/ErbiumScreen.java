@@ -766,6 +766,7 @@ final class ErbiumScreen extends Screen {
         private final java.util.function.IntConsumer saveValue;
         private final boolean allowGlobal;
         private final boolean inPopup;
+        private String defaultTimingLabel = "timing.follow_global";
         private boolean sliding;
 
         TimingSlider(int x, int y, int width, String title, int milliseconds, java.util.function.IntConsumer saveValue) {
@@ -917,7 +918,7 @@ final class ErbiumScreen extends Screen {
             g.fill(trackLeft(), center - 1, thumb, center + 1, ACCENT);
             g.fill(thumb - 2, center - 5, thumb + 3, center + 5, ACCENT);
             if (activeInput == null) {
-                Component valComp = allowGlobal && milliseconds < 0 ? label("timing.follow_global") : Component.literal(milliseconds + " ms");
+                Component valComp = allowGlobal && milliseconds < 0 ? label(defaultTimingLabel) : Component.literal(milliseconds + " ms");
                 drawValue(g, valComp, ACCENT);
             }
         }
@@ -6756,7 +6757,7 @@ final class ErbiumScreen extends Screen {
         addWidget(dropBtn);
         popupWidgets.add(dropBtn);
 
-        int bodyY = popupY + 58;
+        int bodyY = popupY + (row.gesture().isWheel() && popupH < 184 ? 54 : 58);
         int bodyH = popupY + popupH - 8 - bodyY;
         if (ClientErbium.isProfileWheel(row.ref())) {
             buildProfileWheelBody(row, rightX, bodyY, rightW, bodyH);
@@ -6976,8 +6977,8 @@ final class ErbiumScreen extends Screen {
         addWidget(wheelWidget);
         popupWidgets.add(wheelWidget);
 
-        int navY = ry + wheelBoxSize + 3;
-        int navBtnW = wheelBoxSize < 84 ? 18 : 22;
+        int navY = ry + wheelBoxSize + (rh < 120 ? 1 : 3);
+        int navBtnW = wheelBoxSize < 62 ? 16 : wheelBoxSize < 84 ? 18 : 22;
         var prevBtn = new OutlineButton(Component.literal("<"), rx, navY, navBtnW, ButtonStyle.STANDARD, () -> {
             unifiedWheelPage = Math.floorMod(unifiedWheelPage - 1, pages);
             buildPopup();
@@ -6993,8 +6994,10 @@ final class ErbiumScreen extends Screen {
         nextBtn.active = pages > 1;
         addWidget(prevBtn);
         popupWidgets.add(prevBtn);
-        addWidget(pageChip);
-        popupWidgets.add(pageChip);
+        if (wheelBoxSize >= 62) {
+            addWidget(pageChip);
+            popupWidgets.add(pageChip);
+        }
         addWidget(nextBtn);
         popupWidgets.add(nextBtn);
 
@@ -7002,7 +7005,7 @@ final class ErbiumScreen extends Screen {
         int ex = rx + wheelBoxSize + 8;
         int ew = Math.max(64, rx + rw - ex);
         int ey = ry;
-        boolean compact = rh < 156;
+        boolean compact = rh < 184;
 
         if (!included.isEmpty() && unifiedWheelSelectedIdx >= 0 && unifiedWheelSelectedIdx < included.size()) {
             ProfileLibrary.Card selCard = included.get(unifiedWheelSelectedIdx);
@@ -7169,16 +7172,13 @@ final class ErbiumScreen extends Screen {
         var resetAdvBtn = new OutlineButton(label("malilib.reset_advanced"), rx, resetY, rw, ButtonStyle.STANDARD, () -> {
             contextDropdownOpen = false;
             triggerDropdownOpen = false;
-            update(() -> client.resetProfileWheelAdvanced());
+            update(() -> {
+                resetWheelHold(row);
+                client.resetProfileWheelAdvanced();
+            });
         });
         resetAdvBtn.active = !shortTarget.isEmpty() || client.profileWheelHoldMs() > 0;
-        var slider = new TimingSlider(rx, resetY - 24, rw, "hold_threshold", client.profileWheelHoldMs(), true, true,
-            ms -> {
-                update(() -> client.setProfileWheelHoldMs(ms), false);
-                resetAdvBtn.active = !shortTarget.isEmpty() || client.profileWheelHoldMs() > 0;
-            });
-        addWidget(slider);
-        popupWidgets.add(slider);
+        addWheelHoldSlider(row, rx, resetY, rw, resetAdvBtn);
         addWidget(resetAdvBtn);
         popupWidgets.add(resetAdvBtn);
     }
@@ -7213,6 +7213,32 @@ final class ErbiumScreen extends Screen {
         popupWidgets.add(resetAdvBtn);
     }
 
+    private List<ClientErbium.Row> wheelTimingGroup(ClientErbium.Row row) {
+        boolean strictOrder = client.conflictOptions().triggers().strictOrder();
+        return allRows.stream().filter(candidate -> candidate.gesture().isWheel()
+            && BindingConflict.sameShortcut(candidate.shortcut(), row.shortcut(), strictOrder)).toList();
+    }
+
+    private void resetWheelHold(ClientErbium.Row row) throws IOException {
+        var group = wheelTimingGroup(row);
+        if (client.wheelHoldMs(group) > 0) client.setWheelHoldMs(group, -1);
+    }
+
+    private void addWheelHoldSlider(ClientErbium.Row row, int x, int resetY, int width, OutlineButton reset) {
+        var group = wheelTimingGroup(row);
+        if (client.wheelHoldMs(group) > 0) reset.active = true;
+        var slider = new TimingSlider(x, resetY - 24, width, "hold_threshold", client.wheelHoldMs(group), true, true,
+            ms -> {
+                update(() -> client.setWheelHoldMs(group, ms), false);
+                reset.active = ms > 0 || (ClientErbium.isProfileWheel(row.ref())
+                    ? !client.profileWheelShortTarget().isEmpty()
+                    : client.hasModifiedNativeAdvanced(row) || (row.malilib() != null && row.malilib().settingsModified()));
+            });
+        slider.defaultTimingLabel = "timing.wheel_default";
+        addWidget(slider);
+        popupWidgets.add(slider);
+    }
+
     private List<ClientErbium.Row> wheelGroupFor(ClientErbium.Row row) {
         if (row == null || row.shortcut() == null) return List.of();
         boolean strictOrder = client.conflictOptions().triggers().strictOrder();
@@ -7242,7 +7268,7 @@ final class ErbiumScreen extends Screen {
         ClientErbium.Row selRow = group.get(unifiedWheelSelectedIdx);
 
         int maxWheelW = Math.max(68, rw - 98);
-        int maxWheelH = Math.max(68, rh - 48);
+        int maxWheelH = Math.max(40, rh - 78);
         int wheelBoxSize = Math.min(168, Math.min(maxWheelW, maxWheelH));
         var wheelWidget = new WheelEditorWidget(rx, ry, wheelBoxSize, wheelBoxSize, group, unifiedWheelPage,
             unifiedWheelSelectedIdx, unifiedWheelSwapIdx, clickedIdx -> {
@@ -7263,8 +7289,8 @@ final class ErbiumScreen extends Screen {
         addWidget(wheelWidget);
         popupWidgets.add(wheelWidget);
 
-        int navY = ry + wheelBoxSize + 3;
-        int navBtnW = wheelBoxSize < 84 ? 18 : 22;
+        int navY = ry + wheelBoxSize + (rh < 120 ? 1 : 3);
+        int navBtnW = wheelBoxSize < 62 ? 16 : wheelBoxSize < 84 ? 18 : 22;
         var prevBtn = new OutlineButton(Component.literal("<"), rx, navY, navBtnW, ButtonStyle.STANDARD, () -> {
             unifiedWheelPage = Math.floorMod(unifiedWheelPage - 1, pages);
             buildPopup();
@@ -7280,8 +7306,10 @@ final class ErbiumScreen extends Screen {
         nextBtn.active = pages > 1;
         addWidget(prevBtn);
         popupWidgets.add(prevBtn);
-        addWidget(pageChip);
-        popupWidgets.add(pageChip);
+        if (wheelBoxSize >= 62) {
+            addWidget(pageChip);
+            popupWidgets.add(pageChip);
+        }
         addWidget(nextBtn);
         popupWidgets.add(nextBtn);
 
@@ -7289,7 +7317,8 @@ final class ErbiumScreen extends Screen {
         int ex = rx + wheelBoxSize + 8;
         int ew = Math.max(64, rx + rw - ex);
         int ey = ry;
-        boolean compact = rh < 156;
+        boolean compact = rh < 184;
+        boolean narrowHeight = rh < 138;
 
         String iconId = client.wheelIcon(selRow.ref());
         ErbiumIcons.Icon curIcon = client.icons().get(iconId);
@@ -7382,8 +7411,10 @@ final class ErbiumScreen extends Screen {
 //? end
         };
         metaWidget.active = false;
-        addWidget(metaWidget);
-        popupWidgets.add(metaWidget);
+        if (!narrowHeight) {
+            addWidget(metaWidget);
+            popupWidgets.add(metaWidget);
+        }
 
         if (curIcon != null) {
             var clearIconBtn = new PopupCloseButton(ex + ew - 18, ey + 5, 18, false, () -> {
@@ -7395,14 +7426,16 @@ final class ErbiumScreen extends Screen {
             addWidget(clearIconBtn);
             popupWidgets.add(clearIconBtn);
         }
-        ey += iconBoxSize + (compact ? 4 : 6);
+        if (!narrowHeight) ey += iconBoxSize + (compact ? 4 : 6);
 
         // dpy name label + input
         if (!compact) {
             addPopupLabel(label("unified.wheel_name_hint"), ex, ey, ew);
             ey += 13;
         }
-        var nameField = new SearchField(ex, ey, ew, 20, label("unified.wheel_name_hint")) {
+        int nameInset = narrowHeight ? iconBoxSize + 4 : 0;
+        int nameWidth = ew - nameInset - (narrowHeight && curIcon != null ? 20 : 0);
+        var nameField = new SearchField(ex + nameInset, ey, nameWidth, 20, label("unified.wheel_name_hint")) {
             private void commitName() {
                 String typed = getValue().trim();
                 String curIconId = client.wheelIcon(selRow.ref());
@@ -7443,7 +7476,7 @@ final class ErbiumScreen extends Screen {
         unifiedWheelNameField = nameField;
         addWidget(nameField);
         popupWidgets.add(nameField);
-        ey += compact ? 23 : 26;
+        ey += narrowHeight ? 26 : compact ? 23 : 26;
 
         // Default toggle button (高亮 when ON)
         boolean isDefault = selRow.gesture() == Gesture.WHEEL_DEFAULT;
@@ -7508,6 +7541,7 @@ final class ErbiumScreen extends Screen {
             unifiedWheelSelectedIdx = -1;
             unifiedWheelSwapIdx = -1;
             update(() -> {
+                resetWheelHold(row);
                 client.resetNativeAdvancedSettings(row);
                 if (row.malilib() != null && row.malilib().settingsModified()) {
                     client.thirdParty.resetMaLiLibSettings(row);
@@ -7516,6 +7550,7 @@ final class ErbiumScreen extends Screen {
         });
         resetAdvBtn.active = client.hasModifiedNativeAdvanced(row)
             || (row.malilib() != null && row.malilib().settingsModified());
+        addWheelHoldSlider(row, rx, resetY, rw, resetAdvBtn);
         addWidget(resetAdvBtn);
         popupWidgets.add(resetAdvBtn);
     }

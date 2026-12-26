@@ -24,6 +24,26 @@ class InputDispatcherTest {
         assertTrue(InputDispatcher.supportsWheelShortcut(Shortcut.parse("F4+A")));
     }
 
+    @Test void customWheelThresholdDelaysInstantWheelAndOverridesGlobalTiming() {
+        String key = "key.keyboard.r";
+        Shortcut trigger = Shortcut.parse("R");
+        var first = new InputDispatcher.Binding("first", trigger, InputDispatcher.Gesture.WHEEL, () -> fail(), () -> {});
+        var second = new InputDispatcher.Binding("second", trigger, InputDispatcher.Gesture.WHEEL, () -> fail(), () -> {});
+        dispatcher.setHoldMs(200);
+        var bindings = List.of(first, second.withHoldMs(600));
+        dispatcher.press(key, Set.of(key), Set.of(), null, () -> fail(), bindings, 1000);
+        assertFalse(dispatcher.isWheelOpen());
+        dispatcher.tick(1599);
+        assertFalse(dispatcher.isWheelOpen());
+        dispatcher.release(key, Set.of(), Set.of(), 1599);
+        dispatcher.press(key, Set.of(key), Set.of(), null, () -> fail(), bindings, 2000);
+        dispatcher.tick(2600);
+        assertTrue(dispatcher.isWheelOpen());
+        dispatcher.release(key, Set.of(), Set.of(), 2601);
+        dispatcher.press(key, Set.of(key), Set.of(), null, () -> fail(), List.of(first, second), 3000);
+        assertTrue(dispatcher.isWheelOpen());
+    }
+
     @Test void duplicateWheelDefaultsFireOnlyOnceAndKeepBothEntries() {
         Shortcut shortcut = Shortcut.parse("R");
         String key = "key.keyboard.r";

@@ -302,6 +302,7 @@
   "erbium.achievement.tester.desc": "感谢在 Snapshot 或 Alpha 阶段参与测试！",
   "erbium.toast.achievement_unlocked": "Erbium 成就已解锁",
   "erbium.toast.theme_unlocked": "Erbium 主题已解锁",
+  "erbium.timing.wheel_default": "默认",
   "erbium.timing.follow_global": "跟随全局",
   "erbium.unified.open_options": "按键选项",
   "erbium.unified.unbind_disabled": "未绑定按键，无法进入配置",

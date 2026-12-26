@@ -812,6 +812,11 @@ public final class ClientErbium {
             if (remoteActive) addRemoteBindings(bindings);
             maLiLibWheel.addBindings(bindings);
             kumaWheel.addBindings(bindings);
+            bindings.replaceAll(binding -> {
+                if (!binding.gesture().isWheel()) return binding;
+                int ms = config.bindingHoldMs(binding.id());
+                return ms > 0 ? binding.withHoldMs(ms) : binding;
+            });
             Shortcut profileWheelShortcut = config.profileShortcut(PROFILE_WHEEL_REF);
             if (InputDispatcher.supportsWheelShortcut(profileWheelShortcut)) {
                 Gesture wheelGesture = profileWheelShortTarget().isEmpty() ? Gesture.WHEEL : Gesture.WHEEL_DEFAULT;
@@ -2202,15 +2207,22 @@ public final class ClientErbium {
 
     int profileWheelHoldMs() { return config.profileWheelHoldMs(); }
 
-    void setProfileWheelHoldMs(int ms) throws IOException {
-        config.setProfileWheelHoldMs(ms);
+    int wheelHoldMs(List<Row> group) {
+        return group.stream().mapToInt(row -> isProfileWheel(row.ref()) ? profileWheelHoldMs() : bindingHoldMs(row.ref()))
+            .filter(ms -> ms > 0).min().orElse(-1);
+    }
+
+    void setWheelHoldMs(List<Row> group, int ms) throws IOException {
+        var refs = group.stream().map(Row::ref).filter(ref -> !isProfileWheel(ref)).toList();
+        var current = config.values();
+        if (!refs.isEmpty()) config.save(current.withExtras(current.extras().withHoldMs(refs, ms)));
+        if (group.stream().anyMatch(row -> isProfileWheel(row.ref()))) config.setProfileWheelHoldMs(ms);
         indexedConfig = null;
         resetBindings();
     }
 
     void resetProfileWheelAdvanced() throws IOException {
         config.setProfileWheelShortTarget("");
-        config.setProfileWheelHoldMs(-1);
         indexedConfig = null;
         resetBindings();
     }
