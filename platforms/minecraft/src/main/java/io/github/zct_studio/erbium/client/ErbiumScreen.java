@@ -6195,17 +6195,6 @@ final class ErbiumScreen extends Screen {
     }
 
     private void buildUnifiedNativeBody(ClientErbium.Row row, int rx, int ry, int rw, int rh) {
-        if (row.gesture() == Gesture.DOUBLE) {
-            var slider = new TimingSlider(rx, ry, rw, "double_click_interval", client.bindingDoubleMs(row.ref()), true, true,
-                ms -> update(() -> client.setBindingDoubleMs(row.ref(), ms), false));
-            addWidget(slider);
-            popupWidgets.add(slider);
-        } else if (row.gesture() == Gesture.HOLD) {
-            var slider = new TimingSlider(rx, ry, rw, "hold_threshold", client.bindingHoldMs(row.ref()), true, true,
-                ms -> update(() -> client.setBindingHoldMs(row.ref(), ms), false));
-            addWidget(slider);
-            popupWidgets.add(slider);
-        }
         int resetY = popupY + popupH - 28;
         var resetAdvBtn = new OutlineButton(label("malilib.reset_advanced"), rx, resetY, rw, ButtonStyle.STANDARD, () -> {
             contextDropdownOpen = false;
@@ -6213,6 +6202,29 @@ final class ErbiumScreen extends Screen {
             update(() -> client.resetNativeAdvancedSettings(row));
         });
         resetAdvBtn.active = client.hasModifiedNativeAdvanced(row);
+        Runnable refreshResetButtons = () -> {
+            resetAdvBtn.active = client.hasModifiedNativeAdvanced(row);
+            for (var w : popupWidgets) {
+                if (w instanceof ResetButton rb) rb.active = client.differsFromDefaults(row);
+            }
+        };
+        if (row.gesture() == Gesture.DOUBLE) {
+            var slider = new TimingSlider(rx, ry, rw, "double_click_interval", client.bindingDoubleMs(row.ref()), true, true,
+                ms -> {
+                    update(() -> client.setBindingDoubleMs(row.ref(), ms), false);
+                    refreshResetButtons.run();
+                });
+            addWidget(slider);
+            popupWidgets.add(slider);
+        } else if (row.gesture() == Gesture.HOLD) {
+            var slider = new TimingSlider(rx, ry, rw, "hold_threshold", client.bindingHoldMs(row.ref()), true, true,
+                ms -> {
+                    update(() -> client.setBindingHoldMs(row.ref(), ms), false);
+                    refreshResetButtons.run();
+                });
+            addWidget(slider);
+            popupWidgets.add(slider);
+        }
         addWidget(resetAdvBtn);
         popupWidgets.add(resetAdvBtn);
     }
