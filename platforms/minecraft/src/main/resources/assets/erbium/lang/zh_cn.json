@@ -313,6 +313,7 @@
   "erbium.unified.mode_current": "当前模式：%s",
   "erbium.unified.mode_wheel_default": "轮盘（默认）",
   "erbium.unified.options_hint": "左键下一项 · 右键上一项 · Shift+左键打开配置",
+  "erbium.unified.sub_options_hint": "左键下一项 · 右键上一项",
   "erbium.unified.wheel_move_prev": "逆时针前移一位",
   "erbium.unified.wheel_move_next": "顺时针后移一位",
   "erbium.unified.icon_search_hint": "搜索图标名称或 ID...",

@@ -3945,11 +3945,9 @@ final class ErbiumScreen extends Screen {
     }
 
     private void buildSubBindingAddRow(ClientErbium.Row parent, int y, int left, int right) {
-        int rowLeft = left + 12;
-        int trigW = Math.min(44, Math.max(34, (right - rowLeft) / 7));
-        int trigX = right - 19 - trigW;
+        int advX = right - 19 - 22;
         int keyX = subParentKeyX(parent, left, right);
-        int keyW = Math.max(36, trigX - 4 - keyX);
+        int keyW = Math.max(36, advX - 4 - keyX);
         var addBtn = new OutlineButton(Component.literal("+ ").append(label("unified.add_sub_binding")),
             keyX, y, keyW, ButtonStyle.ADD, () -> {
                 if (!commitDrafts()) return;
@@ -3965,13 +3963,12 @@ final class ErbiumScreen extends Screen {
     private void buildSubBindingRow(ClientErbium.Row parent, int idx, ClientConfig.SubBinding sub, int y, int left, int right) {
         String recRef = "sub:" + idx + ":" + parent.ref();
         boolean isRec = recRef.equals(recording);
-        int rowLeft = left + 12;
         int parentKeyX = subParentKeyX(parent, left, right);
         int delX = right - 16;
-        int trigW = Math.min(44, Math.max(34, (right - rowLeft) / 7));
-        int trigX = right - 19 - trigW;
+        int advX = right - 19 - 22;
         int keyX = parentKeyX;
-        int keyW = Math.max(36, trigX - 4 - keyX);
+        int keyW = Math.max(36, advX - 4 - keyX);
+        boolean hasKeys = isRec ? hasCapturedKeys() : sub.shortcut() != null;
         Component keyLabel = isRec ? captureLabel() : Component.literal(displayShortcut(sub.shortcut()));
         var keyBtn = new OutlineButton(keyLabel, keyX, y, keyW, ButtonStyle.STANDARD, () -> {
             recording = recRef;
@@ -3980,20 +3977,30 @@ final class ErbiumScreen extends Screen {
             captured.clear();
             buildPane();
         });
+        keyBtn.cycleHotbar = hasKeys && isToolbarActivator(parent);
         if (isRec) recordingButton = keyBtn;
         applyBindingConflict(keyBtn, recRef);
         Gesture[] subGestures = { Gesture.SINGLE, Gesture.DOUBLE, Gesture.HOLD, Gesture.RELEASE, Gesture.CHANGE };
-        var trigBtn = new OutlineButton(label("gesture." + sub.gesture().name().toLowerCase(Locale.ROOT)),
-            trigX, y, trigW, ButtonStyle.STANDARD, () -> {
+        var trigBtn = new AdvancedSettingsButton(advX, y, sub.gesture() != Gesture.SINGLE,
+            BindingConflict.NONE, null, direction -> {
                 var nextSubs = new ArrayList<>(client.subBindings(parent.ref()));
                 if (idx < nextSubs.size()) {
                     int gIdx = 0;
                     for (int gi = 0; gi < subGestures.length; gi++) if (subGestures[gi] == sub.gesture()) { gIdx = gi; break; }
-                    Gesture nextG = subGestures[(gIdx + 1) % subGestures.length];
+                    Gesture nextG = subGestures[Math.floorMod(gIdx + direction, subGestures.length)];
                     nextSubs.set(idx, new ClientConfig.SubBinding(sub.shortcut(), nextG));
                     update(() -> client.setSubBindings(parent.ref(), nextSubs));
                 }
             });
+        trigBtn.active = sub.shortcut() != null;
+        Component modeLabel = label("gesture." + gestureDisplayKey(sub.gesture()));
+        List<Component> tip = new ArrayList<>();
+        tip.add(label("unified.mode_current", modeLabel));
+        if (client.conflictOptions().triggers().showHints()) {
+            tip.add(label("gesture.hint." + gestureDisplayKey(sub.gesture())));
+        }
+        tip.add(sub.shortcut() == null ? label("unified.unbind_disabled") : label("unified.sub_options_hint"));
+        setThemedTooltip(trigBtn, tip);
         var delBtn = new PopupCloseButton(delX, y, 16, false, () -> {
             var nextSubs = new ArrayList<>(client.subBindings(parent.ref()));
             if (idx < nextSubs.size()) {
@@ -4612,7 +4619,13 @@ final class ErbiumScreen extends Screen {
             captured.add(key);
             if (recordingButton != null) {
                 Component capturedLabel = captureLabel();
-                var row = allRows.stream().filter(candidate -> candidate.ref().equals(recording)).findFirst();
+                String targetRef = recording;
+                if (targetRef != null && targetRef.startsWith("sub:")) {
+                    int secondColon = targetRef.indexOf(':', 4);
+                    if (secondColon > 0) targetRef = targetRef.substring(secondColon + 1);
+                }
+                final String lookupRef = targetRef;
+                var row = allRows.stream().filter(candidate -> candidate.ref().equals(lookupRef)).findFirst();
                 boolean hasKeys = hasCapturedKeys();
                 if (recordingButton instanceof OutlineButton button) {
                     button.cycleHotbar = !redirectTarget && hasKeys && row.filter(ErbiumScreen::isToolbarActivator).isPresent();
