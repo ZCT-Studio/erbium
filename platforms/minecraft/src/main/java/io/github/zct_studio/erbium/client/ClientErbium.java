@@ -772,7 +772,7 @@ public final class ClientErbium {
     private List<InputDispatcher.Binding> customCandidates(String key) {
         var values = config.liveValues();
         if (kumaWheelDirty) {
-            kumaWheel.refresh(values.gestures(), KeyMappingMixin.erbium$all().values());
+            refreshKumaWheel(values);
             kumaWheelDirty = false;
             indexedConfig = null;
         }
@@ -1582,6 +1582,19 @@ public final class ClientErbium {
         return minecraft.player != null && currentScreen() == null ? kumaWheel.pressed(managed) : null;
     }
 
+    private void refreshKumaWheel(ClientConfig.Values values) {
+        Map<String, List<KumaWheel.SubTrigger>> subs = new HashMap<>();
+        for (var entry : config.allSubBindings().entrySet()) {
+            String ref = entry.getKey();
+            if (!ref.startsWith("minecraft:") && !ref.startsWith("kuma:")) continue;
+            var list = entry.getValue().stream()
+                .map(s -> new KumaWheel.SubTrigger(s.shortcut(), s.gesture()))
+                .toList();
+            if (!list.isEmpty()) subs.put(ref, list);
+        }
+        kumaWheel.refresh(values.gestures(), subs, KeyMappingMixin.erbium$all().values());
+    }
+
     public void resetBindings() {
         refreshMaLiLibWheel();
         bindingResetCount++;
@@ -1592,7 +1605,7 @@ public final class ClientErbium {
         dispatcher.reset();
         releaseAllSynthetic();
         if (minecraft.options != null) syncOneConfig();
-        kumaWheel.refresh(config.liveValues().gestures(), KeyMappingMixin.erbium$all().values());
+        refreshKumaWheel(config.liveValues());
         kumaWheelDirty = false;
     }
 
@@ -1977,6 +1990,12 @@ public final class ClientErbium {
 
     boolean isKumaBinding(Row row) {
         return row.kuma() != null || KumaKeys.isManaged(row.vanilla());
+    }
+
+    boolean supportsKumaSubBindings(Row row) {
+        if (row.kuma() != null) return KumaWheel.supports(row.kuma());
+        if (row.vanilla() != null && KumaKeys.isManaged(row.vanilla())) return KumaWheel.supports(row.vanilla());
+        return true;
     }
 
     void cycleGesture(Row row, int direction) throws IOException {

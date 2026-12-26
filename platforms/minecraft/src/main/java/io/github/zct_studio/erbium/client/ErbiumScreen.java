@@ -3685,13 +3685,13 @@ final class ErbiumScreen extends Screen {
         }
     }
 
-    private static boolean supportsNativeSubBindings(ClientErbium.Row row) {
+    private boolean supportsNativeSubBindings(ClientErbium.Row row) {
         return row != null
             && !row.isReadOnly()
             && !row.hasFixedTrigger()
             && row.malilib() == null
             && row.rei() == null
-            && row.kuma() == null
+            && client.supportsKumaSubBindings(row)
             && !row.ref().startsWith("ipn:")
             && !row.ref().startsWith("emi:")
             && !ClientErbium.isProfileShortcut(row.ref());
