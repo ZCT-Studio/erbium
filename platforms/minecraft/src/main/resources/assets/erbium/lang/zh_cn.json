@@ -64,6 +64,7 @@
   "erbium.profiles.wheel.short_none": "无（立即打开轮盘）",
   "erbium.profiles.wheel.empty": "暂无纳入轮盘的档案",
   "erbium.profiles.wheel.hint": "在各档案设置中开关纳入轮盘，拖拽档案卡片调整顺序",
+  "erbium.profiles.wheel.debug_key": "档案轮盘不能使用 F3 或包含 F3 的组合键",
   "erbium.profiles.wheel.open_config": "打开配置",
   "erbium.icon.erbium:player_head": "玩家头像",
   "erbium.profiles.unnamed": "未命名",

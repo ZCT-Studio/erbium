@@ -24,6 +24,35 @@ class InputDispatcherTest {
         assertTrue(InputDispatcher.supportsWheelShortcut(Shortcut.parse("F4+A")));
     }
 
+    @Test void duplicateWheelDefaultsFireOnlyOnceAndKeepBothEntries() {
+        Shortcut shortcut = Shortcut.parse("R");
+        String key = "key.keyboard.r";
+        var profile = new InputDispatcher.Binding("profile", shortcut, InputDispatcher.Gesture.WHEEL_DEFAULT,
+            () -> calls.add("profile"), () -> {}, order -> {}, -1, 200);
+        var ordinary = new InputDispatcher.Binding("ordinary", shortcut, InputDispatcher.Gesture.WHEEL_DEFAULT,
+            () -> calls.add("ordinary"), () -> {});
+        List<InputDispatcher.Binding> bindings = List.of(profile, ordinary);
+        dispatcher.setHoldMs(400);
+        dispatcher.setWheelListener(new InputDispatcher.WheelListener() {
+            @Override public void open(Shortcut trigger, List<InputDispatcher.Binding> entries) {
+                assertEquals(List.of(InputDispatcher.Gesture.WHEEL_DEFAULT, InputDispatcher.Gesture.WHEEL),
+                    entries.stream().map(InputDispatcher.Binding::gesture).toList());
+                calls.add("open");
+            }
+            @Override public void commit(Shortcut trigger) { calls.add("commit"); }
+            @Override public void cancel() { fail(); }
+        });
+        dispatcher.press(key, Set.of(key), Set.of(), null, () -> fail(), bindings, 1000);
+        dispatcher.release(key, Set.of(), Set.of(), 1199);
+        assertEquals(List.of("profile"), calls);
+        dispatcher.press(key, Set.of(key), Set.of(), null, () -> fail(), bindings, 2000);
+        dispatcher.tick(2199);
+        assertEquals(List.of("profile"), calls);
+        dispatcher.tick(2200);
+        dispatcher.release(key, Set.of(), Set.of(), 2201);
+        assertEquals(List.of("profile", "open", "commit"), calls);
+    }
+
     @Test void managerWinsAndReservesRelease() {
         var custom = binding("custom", "Ctrl+Shift+K");
         assertTrue(dispatcher.press("key.keyboard.k", Set.of(Modifier.CTRL, Modifier.SHIFT), manager,

@@ -11,7 +11,9 @@ import io.github.zct_studio.erbium.core.InputDispatcher.Gesture;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryIteratorException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
@@ -614,16 +616,42 @@ final class ClientConfig {
         BindingExtras legacy = readExtras(settings);
         if (legacy.isEmpty()) return;
         try {
-            Values merged = values.withExtras(values.extras().mergeDefaults(legacy));
-            save(merged);
+            if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+                if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) return;
+                read(file);
+            }
+            try (var directories = Files.newDirectoryStream(profiles)) {
+                for (Path directory : directories) {
+                    if (!isSelectableProfile(directory.getFileName().toString())
+                            || !Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) continue;
+                    Path target = directory.resolve(ProfileLibrary.MAIN);
+                    if (target.equals(file) || !Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) continue;
+                    migrateProfileExtras(target, legacy);
+                }
+            }
+            save(values.withExtras(values.extras().mergeDefaults(legacy)));
             var cleaned = new Properties();
             cleaned.putAll(settings);
             cleaned.keySet().removeIf(k -> k instanceof String s && isExtraPropertyKey(s));
             writeProperties(settingsFile, cleaned);
             settings = cleaned;
-        } catch (IOException e) {
-            ErbiumLog.warn("Could not migrate per-binding settings into active Erbium profile", e);
+        } catch (IOException | IllegalArgumentException | DirectoryIteratorException e) {
+            ErbiumLog.warn("Could not migrate per-binding settings into Erbium profiles", e);
         }
+    }
+
+    private void migrateProfileExtras(Path target, BindingExtras legacy) throws IOException {
+        Properties properties = new Properties();
+        try (Reader reader = Files.newBufferedReader(target)) {
+            properties.load(reader);
+        }
+        BindingExtras current = readExtras(properties);
+        BindingExtras merged = current.mergeDefaults(legacy);
+        if (!merged.equals(current)) {
+            encodeExtras(properties, merged);
+            writeProperties(target, properties);
+        }
+        if (target.equals(defaultFile)) defaults = defaults.withExtras(merged);
     }
 
     private static boolean isExtraPropertyKey(String key) {

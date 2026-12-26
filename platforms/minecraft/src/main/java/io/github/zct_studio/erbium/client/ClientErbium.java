@@ -813,7 +813,7 @@ public final class ClientErbium {
             maLiLibWheel.addBindings(bindings);
             kumaWheel.addBindings(bindings);
             Shortcut profileWheelShortcut = config.profileShortcut(PROFILE_WHEEL_REF);
-            if (profileWheelShortcut != null) {
+            if (InputDispatcher.supportsWheelShortcut(profileWheelShortcut)) {
                 Gesture wheelGesture = profileWheelShortTarget().isEmpty() ? Gesture.WHEEL : Gesture.WHEEL_DEFAULT;
                 Runnable onShortPress = () -> {
                     if (ErbiumAchievements.tracksTrigger(profileWheelShortcut)) {
@@ -822,7 +822,7 @@ public final class ClientErbium {
                     executeProfileWheelShortPress();
                 };
                 bindings.add(new InputDispatcher.Binding(PROFILE_WHEEL_REF, profileWheelShortcut, wheelGesture,
-                    onShortPress, () -> {}));
+                    onShortPress, () -> {}, order -> {}, -1, profileWheelHoldMs()));
             }
             for (var binding : entries) {
                 String ref = "external:" + binding.id();
@@ -1788,9 +1788,11 @@ public final class ClientErbium {
             String ref = "user:" + user.id();
             rows.add(new Row(ref, user.name(), user.category(), user.shortcut(), null, user, null, effectiveActionGesture(gesture(ref), user.shortcut())));
         }
+        Shortcut profileWheel = config.profileShortcut(PROFILE_WHEEL_REF);
         rows.add(new Row(PROFILE_WHEEL_REF, Translations.label("profiles.wheel").getString(),
-            PROFILE_SHORTCUT_CATEGORY, config.profileShortcut(PROFILE_WHEEL_REF), null, null, null,
-            profileWheelShortTarget().isEmpty() ? Gesture.WHEEL : Gesture.WHEEL_DEFAULT, Gesture.WHEEL));
+            PROFILE_SHORTCUT_CATEGORY, profileWheel, null, null, null,
+            !InputDispatcher.supportsWheelShortcut(profileWheel) || profileWheelShortTarget().isEmpty()
+                ? Gesture.WHEEL : Gesture.WHEEL_DEFAULT, Gesture.WHEEL));
         for (var binding : external.entries()) {
             String ref = "external:" + binding.id();
             var profile = profileShortcuts.get(ref);
@@ -2143,8 +2145,13 @@ public final class ClientErbium {
 
     void setWheelDefault(Row row, List<Row> sameShortcutWheelRows, boolean makeDefault) throws IOException {
         if (makeDefault) {
+            if (isProfileWheel(row.ref())) return;
+            if (!profileWheelShortTarget().isEmpty() && BindingConflict.sameShortcut(row.shortcut(),
+                    config.profileShortcut(PROFILE_WHEEL_REF), conflictOptions().triggers().strictOrder())) {
+                setProfileWheelShortTarget("");
+            }
             for (Row other : sameShortcutWheelRows) {
-                if (!other.ref().equals(row.ref()) && other.gesture() == Gesture.WHEEL_DEFAULT) {
+                if (!isProfileWheel(other.ref()) && !other.ref().equals(row.ref()) && other.gesture() == Gesture.WHEEL_DEFAULT) {
                     saveGesture(other, Gesture.WHEEL);
                 }
             }
@@ -2166,9 +2173,28 @@ public final class ClientErbium {
 
     static boolean isProfileWheel(String ref) { return PROFILE_WHEEL_REF.equals(ref); }
 
-    String profileWheelShortTarget() { return config.profileWheelShortTarget(); }
+    String profileWheelShortTarget() {
+        String target = config.profileWheelShortTarget();
+        if (target.isEmpty()) return "";
+        return profileShortcuts.values().stream()
+            .map(ProfileShortcut::card)
+            .anyMatch(card -> card.inWheel() && card.id().equals(target)) ? target : "";
+    }
 
     void setProfileWheelShortTarget(String profileId) throws IOException {
+        if (!profileId.isEmpty()) {
+            Shortcut shortcut = config.profileShortcut(PROFILE_WHEEL_REF);
+            if (!InputDispatcher.supportsWheelShortcut(shortcut)) return;
+            boolean strict = conflictOptions().triggers().strictOrder();
+            List<Row> candidates = new ArrayList<>(rows(true));
+            candidates.addAll(remoteRows());
+            for (Row other : candidates) {
+                if (!isProfileWheel(other.ref()) && other.gesture() == Gesture.WHEEL_DEFAULT
+                        && BindingConflict.sameShortcut(shortcut, other.shortcut(), strict)) {
+                    saveGesture(other, Gesture.WHEEL);
+                }
+            }
+        }
         config.setProfileWheelShortTarget(profileId);
         indexedConfig = null;
         resetBindings();
@@ -2221,7 +2247,7 @@ public final class ClientErbium {
         if (!minecraft.isWindowActive() || currentScreen() != null || minecraft.player == null) return;
         String targetId = profileWheelShortTarget();
         if (targetId.isEmpty()) return;
-        allProfileCards().stream()
+        wheelProfileCards().stream()
             .filter(c -> c.id().equals(targetId))
             .findFirst()
             .ifPresent(this::switchProfileInGame);
@@ -2252,8 +2278,10 @@ public final class ClientErbium {
             profilePresses.cancel(ref);
             binding.handle().close();
         });
+        boolean changed = !profileShortcuts.equals(current);
         profileShortcuts.clear();
         profileShortcuts.putAll(current);
+        if (changed) indexedConfig = null;
     }
 
     private void handleProfileShortcuts() {
@@ -2604,7 +2632,7 @@ public final class ClientErbium {
 
     boolean differsFromDefaults(Row row) {
         if (isProfileWheel(row.ref())) {
-            return row.shortcut() != null || !profileWheelShortTarget().isEmpty();
+            return row.shortcut() != null || !profileWheelShortTarget().isEmpty() || profileWheelHoldMs() > 0;
         }
         if (!row.isReadOnly() && config.values().extras().differsFor(row.ref(), config.defaults().extras())) return true;
         if (row.malilib() != null || row.kuma() != null || KumaKeys.isManaged(row.vanilla())) {

@@ -194,7 +194,15 @@ public final class InputDispatcher {
                     && extendsShortcut(openWheelShortcut, binding.shortcut(), strictOrder, held)) {
                 cancelOpenWheel();
             }
-            Activation action = new Activation(binding, timestamp, ++nextOrder);
+            // A shortcut can have several wheel entries, but only one tap action.
+            Binding effective = binding;
+            if (binding.gesture() == Gesture.WHEEL_DEFAULT && active.values().stream().anyMatch(other ->
+                    other.binding.gesture() == Gesture.WHEEL_DEFAULT
+                        && BindingConflict.sameShortcut(other.binding.shortcut(), binding.shortcut(), strictOrder))) {
+                effective = new Binding(binding.id(), binding.shortcut(), Gesture.WHEEL, binding.press(),
+                    binding.release(), binding.onActivation(), binding.doubleMs(), binding.holdMs());
+            }
+            Activation action = new Activation(effective, timestamp, ++nextOrder);
             active.put(binding.id(), action);
             active.values().removeIf(shorter -> shorter.waitUntil != 0 && shorter.releasedAt == null
                 && extendsShortcut(shorter.binding.shortcut(), binding.shortcut(), strictOrder));

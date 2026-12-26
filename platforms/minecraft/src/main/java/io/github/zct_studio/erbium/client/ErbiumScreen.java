@@ -16,6 +16,7 @@ import io.github.zct_studio.erbium.compats.malilib.MaLiLibKeys;
 import io.github.zct_studio.erbium.compats.rei.ReiKeys;
 import io.github.zct_studio.erbium.compats.ipn.IpnKeys;
 import io.github.zct_studio.erbium.core.BindingConflict;
+import io.github.zct_studio.erbium.core.InputDispatcher;
 import io.github.zct_studio.erbium.core.InputDispatcher.Gesture;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -3589,6 +3590,9 @@ final class ErbiumScreen extends Screen {
             rx + rw - toggleW, ry, toggleW, activeCard.inWheel() ? ButtonStyle.ADD : ButtonStyle.STANDARD, () -> {
                 try {
                     client.profiles.setInWheel(activeCard, !activeCard.inWheel());
+                    if (activeCard.inWheel() && activeCard.id().equals(client.profileWheelShortTarget())) {
+                        client.setProfileWheelShortTarget("");
+                    }
                     syncAfterProfileEdit();
                     buildPopup();
                 } catch (IOException | IllegalArgumentException err) {
@@ -4699,7 +4703,7 @@ final class ErbiumScreen extends Screen {
         if (ClientErbium.isProfileWheel(row.ref())) {
             int keyWidth = standardKeyWidth(left, right, 0);
             bindingButton(row, advX - 4 - keyWidth, y, keyWidth);
-            boolean modified = !client.profileWheelShortTarget().isEmpty();
+            boolean modified = !client.profileWheelShortTarget().isEmpty() || client.profileWheelHoldMs() > 0;
             var adv = new AdvancedSettingsButton(advX, y, modified, BindingConflict.NONE, () -> openPopup(row.ref()), null);
             adv.active = row.shortcut() != null;
             setThemedTooltip(adv, row.shortcut() == null ? label("unified.unbind_disabled") : label("profiles.wheel.open_config"));
@@ -5240,6 +5244,11 @@ final class ErbiumScreen extends Screen {
         var keys = List.copyOf(captured);
         boolean cleared = keys.equals(List.of(Shortcut.ESCAPE));
         cancelCapture();
+        if (ClientErbium.isProfileWheel(ref) && !cleared
+                && !InputDispatcher.supportsWheelShortcut(new Shortcut(keys, Set.of()))) {
+            showError(label("profiles.wheel.debug_key"));
+            return;
+        }
         if (ref.startsWith("ipnalt:")) {
             int sep = ref.indexOf(':', 7);
             if (sep > 7) {
@@ -5426,8 +5435,9 @@ final class ErbiumScreen extends Screen {
             return true;
         }
         if (popupRow != null && wheelIconRow == null && !triggerDropdownOpen && popupRow.gesture().isWheel() && vertical != 0) {
-            List<ClientErbium.Row> group = wheelGroupFor(popupRow);
-            int pages = Math.max(1, (group.size() + WheelOverlay.PAGE_SIZE - 1) / WheelOverlay.PAGE_SIZE);
+            int count = ClientErbium.isProfileWheel(popupRow.ref())
+                ? client.wheelProfileCards().size() : wheelGroupFor(popupRow).size();
+            int pages = Math.max(1, (count + WheelOverlay.PAGE_SIZE - 1) / WheelOverlay.PAGE_SIZE);
             if (pages > 1) {
                 unifiedWheelPage = Math.floorMod(unifiedWheelPage + (vertical > 0 ? -1 : 1), pages);
                 buildPopup();
@@ -6956,7 +6966,7 @@ final class ErbiumScreen extends Screen {
         }
 
         int maxWheelW = Math.max(68, rw - 98);
-        int maxWheelH = Math.max(68, rh - 48);
+        int maxWheelH = Math.max(40, rh - 78);
         int wheelBoxSize = Math.min(168, Math.min(maxWheelW, maxWheelH));
         var wheelWidget = new ProfileWheelPreviewWidget(rx, ry, wheelBoxSize, wheelBoxSize, included, unifiedWheelPage,
             unifiedWheelSelectedIdx, shortTarget, clickedIdx -> {
@@ -7081,7 +7091,7 @@ final class ErbiumScreen extends Screen {
             // Profile description box (matching wheel name box height/style)
             Component noteComp = profileNote(selCard);
             List<FormattedCharSequence> noteLines = noteComp.getString().isBlank() ? List.of() : font.split(noteComp, Math.max(24, ew - 8));
-            int descH = compact ? 28 : 38;
+            int descH = Math.min(compact ? 28 : 38, Math.max(0, resetY - 54 - ey));
             var descBox = new AbstractWidget(ex, ey, ew, descH, noteComp) {
 //? if mc >= 26.4
                 @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
@@ -7137,9 +7147,11 @@ final class ErbiumScreen extends Screen {
 //? end
             };
             descBox.active = false;
-            addWidget(descBox);
-            popupWidgets.add(descBox);
-            ey += descH + (compact ? 6 : 8);
+            if (descH >= 14) {
+                addWidget(descBox);
+                popupWidgets.add(descBox);
+                ey += descH + (compact ? 6 : 8);
+            }
 
             // [Set as short-press default] button (matching buildUnifiedWheelBody)
             boolean isDefault = selCard.id().equals(shortTarget);
@@ -7152,14 +7164,21 @@ final class ErbiumScreen extends Screen {
             ey += compact ? 23 : 26;
         }
 
-        addPopupLabel(label("profiles.wheel.hint"), ex, ey, ew);
+        if (ey + 16 <= resetY - 24) addPopupLabel(label("profiles.wheel.hint"), ex, ey, ew);
 
         var resetAdvBtn = new OutlineButton(label("malilib.reset_advanced"), rx, resetY, rw, ButtonStyle.STANDARD, () -> {
             contextDropdownOpen = false;
             triggerDropdownOpen = false;
             update(() -> client.resetProfileWheelAdvanced());
         });
-        resetAdvBtn.active = !shortTarget.isEmpty();
+        resetAdvBtn.active = !shortTarget.isEmpty() || client.profileWheelHoldMs() > 0;
+        var slider = new TimingSlider(rx, resetY - 24, rw, "hold_threshold", client.profileWheelHoldMs(), true, true,
+            ms -> {
+                update(() -> client.setProfileWheelHoldMs(ms), false);
+                resetAdvBtn.active = !shortTarget.isEmpty() || client.profileWheelHoldMs() > 0;
+            });
+        addWidget(slider);
+        popupWidgets.add(slider);
         addWidget(resetAdvBtn);
         popupWidgets.add(resetAdvBtn);
     }
@@ -7199,7 +7218,7 @@ final class ErbiumScreen extends Screen {
         boolean strictOrder = client.conflictOptions().triggers().strictOrder();
         List<ClientErbium.Row> group = new ArrayList<>();
         for (var candidate : allRows) {
-            if (candidate.gesture().isWheel() && candidate.shortcut() != null
+            if (!ClientErbium.isProfileWheel(candidate.ref()) && candidate.gesture().isWheel() && candidate.shortcut() != null
                     && BindingConflict.sameShortcut(candidate.shortcut(), row.shortcut(), strictOrder)) {
                 group.add(candidate);
             }

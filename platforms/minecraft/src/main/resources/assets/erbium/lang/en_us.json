@@ -64,6 +64,7 @@
   "erbium.profiles.wheel.short_none": "None (open wheel immediately)",
   "erbium.profiles.wheel.empty": "No profiles included in wheel",
   "erbium.profiles.wheel.hint": "Toggle inclusion in profile settings; drag cards to reorder",
+  "erbium.profiles.wheel.debug_key": "The profile wheel cannot use F3 or shortcuts containing F3",
   "erbium.profiles.wheel.open_config": "Open configuration",
   "erbium.icon.erbium:player_head": "Player Head",
   "erbium.profiles.unnamed": "Unnamed",
