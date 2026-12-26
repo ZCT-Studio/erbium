@@ -11,7 +11,7 @@ import zipfile
 
 from package_mod import BUKKIT_COMMON, COMMON, DESCRIPTORS, MANIFEST, entries, package
 from release_plan import component_notes, make_plan, notes_for, plan
-from publish_release import curseforge_versions, ordered_storefront, storefront_loaders
+from publish_release import curseforge_versions, modrinth_retry_version, ordered_storefront, storefront_loaders
 
 
 # Keep planner scenarios independent of the versions enabled for release.
@@ -117,6 +117,18 @@ class PackageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Loader implementations collide"):
             package(self.root, self.root / "out", ["26.2"], ["fabric", "forge"])
         self.assertFalse((self.root / "out").exists())
+
+    def test_modrinth_retry_version_stays_within_api_length_limit(self):
+        self.assertEqual(
+            modrinth_retry_version("1.5.2-alpha.2", "universal1.21.9", "51963982204"),
+            "1.5.2-alpha.2+u1.21.9.b63982204",
+        )
+        self.assertEqual(
+            modrinth_retry_version("1.2.0", "bukkitMerged1.20", "12345678901"),
+            "1.2.0+pb1.20.b45678901",
+        )
+        for target in ("universal1.20", "universal1.21.9", "universal26.4", "bukkitMerged1.20"):
+            self.assertLessEqual(len(modrinth_retry_version("1.5.2-alpha.2", target, "12345678901")), 32)
 
     def test_release_plan_uses_same_filename_and_exact_storefront_games(self):
         result = make_plan(RELEASE_CATALOG, "0.1.0-alpha.1", False, "")
