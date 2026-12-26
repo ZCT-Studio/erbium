@@ -3586,7 +3586,7 @@ final class ErbiumScreen extends Screen {
         bindingButton(row, keyX, y, keyWidth);
         addBindingOptionsButton(row, advX, y, true);
         if (client.differsFromDefaults(row)) addReset(label("reset"), right - 16, y, 16,
-            () -> update(() -> remote.edit(key, null, true)));
+            () -> update(() -> save(row, null, false, true)));
     }
 
     private static Component conflictLevelLabel(BindingConflict level) {
@@ -4719,6 +4719,10 @@ final class ErbiumScreen extends Screen {
     private void save(ClientErbium.Row row, Shortcut shortcut, boolean delete, boolean reset) throws IOException {
         if (remoteRow(row)) {
             client.remote().edit(remoteKey(row), shortcut, reset);
+            if (reset) {
+                client.restoreBindingExtras(row.ref());
+                if (client.subBindings(row.ref()).isEmpty()) expandedSubBindings.remove(row.ref());
+            }
             return;
         }
         Draft draft = drafts.getOrDefault(row.ref(), new Draft(row.name(), row.user() == null ? "" : row.user().expression()));

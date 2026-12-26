@@ -2311,6 +2311,15 @@ public final class ClientErbium {
         settingsRevision++;
         resetBindings();
     }
+    void restoreBindingExtras(String ref) throws IOException {
+        var current = config.values();
+        var next = current.extras().restore(ref, config.defaults().extras());
+        if (!next.equals(current.extras())) {
+            config.save(current.withExtras(next));
+            settingsRevision++;
+            resetBindings();
+        }
+    }
     Map<String, List<ClientConfig.SubBinding>> allSubBindings() { return config.allSubBindings(); }
     public boolean isWheelOpen() { return wheelOverlay.isOpen(); }
     public void wheelMouseMove(double dx, double dy) { wheelOverlay.onMouseMove(dx, dy); }
