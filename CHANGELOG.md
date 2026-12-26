@@ -91,7 +91,13 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 <br> 为 REI 与 EMI 行补充不可点击的单击占位按钮，为 IPN 备用绑定行补充跟随主按键的触发方式占位；将 IPN 触发时机与生效范围升级为下拉框；主按键未绑定时隐藏添加子按键与 EMI 备用按键入口。
   - [PR#84]
 
-### Deprecated / 弃用
+### Removed / 移除
+
+- Removed the temporary `1.4.0+christmas` greeting popup and automatically clean up its legacy `christmasGreetingShown` marker from `settings.properties` (the annual Christmas theme and achievement remain).
+<br> 移除 `1.4.0+christmas` 临时圣诞祝福弹窗，并在加载配置时自动清理 `settings.properties` 中残留的 `christmasGreetingShown` 标记（年度圣诞主题与成就保持保留）。
+  - [PR#84]
+
+### Fixed / 修复
 
 - Fixed debug key bindings (`key.debug.*`) allowing invalid trigger-mode switching or sub-bindings, and prevented inactive leftover per-binding settings (such as wheel icons/names or timings after switching back to Single) from keeping the options button highlighted.
 <br> 修复调试按键（`key.debug.*`）误允许切换触发方式或添加子按键的问题，并修复切回单击后残留的轮盘图标/名称或时间配置导致配置按钮误亮主题色的问题。
@@ -124,12 +130,6 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 - Fixed startup crashes caused by the shortcut wheel's HUD and mouse hooks on Minecraft 26.2 and 26.3.
 <br> 修复 Minecraft 26.2 和 26.3 上快捷键轮盘的 HUD 和鼠标注入导致的启动崩溃。
   - [Issue#76] [PR#84]
-
-### Removed / 移除
-
-- Removed the temporary `1.4.0+christmas` greeting popup and automatically clean up its legacy `christmasGreetingShown` marker from `settings.properties` (the annual Christmas theme and achievement remain).
-<br> 移除 `1.4.0+christmas` 临时圣诞祝福弹窗，并在加载配置时自动清理 `settings.properties` 中残留的 `christmasGreetingShown` 标记（年度圣诞主题与成就保持保留）。
-  - [PR#84]
 
 [PR#84]: https://github.com/ZCT-Studio/erbium/pull/84
 [Issue#80]: https://github.com/ZCT-Studio/erbium/issues/80
