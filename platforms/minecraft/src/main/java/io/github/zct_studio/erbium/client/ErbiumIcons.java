@@ -640,7 +640,7 @@ final class ErbiumIcons {
             if (live != null) return live;
         }
         try {
-            Object profile = minecraft.getGameProfile();
+            Object profile = minecraft.getUser() != null ? minecraft.getUser().getGameProfile() : null;
             if (profile == null) return null;
             String key = profile.toString();
             if (!key.equals(skinLookupKey)) {
