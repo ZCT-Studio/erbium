@@ -6958,9 +6958,11 @@ final class ErbiumScreen extends Screen {
                         if (visible(rowY)) {
                             int topConnect = rowY - 2;
                             int botConnect = rowY + 11;
+                            int btnX = subParentKeyX(row, left, right);
+                            int lineEnd = Math.max(treeX + 13, btnX - 2);
                             g.fill(treeX, topConnect, treeX + 1, botConnect, lineCol);
-                            g.fill(treeX + 1, rowY + 10, treeX + 13, rowY + 11, lineCol);
-                            g.fill(treeX + 13, rowY + 9, treeX + 15, rowY + 11, ACCENT);
+                            g.fill(treeX + 1, rowY + 10, lineEnd, rowY + 11, lineCol);
+                            g.fill(lineEnd, rowY + 9, lineEnd + 2, rowY + 11, ACCENT);
                         }
                         rowY += ROW;
                     }
@@ -6996,9 +6998,9 @@ final class ErbiumScreen extends Screen {
                             int topConnect = ipnAlts.isEmpty() ? rowY - 6 : rowY - 2;
                             int botConnect = rowY + 11;
                             g.fill(treeX, topConnect, treeX + 1, botConnect, lineCol);
-                            g.fill(treeX + 1, rowY + 10, treeX + 13, rowY + 11, lineCol);
-                            g.fill(treeX + 13, rowY + 9, treeX + 15, rowY + 11, ACCENT);
                             if (capturingNew) {
+                                g.fill(treeX + 1, rowY + 10, treeX + 13, rowY + 11, lineCol);
+                                g.fill(treeX + 13, rowY + 9, treeX + 15, rowY + 11, ACCENT);
                                 String altLabel = label("ipn.alt_binding").getString() + " " + (ipnAlts.size() + 1);
                                 int subTextX = left + 22;
 //? if mc >= 26
@@ -7006,6 +7008,11 @@ final class ErbiumScreen extends Screen {
 //? else
 //?~                                 g.drawString(font, altLabel, subTextX, rowY + 6, MUTED, TEXT_SHADOW);
 //? end
+                            } else {
+                                int btnX = subParentKeyX(row, left, right);
+                                int lineEnd = Math.max(treeX + 13, btnX - 2);
+                                g.fill(treeX + 1, rowY + 10, lineEnd, rowY + 11, lineCol);
+                                g.fill(lineEnd, rowY + 9, lineEnd + 2, rowY + 11, ACCENT);
                             }
                         }
                         rowY += ROW;
@@ -7041,9 +7048,11 @@ final class ErbiumScreen extends Screen {
                         if (visible(rowY)) {
                             int topConnect = rowY - 2;
                             int botConnect = rowY + 11;
+                            int btnX = subParentKeyX(row, left, right);
+                            int lineEnd = Math.max(treeX + 13, btnX - 2);
                             g.fill(treeX, topConnect, treeX + 1, botConnect, lineCol);
-                            g.fill(treeX + 1, rowY + 10, treeX + 13, rowY + 11, lineCol);
-                            g.fill(treeX + 13, rowY + 9, treeX + 15, rowY + 11, ACCENT);
+                            g.fill(treeX + 1, rowY + 10, lineEnd, rowY + 11, lineCol);
+                            g.fill(lineEnd, rowY + 9, lineEnd + 2, rowY + 11, ACCENT);
                         }
                         rowY += ROW;
                     }
