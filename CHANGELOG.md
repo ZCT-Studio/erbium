@@ -7,6 +7,9 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ### Added / 新增
 
+- Added wheel support for in-game MaLiLib and MaFgLib hotkeys, including the default tap action.
+<br> MaLiLib 和 MaFgLib 的游戏内热键现在可以加入轮盘，也可以设为短按默认项。
+
 - Add all eligible primary bindings with the same shortcut to a wheel from the binding options.
 <br> 在按键选项中可以将使用同一快捷键的主绑定一键收入轮盘。
   - [Issue#80]

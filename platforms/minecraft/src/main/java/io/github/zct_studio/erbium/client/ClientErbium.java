@@ -12,6 +12,7 @@ import io.github.zct_studio.erbium.compats.oneconfig.OneConfigCompat;
 import io.github.zct_studio.erbium.compats.jei.JeiKeys;
 import io.github.zct_studio.erbium.compats.kuma.KumaKeys;
 import io.github.zct_studio.erbium.compats.malilib.MaLiLibKeys;
+import io.github.zct_studio.erbium.compats.malilib.MaLiLibWheel;
 import io.github.zct_studio.erbium.compats.modernui.ModernUiCompat;
 import io.github.zct_studio.erbium.compats.rei.ReiKeys;
 import io.github.zct_studio.erbium.compats.amecs.AmecsKeys;
@@ -184,7 +185,10 @@ public final class ClientErbium {
         boolean isExternalLibrary() { return malilib != null || rei != null || ref.startsWith("ipn:") || ref.startsWith("emi:"); }
         boolean isReadOnly() { return ref.equals(SCREEN_VANILLA_CONTROLS); }
         boolean hasFixedTrigger() { return ref.startsWith(PROFILE_SHORTCUT_PREFIX) || ref.startsWith("erbium:") || ref.startsWith("ipn:") || ref.startsWith("emi:"); }
-        boolean supportsWheel() { return !hasFixedTrigger() && !ref.startsWith("minecraft:key.debug."); }
+        boolean supportsWheel() {
+            return !hasFixedTrigger() && !ref.startsWith("minecraft:key.debug.")
+                && (malilib == null || MaLiLibWheel.supports(malilib));
+        }
         String externalProvider() {
             if (malilib != null) return MaLiLibKeys.providerName();
             if (rei != null) return "REI";
@@ -195,7 +199,7 @@ public final class ClientErbium {
         }
         boolean differsFromDefaults(boolean strictOrder) {
             if (isReadOnly()) return false;
-            if (malilib != null) return malilib.modified();
+            if (malilib != null) return malilib.modified() || gesture.isWheel();
             if (rei != null) return rei.modified();
             if (kuma != null) return kuma.modified();
             return !BindingConflict.sameShortcut(shortcut, defaults, strictOrder) || gesture != defaultGesture;
@@ -223,6 +227,7 @@ public final class ClientErbium {
     private final KeyContexts keyContexts;
     private final WheelIcons wheelIcons;
     private final WheelOverlay wheelOverlay = new WheelOverlay();
+    private final MaLiLibWheel maLiLibWheel = new MaLiLibWheel();
     private final Set<String> wheelConsumedButtons = new java.util.HashSet<>();
     private Runnable pendingWheelRelease;
     private final ExternalBindings external;
@@ -774,6 +779,7 @@ public final class ClientErbium {
             customIndex.clear();
             var bindings = new ArrayList<InputDispatcher.Binding>();
             if (remoteActive) addRemoteBindings(bindings);
+            maLiLibWheel.addBindings(bindings);
             for (var binding : entries) {
                 String ref = "external:" + binding.id();
                 var shortcut = liveShortcut(ref, binding.defaultShortcut());
@@ -1547,7 +1553,17 @@ public final class ClientErbium {
         handleProfileShortcuts();
     }
 
+    public boolean handlesMaLiLibWheel(Object keybind) {
+        return maLiLibWheel.contains(keybind) && minecraft.player != null && currentScreen() == null;
+    }
+
+    public void refreshMaLiLibWheel() {
+        maLiLibWheel.refresh(config.liveValues().gestures());
+        indexedConfig = null;
+    }
+
     public void resetBindings() {
+        refreshMaLiLibWheel();
         bindingResetCount++;
         invalidateInputIndex();
         pendingEscape = false;
@@ -1744,6 +1760,8 @@ public final class ClientErbium {
         List<Row> rows = new ArrayList<>();
         for (var entry : MaLiLibKeys.entries()) {
             Gesture conflictGesture = entry.trigger() == MaLiLibKeys.Trigger.RELEASE ? Gesture.HOLD : Gesture.SINGLE;
+            Gesture selected = gesture(entry.ref());
+            if (selected.isWheel() && MaLiLibWheel.supports(entry)) conflictGesture = selected;
             rows.add(new Row(entry.ref(), entry.name(), entry.category(), entry.shortcut(), entry.defaults(),
                 null, null, conflictGesture, Gesture.SINGLE, entry, null, null, null));
         }
@@ -1934,7 +1952,7 @@ public final class ClientErbium {
 
     boolean canGroupInWheel(Row row) {
         return row.shortcut() != null && row.supportsWheel() && !row.isReadOnly()
-            && !row.ref().equals("manager") && !row.isExternalLibrary() && row.kuma() == null
+            && !row.ref().equals("manager") && (!row.isExternalLibrary() || row.malilib() != null) && row.kuma() == null
             && (row.vanilla() == null || !oneConfig.manages(row.vanilla()) || oneConfig.dispatches(row.vanilla()));
     }
 
@@ -1981,11 +1999,7 @@ public final class ClientErbium {
             resetBindings();
             return;
         }
-        if (row.malilib() != null) {
-            var settings = thirdParty.maLiLibSettings(row);
-            thirdParty.maLiLibSettings(row, settings.withActivateOn(settings.activateOn().next()));
-            return;
-        }
+        if (row.malilib() != null && !target.isWheel()) target = Gesture.SINGLE;
         if (row.rei() != null || row.kuma() != null || row.ref().startsWith("ipn:")) return;
         var current = config.values();
         var gestures = new LinkedHashMap<>(current.gestures());
@@ -2308,6 +2322,10 @@ public final class ClientErbium {
     }
 
     boolean differsFromDefaults(Row row) {
+        if (row.malilib() != null) {
+            var defaultMode = config.defaults().gestures().getOrDefault(row.ref(), Gesture.SINGLE);
+            if (defaultMode.isWheel() ? row.gesture() != defaultMode : row.gesture().isWheel()) return true;
+        }
         return ThirdPartyProfiles.handles(row) ? thirdParty.differs(row)
             : row.differsFromDefaults(conflictOptions().triggers().strictOrder());
     }
@@ -2428,6 +2446,10 @@ public final class ClientErbium {
         }
         if (ThirdPartyProfiles.handles(row)) {
             thirdParty.edit(row, shortcut, restoreDefault);
+            if (row.malilib() != null && restoreDefault) {
+                restoreGesture(gestures, row.ref());
+                config.save(new ClientConfig.Values(manager, users, overrides, gestures, current.conflicts()));
+            }
             resetBindings();
             if (!delete && !restoreDefault) ErbiumAchievements.checkShortcutSaved(this, row.ref(), shortcut);
             return;

@@ -4727,7 +4727,7 @@ final class ErbiumScreen extends Screen {
         if (row.malilib() != null) {
             var entry = row.malilib();
             int advX = right - 19 - 22;
-            var adv = new AdvancedSettingsButton(advX, y, entry.settingsModified(),
+            var adv = new AdvancedSettingsButton(advX, y, entry.settingsModified() || row.gesture().isWheel(),
                 subConflicts.getOrDefault(row.ref(), BindingConflict.NONE),
                 () -> openPopup(row.ref()),
                 direction -> cycleTrigger(row, direction));
@@ -4736,9 +4736,11 @@ final class ErbiumScreen extends Screen {
             if (row.shortcut() == null) {
                 tip.add(label("unified.unbind_disabled"));
             } else {
+                if (row.gesture().isWheel()) tip.add(label(row.gesture() == Gesture.WHEEL_DEFAULT
+                    ? "unified.mode_wheel_default" : "gesture.wheel"));
                 tip.addAll(malilibPreviewTooltip(entry));
                 if (client.conflictOptions().triggers().showHints()) {
-                    tip.add(label("gesture.hint." + entry.trigger().name().toLowerCase(Locale.ROOT)));
+                    tip.add(label("gesture.hint." + (row.gesture().isWheel() ? "wheel" : entry.trigger().name().toLowerCase(Locale.ROOT))));
                 }
                 tip.add(label("unified.options_hint"));
             }
@@ -4826,9 +4828,21 @@ final class ErbiumScreen extends Screen {
         } else {
             var settings = client.thirdParty.maLiLibSettings(row);
             var modes = MaLiLibKeys.Trigger.values();
-            var next = modes[Math.floorMod(settings.activateOn().ordinal() + direction, modes.length)];
-            update(() -> client.thirdParty.maLiLibSettings(row, settings.withActivateOn(next)));
+            int wheelIndex = modes.length;
+            int current = row.gesture().isWheel() ? wheelIndex : settings.activateOn().ordinal();
+            int next = Math.floorMod(current + direction, wheelIndex + (row.supportsWheel() ? 1 : 0));
+            if (next == wheelIndex) {
+                update(() -> client.saveGesture(row, Gesture.WHEEL));
+            } else {
+                update(() -> setMaLiLibTrigger(row, modes[next]));
+            }
         }
+    }
+
+    private void setMaLiLibTrigger(ClientErbium.Row row, MaLiLibKeys.Trigger trigger) throws IOException {
+        if (row.gesture().isWheel()) client.saveGesture(row, Gesture.SINGLE);
+        var settings = client.thirdParty.maLiLibSettings(row);
+        if (settings.activateOn() != trigger) client.thirdParty.maLiLibSettings(row, settings.withActivateOn(trigger));
     }
 
     private void addBindingOptionsButton(ClientErbium.Row row, int advX, int y, boolean canConfigure) {
@@ -4920,7 +4934,7 @@ final class ErbiumScreen extends Screen {
     }
 
     private void typeButton(ClientErbium.Row row, int x, int y, int width) {
-        Component text = row.malilib() != null
+        Component text = row.malilib() != null && !row.gesture().isWheel()
             ? label("malilib.trigger." + row.malilib().trigger().name().toLowerCase(Locale.ROOT))
             : label("gesture." + gestureDisplayKey(row.gesture()));
         var button = control(text, x, y, width, () -> {
@@ -4928,7 +4942,7 @@ final class ErbiumScreen extends Screen {
             update(() -> client.cycleGesture(row, 1));
         });
         if (client.conflictOptions().triggers().showHints()) {
-            String hint = row.malilib() == null ? gestureDisplayKey(row.gesture())
+            String hint = row.malilib() == null || row.gesture().isWheel() ? gestureDisplayKey(row.gesture())
                 : row.malilib().trigger().name().toLowerCase(Locale.ROOT);
             setThemedTooltip(button, label("gesture.hint." + hint));
         }
@@ -6542,8 +6556,12 @@ final class ErbiumScreen extends Screen {
             hint.add(Component.literal(item.name()));
             hint.add(Component.literal(displayShortcut(item.shortcut())));
             if (other != null) {
-                hint.add(label(other.gesture() == Gesture.WHEEL_DEFAULT ? "unified.mode_wheel_default"
-                    : "gesture." + gestureDisplayKey(other.gesture())));
+                if (other.malilib() != null && !other.gesture().isWheel()) {
+                    hint.add(label("malilib.trigger." + other.malilib().trigger().name().toLowerCase(Locale.ROOT)));
+                } else {
+                    hint.add(label(other.gesture() == Gesture.WHEEL_DEFAULT ? "unified.mode_wheel_default"
+                        : "gesture." + gestureDisplayKey(other.gesture())));
+                }
             }
             setThemedTooltip(chip, hint);
             if (canAdd) {
@@ -6585,7 +6603,7 @@ final class ErbiumScreen extends Screen {
 
         boolean canChangeTrigger = !row.hasFixedTrigger() && row.rei() == null && row.kuma() == null
             && !row.ref().startsWith("ipn:") && !row.ref().startsWith("emi:");
-        Component trigText = row.malilib() != null
+        Component trigText = row.malilib() != null && !row.gesture().isWheel()
             ? label("malilib.trigger." + client.thirdParty.maLiLibSettings(row).activateOn().name().toLowerCase(Locale.ROOT))
             : label("gesture." + gestureDisplayKey(row.gesture()));
         int dropX = rightX + rightW - dropW;
@@ -6604,7 +6622,7 @@ final class ErbiumScreen extends Screen {
 
         int bodyY = popupY + 58;
         int bodyH = popupY + popupH - 8 - bodyY;
-        if (row.malilib() != null) {
+        if (row.malilib() != null && !row.gesture().isWheel()) {
             buildLegacyMalilibBody(row, rightX, bodyY, rightW);
         } else if (row.ref().startsWith("ipn:")) {
             buildLegacyIpnBody(row, rightX, bodyY, rightW);
@@ -6619,8 +6637,8 @@ final class ErbiumScreen extends Screen {
         if (triggerDropdownOpen && canChangeTrigger) {
             int menuTop = trigY + 20;
             int itemH = 19;
-            boolean allowWheel = row.malilib() == null && row.supportsWheel();
-            int itemCount = row.malilib() != null ? MaLiLibKeys.Trigger.values().length : (allowWheel ? 6 : 5);
+            boolean allowWheel = row.supportsWheel();
+            int itemCount = row.malilib() != null ? MaLiLibKeys.Trigger.values().length + (allowWheel ? 1 : 0) : (allowWheel ? 6 : 5);
             int sepExtra = allowWheel ? 5 : 0;
             int menuH = itemCount * itemH + sepExtra + 2;
             triggerMenuX = dropX;
@@ -6628,20 +6646,29 @@ final class ErbiumScreen extends Screen {
             triggerMenuW = dropW;
             triggerMenuH = 20 + menuH;
 
-            int sepY = allowWheel ? menuTop + 1 + 5 * itemH + 2 : -1;
+            int sepY = allowWheel ? menuTop + 1 + (itemCount - 1) * itemH + 2 : -1;
             addOpaqueDropdownBackdrop(dropX, menuTop, dropW, menuH, sepY);
 
             int menuY = menuTop + 1;
             if (row.malilib() != null) {
                 var s = client.thirdParty.maLiLibSettings(row);
                 for (var t : MaLiLibKeys.Trigger.values()) {
-                    boolean sel = s.activateOn() == t;
+                    boolean sel = !row.gesture().isWheel() && s.activateOn() == t;
                     addOpaqueDropdownOption(label("malilib.trigger." + t.name().toLowerCase(Locale.ROOT)),
                         dropX + 1, menuY, dropW - 2, itemH, sel, () -> {
                             triggerDropdownOpen = false;
-                            update(() -> client.thirdParty.maLiLibSettings(row, s.withActivateOn(t)));
+                            update(() -> setMaLiLibTrigger(row, t));
                         });
                     menuY += itemH;
+                }
+                if (allowWheel) {
+                    addOpaqueDropdownOption(label("gesture.wheel"), dropX + 1, menuY + sepExtra, dropW - 2,
+                        itemH, row.gesture().isWheel(), () -> {
+                            triggerDropdownOpen = false;
+                            unifiedWheelSelectedIdx = -1;
+                            if (!row.gesture().isWheel()) update(() -> client.saveGesture(row, Gesture.WHEEL));
+                            else buildPopup();
+                        });
                 }
             } else {
                 Gesture[] choices = allowWheel
