@@ -5719,6 +5719,16 @@ final class ErbiumScreen extends Screen {
                 () -> update(() -> client.thirdParty.maLiLibSettings(row, s.withAllowEmpty(!s.allowEmpty()))));
         }
 
+        int resetY = Math.max(y + 28, popupY + popupH - 28);
+        var resetAdvBtn = new OutlineButton(label("malilib.reset_advanced"), rx, resetY, rw, ButtonStyle.STANDARD, () -> {
+            contextDropdownOpen = false;
+            triggerDropdownOpen = false;
+            update(() -> client.thirdParty.resetMaLiLibSettings(row));
+        });
+        resetAdvBtn.active = row.malilib().settingsModified();
+        addWidget(resetAdvBtn);
+        popupWidgets.add(resetAdvBtn);
+
         if (contextDropdownOpen) {
             int menuTop = ctxY + 20;
             int itemH = 19;
@@ -5744,17 +5754,65 @@ final class ErbiumScreen extends Screen {
 
     private void buildLegacyIpnBody(ClientErbium.Row row, int rx, int ry, int rw) {
         var settings = client.thirdParty.ipnSettings(row);
-        List<Component> names = List.of(label("malilib.opt.activate_on"), label("malilib.opt.context"),
-            label("malilib.opt.allow_extra"), label("malilib.opt.order_sensitive"), label("ipn.modifier"));
-        int controlWidth = Math.min(84, Math.max(56, (rw - 24) / 2));
-        int y = ry;
-        for (int i = 0; i < names.size(); i++, y += 20) {
-            int index = i;
-            Object value = settings.values().get(i);
-            addPopupCycle(names.get(i), ipnSettingValue(i, value), rx, y, rw - 24, controlWidth,
-                () -> update(() -> client.thirdParty.changeIpnSetting(row, index, false)));
-            popupReset(rx + rw - 20, y, !value.equals(settings.defaults().get(i)),
-                () -> update(() -> client.thirdParty.changeIpnSetting(row, index, true)));
+        int dropW = Math.min(112, Math.max(64, rw / 2));
+        int dropX = rx + rw - dropW;
+        int ctxY = ry;
+        addPopupLabel(label("malilib.opt.context"), rx, ctxY + 6, Math.max(24, rw - dropW - 6));
+        Object curCtx = settings.values().get(1);
+        Component ctxText = ipnSettingValue(1, curCtx);
+        var ctxDropBtn = new OutlineButton(Component.literal(ctxText.getString() + (contextDropdownOpen ? " ▲" : " ▼")),
+            dropX, ctxY, dropW, ButtonStyle.STANDARD, () -> {
+                contextDropdownOpen = !contextDropdownOpen;
+                triggerDropdownOpen = false;
+                buildPopup();
+            });
+        addWidget(ctxDropBtn);
+        popupWidgets.add(ctxDropBtn);
+
+        int y = ry + 24;
+        boolean allowExtra = Boolean.TRUE.equals(settings.values().get(2));
+        addPopupCheckbox(label("malilib.opt.allow_extra"), rx, y, rw, allowExtra,
+            () -> update(() -> client.thirdParty.changeIpnSetting(row, 2, false)));
+        y += 24;
+        boolean orderSensitive = Boolean.TRUE.equals(settings.values().get(3));
+        addPopupCheckbox(label("malilib.opt.order_sensitive"), rx, y, rw, orderSensitive,
+            () -> update(() -> client.thirdParty.changeIpnSetting(row, 3, false)));
+        y += 24;
+        addPopupLabel(label("ipn.modifier"), rx, y + 6, Math.max(24, rw - dropW - 6));
+        var modBtn = new OutlineButton(ipnSettingValue(4, settings.values().get(4)), dropX, y, dropW,
+            ButtonStyle.STANDARD, () -> update(() -> client.thirdParty.changeIpnSetting(row, 4, false)));
+        addWidget(modBtn);
+        popupWidgets.add(modBtn);
+
+        int resetY = Math.max(y + 28, popupY + popupH - 28);
+        var resetAdvBtn = new OutlineButton(label("malilib.reset_advanced"), rx, resetY, rw, ButtonStyle.STANDARD, () -> {
+            contextDropdownOpen = false;
+            triggerDropdownOpen = false;
+            update(() -> client.thirdParty.resetIpnSettings(row));
+        });
+        resetAdvBtn.active = !settings.values().equals(settings.defaults());
+        addWidget(resetAdvBtn);
+        popupWidgets.add(resetAdvBtn);
+
+        if (contextDropdownOpen && curCtx instanceof Enum<?> curEnum) {
+            Object[] constants = curEnum.getDeclaringClass().getEnumConstants();
+            int menuTop = ctxY + 20;
+            int itemH = 19;
+            int menuH = constants.length * itemH + 2;
+            contextMenuX = dropX;
+            contextMenuY = ctxY;
+            contextMenuW = dropW;
+            contextMenuH = 20 + menuH;
+            addOpaqueDropdownBackdrop(dropX, menuTop, dropW, menuH, -1);
+            int menuY = menuTop + 1;
+            for (Object c : constants) {
+                boolean sel = c.equals(curCtx);
+                addOpaqueDropdownOption(ipnSettingValue(1, c), dropX + 1, menuY, dropW - 2, itemH, sel, () -> {
+                    contextDropdownOpen = false;
+                    update(() -> client.thirdParty.setIpnSettingValue(row, 1, c));
+                });
+                menuY += itemH;
+            }
         }
     }
 
@@ -5813,15 +5871,6 @@ final class ErbiumScreen extends Screen {
         setThemedTooltip(close, label("close"));
         addWidget(close);
         popupWidgets.add(close);
-
-        if (row.malilib() != null && row.malilib().settingsModified()) {
-            var resetAdv = new ResetButton(label("malilib.reset_advanced"), closeX - 20, popupY + 5, 16, () -> {
-                update(() -> client.thirdParty.resetMaLiLibSettings(row));
-            });
-            setThemedTooltip(resetAdv, label("malilib.reset_advanced"));
-            addWidget(resetAdv);
-            popupWidgets.add(resetAdv);
-        }
 
         int leftX = popupX + 8;
         int leftW = unifiedLeftWidth();
@@ -5930,12 +5979,15 @@ final class ErbiumScreen extends Screen {
         int actionWidth = Math.max(24, rightW - dropW - 6);
         addPopupLabel(label("unified.trigger"), rightX, trigY + 6, actionWidth);
 
-        boolean canChangeTrigger = !row.hasFixedTrigger() && row.rei() == null
+        boolean isIpn = row.ref().startsWith("ipn:");
+        boolean canChangeTrigger = isIpn || (!row.hasFixedTrigger() && row.rei() == null
             && (!client.isKumaBinding(row) || client.supportsWheel(row))
-            && !row.ref().startsWith("ipn:") && !row.ref().startsWith("emi:");
+            && !row.ref().startsWith("emi:"));
         Component trigText = row.malilib() != null && !row.gesture().isWheel()
             ? label("malilib.trigger." + client.thirdParty.maLiLibSettings(row).activateOn().name().toLowerCase(Locale.ROOT))
-            : label("gesture." + gestureDisplayKey(row.gesture()));
+            : isIpn
+                ? ipnSettingValue(0, client.thirdParty.ipnSettings(row).values().get(0))
+                : label("gesture." + gestureDisplayKey(row.gesture()));
         int dropX = rightX + rightW - dropW;
         Component dropCaption = canChangeTrigger
             ? Component.literal(trigText.getString() + (triggerDropdownOpen ? " ▲" : " ▼"))
@@ -5967,57 +6019,80 @@ final class ErbiumScreen extends Screen {
         if (triggerDropdownOpen && canChangeTrigger) {
             int menuTop = trigY + 20;
             int itemH = 19;
-            boolean allowWheel = client.supportsWheel(row);
-            int itemCount = client.isKumaBinding(row) ? 2
-                : row.malilib() != null ? MaLiLibKeys.Trigger.values().length + (allowWheel ? 1 : 0) : (allowWheel ? 6 : 5);
-            int sepExtra = allowWheel ? 5 : 0;
-            int menuH = itemCount * itemH + sepExtra + 2;
-            triggerMenuX = dropX;
-            triggerMenuY = trigY;
-            triggerMenuW = dropW;
-            triggerMenuH = 20 + menuH;
-
-            int sepY = allowWheel ? menuTop + 1 + (itemCount - 1) * itemH + 2 : -1;
-            addOpaqueDropdownBackdrop(dropX, menuTop, dropW, menuH, sepY);
-
-            int menuY = menuTop + 1;
-            if (row.malilib() != null) {
-                var s = client.thirdParty.maLiLibSettings(row);
-                for (var t : MaLiLibKeys.Trigger.values()) {
-                    boolean sel = !row.gesture().isWheel() && s.activateOn() == t;
-                    addOpaqueDropdownOption(label("malilib.trigger." + t.name().toLowerCase(Locale.ROOT)),
-                        dropX + 1, menuY, dropW - 2, itemH, sel, () -> {
+            if (isIpn) {
+                var ipnSettings = client.thirdParty.ipnSettings(row);
+                Object curAct = ipnSettings.values().get(0);
+                if (curAct instanceof Enum<?> curEnum) {
+                    Object[] constants = curEnum.getDeclaringClass().getEnumConstants();
+                    int menuH = constants.length * itemH + 2;
+                    triggerMenuX = dropX;
+                    triggerMenuY = trigY;
+                    triggerMenuW = dropW;
+                    triggerMenuH = 20 + menuH;
+                    addOpaqueDropdownBackdrop(dropX, menuTop, dropW, menuH, -1);
+                    int menuY = menuTop + 1;
+                    for (Object c : constants) {
+                        boolean sel = c.equals(curAct);
+                        addOpaqueDropdownOption(ipnSettingValue(0, c), dropX + 1, menuY, dropW - 2, itemH, sel, () -> {
                             triggerDropdownOpen = false;
-                            update(() -> setMaLiLibTrigger(row, t));
+                            update(() -> client.thirdParty.setIpnSettingValue(row, 0, c));
                         });
-                    menuY += itemH;
-                }
-                if (allowWheel) {
-                    addOpaqueDropdownOption(label("gesture.wheel"), dropX + 1, menuY + sepExtra, dropW - 2,
-                        itemH, row.gesture().isWheel(), () -> {
-                            triggerDropdownOpen = false;
-                            unifiedWheelSelectedIdx = -1;
-                            if (!row.gesture().isWheel()) update(() -> client.saveGesture(row, Gesture.WHEEL));
-                            else buildPopup();
-                        });
+                        menuY += itemH;
+                    }
                 }
             } else {
-                Gesture[] choices = client.isKumaBinding(row) ? new Gesture[] { Gesture.SINGLE, Gesture.WHEEL }
-                    : allowWheel ? new Gesture[] { Gesture.SINGLE, Gesture.DOUBLE, Gesture.HOLD, Gesture.RELEASE, Gesture.CHANGE, Gesture.WHEEL }
-                    : new Gesture[] { Gesture.SINGLE, Gesture.DOUBLE, Gesture.HOLD, Gesture.RELEASE, Gesture.CHANGE };
-                Gesture curG = row.gesture() == Gesture.WHEEL_DEFAULT ? Gesture.WHEEL : row.gesture();
-                for (int i = 0; i < choices.length; i++) {
-                    Gesture gChoice = choices[i];
-                    if (gChoice.isWheel()) menuY += sepExtra;
-                    boolean sel = curG == gChoice;
-                    addOpaqueDropdownOption(label("gesture." + gestureDisplayKey(gChoice)),
-                        dropX + 1, menuY, dropW - 2, itemH, sel, () -> {
-                            triggerDropdownOpen = false;
-                            if (gChoice.isWheel()) unifiedWheelSelectedIdx = -1;
-                            if (sel) buildPopup();
-                            else update(() -> client.saveGesture(row, gChoice));
-                        });
-                    menuY += itemH;
+                boolean allowWheel = client.supportsWheel(row);
+                int itemCount = client.isKumaBinding(row) ? 2
+                    : row.malilib() != null ? MaLiLibKeys.Trigger.values().length + (allowWheel ? 1 : 0) : (allowWheel ? 6 : 5);
+                int sepExtra = allowWheel ? 5 : 0;
+                int menuH = itemCount * itemH + sepExtra + 2;
+                triggerMenuX = dropX;
+                triggerMenuY = trigY;
+                triggerMenuW = dropW;
+                triggerMenuH = 20 + menuH;
+
+                int sepY = allowWheel ? menuTop + 1 + (itemCount - 1) * itemH + 2 : -1;
+                addOpaqueDropdownBackdrop(dropX, menuTop, dropW, menuH, sepY);
+
+                int menuY = menuTop + 1;
+                if (row.malilib() != null) {
+                    var s = client.thirdParty.maLiLibSettings(row);
+                    for (var t : MaLiLibKeys.Trigger.values()) {
+                        boolean sel = !row.gesture().isWheel() && s.activateOn() == t;
+                        addOpaqueDropdownOption(label("malilib.trigger." + t.name().toLowerCase(Locale.ROOT)),
+                            dropX + 1, menuY, dropW - 2, itemH, sel, () -> {
+                                triggerDropdownOpen = false;
+                                update(() -> setMaLiLibTrigger(row, t));
+                            });
+                        menuY += itemH;
+                    }
+                    if (allowWheel) {
+                        addOpaqueDropdownOption(label("gesture.wheel"), dropX + 1, menuY + sepExtra, dropW - 2,
+                            itemH, row.gesture().isWheel(), () -> {
+                                triggerDropdownOpen = false;
+                                unifiedWheelSelectedIdx = -1;
+                                if (!row.gesture().isWheel()) update(() -> client.saveGesture(row, Gesture.WHEEL));
+                                else buildPopup();
+                            });
+                    }
+                } else {
+                    Gesture[] choices = client.isKumaBinding(row) ? new Gesture[] { Gesture.SINGLE, Gesture.WHEEL }
+                        : allowWheel ? new Gesture[] { Gesture.SINGLE, Gesture.DOUBLE, Gesture.HOLD, Gesture.RELEASE, Gesture.CHANGE, Gesture.WHEEL }
+                        : new Gesture[] { Gesture.SINGLE, Gesture.DOUBLE, Gesture.HOLD, Gesture.RELEASE, Gesture.CHANGE };
+                    Gesture curG = row.gesture() == Gesture.WHEEL_DEFAULT ? Gesture.WHEEL : row.gesture();
+                    for (int i = 0; i < choices.length; i++) {
+                        Gesture gChoice = choices[i];
+                        if (gChoice.isWheel()) menuY += sepExtra;
+                        boolean sel = curG == gChoice;
+                        addOpaqueDropdownOption(label("gesture." + gestureDisplayKey(gChoice)),
+                            dropX + 1, menuY, dropW - 2, itemH, sel, () -> {
+                                triggerDropdownOpen = false;
+                                if (gChoice.isWheel()) unifiedWheelSelectedIdx = -1;
+                                if (sel) buildPopup();
+                                else update(() -> client.saveGesture(row, gChoice));
+                            });
+                        menuY += itemH;
+                    }
                 }
             }
         }

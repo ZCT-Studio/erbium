@@ -238,6 +238,20 @@ final class ThirdPartyProfiles {
         remember(row, snapshot(row).withSettings(encodeValues(next)));
     }
 
+    void setIpnSettingValue(ClientErbium.Row row, int index, Object value) throws IOException {
+        var current = ipnSettings(row);
+        var next = new ArrayList<>(current.values());
+        next.set(index, value);
+        IpnKeys.setSettings(row.ref(), next);
+        remember(row, snapshot(row).withSettings(encodeValues(next)));
+    }
+
+    void resetIpnSettings(ClientErbium.Row row) throws IOException {
+        var current = ipnSettings(row);
+        IpnKeys.setSettings(row.ref(), current.defaults());
+        remember(row, snapshot(row).withSettings(encodeValues(current.defaults())));
+    }
+
     void changeIpnAlternative(ClientErbium.Row row, int index, Shortcut shortcut) throws IOException {
         var alternatives = new ArrayList<>(ipnSettings(row).alternatives());
         if (index > alternatives.size() || (index == alternatives.size() && shortcut == null)) return;
