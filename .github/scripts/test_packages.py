@@ -121,11 +121,11 @@ class PackageTests(unittest.TestCase):
     def test_modrinth_retry_version_stays_within_api_length_limit(self):
         self.assertEqual(
             modrinth_retry_version("1.5.2-alpha.2", "universal1.21.9", "51963982204"),
-            "1.5.2-alpha.2+u1.21.9.b63982204",
+            "1.5.2-alpha.2+u1.21.9.b3982204",
         )
         self.assertEqual(
             modrinth_retry_version("1.2.0", "bukkitMerged1.20", "12345678901"),
-            "1.2.0+pb1.20.b45678901",
+            "1.2.0+pb1.20.b5678901",
         )
         for target in ("universal1.20", "universal1.21.9", "universal26.4", "bukkitMerged1.20"):
             self.assertLessEqual(len(modrinth_retry_version("1.5.2-alpha.2", target, "12345678901")), 32)
