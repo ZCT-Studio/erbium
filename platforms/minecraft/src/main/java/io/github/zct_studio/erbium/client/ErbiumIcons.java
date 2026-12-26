@@ -22,12 +22,11 @@ import javax.imageio.ImageIO;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.toasts.SystemToast;
 //? if mc >= 26
+import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.resources.Identifier;
 //? else
 //?~ import net.minecraft.client.gui.GuiGraphics;
-//? end
-//? if mc >= 26
-import net.minecraft.resources.Identifier;
 //? end
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -256,6 +255,9 @@ final class ErbiumIcons {
         if (packs.equals(loadedPacks)) return;
         loadedPacks = packs;
         icons.clear();
+//? if mc >= 26
+        clearBakedIcons();
+//? end
 
         // Track distinct extensions seen for each base ID (<namespace>:<name>) to detect duplicates.
         Map<String, Set<String>> seenFiles = new LinkedHashMap<>();
@@ -468,8 +470,102 @@ final class ErbiumIcons {
     private static boolean blitResolved;
     private static Object blitPipeline;
     private static java.lang.reflect.Method blitMethod;
+    private static String bakedThemeId;
+    private static int bakedGeneration;
+    private static final Map<String, FallbackTex> BAKED_ICONS = new java.util.HashMap<>();
 
-    private static boolean blitFallback(GuiGraphicsExtractor g, FallbackTex fallback, int x, int y, int boxSize) {
+    private static void clearBakedIcons() {
+        if (BAKED_ICONS.isEmpty()) return;
+        Minecraft mc = Minecraft.getInstance();
+        var tm = mc != null ? mc.getTextureManager() : null;
+        if (tm != null) {
+            for (FallbackTex tex : BAKED_ICONS.values()) {
+                if (tex != null && tex.tex() != null) {
+                    try { tm.release(tex.tex()); } catch (RuntimeException ignored) {}
+                }
+            }
+        }
+        BAKED_ICONS.clear();
+        bakedGeneration++;
+    }
+
+    private static boolean registerGpuTexture(Identifier texId, NativeImage image) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.getTextureManager() == null) {
+            image.close();
+            return false;
+        }
+        var tm = mc.getTextureManager();
+        java.util.function.Supplier<String> label = texId::toString;
+        // MC 26.4+: TextureResources.from2dImage + ExternalTextureProvider + TextureManager.registerProvider
+        try {
+            Class<?> resClass = Class.forName("net.minecraft.client.renderer.texture.TextureResources");
+            var from2d = resClass.getMethod("from2dImage", java.util.function.Supplier.class, NativeImage.class);
+            Object res = from2d.invoke(null, label, image);
+            image.close();
+            Class<?> extClass = Class.forName("net.minecraft.client.renderer.texture.ExternalTextureProvider");
+            Object provider = extClass.getConstructor(resClass).newInstance(res);
+            Class<?> provIface = Class.forName("net.minecraft.client.renderer.texture.TextureProvider");
+            tm.getClass().getMethod("registerProvider", Identifier.class, provIface).invoke(tm, texId, provider);
+            return true;
+        } catch (Throwable ignored) {}
+        // MC 26.1-26.3: DynamicTexture(Supplier<String>, NativeImage) + TextureManager.register
+        try {
+            Class<?> dynClass = Class.forName("net.minecraft.client.renderer.texture.DynamicTexture");
+            Object dynTex = dynClass.getConstructor(java.util.function.Supplier.class, NativeImage.class).newInstance(label, image);
+            Class<?> absTex = Class.forName("net.minecraft.client.renderer.texture.AbstractTexture");
+            tm.getClass().getMethod("register", Identifier.class, absTex).invoke(tm, texId, dynTex);
+            return true;
+        } catch (Throwable ignored) {
+            if (!image.isClosed()) image.close();
+            return false;
+        }
+    }
+
+    private static FallbackTex getOrBakeIcon(Icon icon, ErbiumTheme theme) {
+        String themeKey = theme != null ? theme.id() : "";
+        if (!themeKey.equals(bakedThemeId)) {
+            clearBakedIcons();
+            bakedThemeId = themeKey;
+        }
+        FallbackTex cached = BAKED_ICONS.get(icon.id());
+        if (cached != null) return cached == MISSING_FALLBACK ? null : cached;
+        int w = icon.width();
+        int h = icon.height();
+        if (w <= 0 || h <= 0) {
+            BAKED_ICONS.put(icon.id(), MISSING_FALLBACK);
+            return null;
+        }
+        NativeImage image = new NativeImage(w, h, true);
+        if (icon instanceof JsonIcon json) {
+            for (Run run : json.runs()) {
+                int argb = run.color().resolve(theme);
+                if ((argb >>> 24) == 0) continue;
+                int py = run.y();
+                for (int px = run.x(); px < run.end(); px++) {
+                    image.setPixel(px, py, argb);
+                }
+            }
+        } else {
+            for (int py = 0; py < h; py++) {
+                for (int px = 0; px < w; px++) {
+                    int argb = icon.pixelColor(px, py, theme);
+                    if ((argb >>> 24) != 0) image.setPixel(px, py, argb);
+                }
+            }
+        }
+        Identifier texId = Identifier.fromNamespaceAndPath("erbium",
+            "baked_icon/" + bakedGeneration + "/" + BAKED_ICONS.size());
+        if (registerGpuTexture(texId, image)) {
+            FallbackTex baked = new FallbackTex(texId, w, h, w, h);
+            BAKED_ICONS.put(icon.id(), baked);
+            return baked;
+        }
+        BAKED_ICONS.put(icon.id(), MISSING_FALLBACK);
+        return null;
+    }
+
+    private static boolean blitFallback(GuiGraphicsExtractor g, FallbackTex fallback, int x, int y, int drawW, int drawH) {
         if (!blitResolved) {
             blitResolved = true;
             try {
@@ -500,7 +596,7 @@ final class ErbiumIcons {
         if (blitMethod == null || blitPipeline == null) return false;
         try {
             blitMethod.invoke(g, blitPipeline, fallback.tex(), x, y, 0.0f, 0.0f,
-                boxSize, boxSize, fallback.regionW(), fallback.regionH(), fallback.texW(), fallback.texH());
+                drawW, drawH, fallback.regionW(), fallback.regionH(), fallback.texW(), fallback.texH());
             return true;
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             return false;
@@ -588,7 +684,7 @@ final class ErbiumIcons {
             FallbackTex fallback = itemIcon.fallback2d() != null ? itemIcon.fallback2d().get() : null;
             if (fallback != null && fallback.tex() != null) {
 //? if mc >= 26
-                if (blitFallback(g, fallback, x, y, boxSize)) return;
+                if (blitFallback(g, fallback, x, y, boxSize, boxSize)) return;
 //? end
             }
             // Classic Minecraft black-and-magenta missing-texture mosaic
@@ -616,6 +712,10 @@ final class ErbiumIcons {
             int drawH = h * pixelSize;
             int ox = x + (boxSize - drawW) / 2;
             int oy = y + (boxSize - drawH) / 2;
+//? if mc >= 26
+            FallbackTex baked = getOrBakeIcon(icon, theme);
+            if (baked != null && blitFallback(g, baked, ox, oy, drawW, drawH)) return;
+//? end
             if (icon instanceof JsonIcon json) {
                 for (Run run : json.runs()) {
                     int argb = run.color().resolve(theme);
@@ -626,11 +726,15 @@ final class ErbiumIcons {
                 return;
             }
             for (int py = 0; py < h; py++) {
-                for (int px = 0; px < w; px++) {
+                int px = 0;
+                while (px < w) {
                     int argb = icon.pixelColor(px, py, theme);
-                    if ((argb >>> 24) == 0) continue;
+                    if ((argb >>> 24) == 0) { px++; continue; }
+                    int end = px + 1;
+                    while (end < w && icon.pixelColor(end, py, theme) == argb) end++;
                     g.fill(ox + px * pixelSize, oy + py * pixelSize,
-                        ox + (px + 1) * pixelSize, oy + (py + 1) * pixelSize, argb);
+                        ox + end * pixelSize, oy + (py + 1) * pixelSize, argb);
+                    px = end;
                 }
             }
         } else {
@@ -638,13 +742,20 @@ final class ErbiumIcons {
             int drawH = Math.max(1, h * boxSize / maxDim);
             int ox = x + (boxSize - drawW) / 2;
             int oy = y + (boxSize - drawH) / 2;
+//? if mc >= 26
+            FallbackTex baked = getOrBakeIcon(icon, theme);
+            if (baked != null && blitFallback(g, baked, ox, oy, drawW, drawH)) return;
+//? end
             for (int py = 0; py < drawH; py++) {
                 int sy = py * h / drawH;
-                for (int px = 0; px < drawW; px++) {
-                    int sx = px * w / drawW;
-                    int argb = icon.pixelColor(sx, sy, theme);
-                    if ((argb >>> 24) == 0) continue;
-                    g.fill(ox + px, oy + py, ox + px + 1, oy + py + 1, argb);
+                int px = 0;
+                while (px < drawW) {
+                    int argb = icon.pixelColor(px * w / drawW, sy, theme);
+                    if ((argb >>> 24) == 0) { px++; continue; }
+                    int end = px + 1;
+                    while (end < drawW && icon.pixelColor(end * w / drawW, sy, theme) == argb) end++;
+                    g.fill(ox + px, oy + py, ox + end, oy + py + 1, argb);
+                    px = end;
                 }
             }
         }
