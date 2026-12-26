@@ -98,7 +98,7 @@
   "erbium.server_review": "选择要启用的服务器按键",
   "erbium.hold_threshold": "长按触发阈值",
   "erbium.reset_binding": "恢复默认绑定",
-  "erbium.reset_binding_shift_hint": "左键恢复默认绑定，Shift+左键额外清除%s",
+  "erbium.reset_binding_shift_hint": "左键恢复默认绑定 · Shift+左键额外清除%s",
   "erbium.filter_unbound": "仅显示未绑定按键",
   "erbium.open_settings": "点击打开 Erbium 设置",
   "erbium.sort": "排序：%s",
