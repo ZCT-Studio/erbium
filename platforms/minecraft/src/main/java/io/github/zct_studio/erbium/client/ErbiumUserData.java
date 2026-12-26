@@ -73,9 +73,7 @@ final class ErbiumUserData {
         String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
         String home = System.getProperty("user.home", ".");
         if (os.contains("win")) {
-            String appData = System.getenv("APPDATA");
-            if (appData != null && !appData.isBlank()) return Path.of(appData, APP_DIR);
-            return Path.of(home, "AppData", "Roaming", APP_DIR);
+            return resolveWindowsAppData(home);
         }
         if (os.contains("mac") || os.contains("darwin")) {
             return Path.of(home, "Library", "Application Support", APP_DIR);
@@ -83,6 +81,77 @@ final class ErbiumUserData {
         String xdg = System.getenv("XDG_CONFIG_HOME");
         if (xdg != null && !xdg.isBlank()) return Path.of(xdg, APP_DIR);
         return Path.of(home, ".config", APP_DIR);
+    }
+
+    private static Path resolveWindowsAppData(String home) {
+        String fromRegistry = readWindowsUserShellFolder("AppData", home);
+        if (fromRegistry != null && !fromRegistry.isBlank()) {
+            try {
+                return Path.of(fromRegistry, APP_DIR);
+            } catch (java.nio.file.InvalidPathException ignored) {
+            }
+        }
+        Path standard = Path.of(home, "AppData", "Roaming");
+        if (Files.isDirectory(standard)) return standard.resolve(APP_DIR);
+        String appData = System.getenv("APPDATA");
+        if (appData != null && !appData.isBlank()) return Path.of(appData, APP_DIR);
+        return standard.resolve(APP_DIR);
+    }
+
+    private static String readWindowsUserShellFolder(String valueName, String home) {
+        Process process = null;
+        try {
+            process = new ProcessBuilder(
+                "reg", "query",
+                "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders",
+                "/v", valueName
+            ).redirectErrorStream(true).start();
+            String enc = System.getProperty("sun.stdout.encoding",
+                System.getProperty("native.encoding", java.nio.charset.Charset.defaultCharset().name()));
+            java.nio.charset.Charset charset;
+            try {
+                charset = java.nio.charset.Charset.forName(enc);
+            } catch (IllegalArgumentException ignored) {
+                charset = java.nio.charset.Charset.defaultCharset();
+            }
+            String output = new String(process.getInputStream().readAllBytes(), charset);
+            if (!process.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                return null;
+            }
+            if (process.exitValue() != 0) return null;
+            var linePattern = java.util.regex.Pattern.compile(
+                "^\\s*" + java.util.regex.Pattern.quote(valueName) + "\\s+REG_(?:EXPAND_)?SZ\\s+(.+?)\\s*$",
+                java.util.regex.Pattern.CASE_INSENSITIVE
+            );
+            for (String line : output.split("\\R")) {
+                var m = linePattern.matcher(line);
+                if (m.matches()) {
+                    return expandWindowsEnvVars(m.group(1).trim(), home);
+                }
+            }
+        } catch (IOException | InterruptedException | RuntimeException ignored) {
+            if (process != null) process.destroyForcibly();
+            if (Thread.currentThread().isInterrupted()) Thread.currentThread().interrupt();
+        }
+        return null;
+    }
+
+    private static String expandWindowsEnvVars(String raw, String home) {
+        if (raw == null || raw.isBlank()) return null;
+        var matcher = java.util.regex.Pattern.compile("%([^%]+)%").matcher(raw);
+        var sb = new StringBuilder();
+        while (matcher.find()) {
+            String key = matcher.group(1);
+            String replacement = System.getenv(key);
+            if ((replacement == null || replacement.isBlank()) && key.equalsIgnoreCase("USERPROFILE")) {
+                replacement = home;
+            }
+            if (replacement == null) return null;
+            matcher.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(replacement));
+        }
+        matcher.appendTail(sb);
+        return sb.toString();
     }
 
     private static Path legacyRoot() {
