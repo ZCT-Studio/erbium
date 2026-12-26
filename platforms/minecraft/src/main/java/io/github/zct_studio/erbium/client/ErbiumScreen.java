@@ -3588,8 +3588,7 @@ final class ErbiumScreen extends Screen {
         var remote = client.remote();
         String key = remoteKey(row);
         int advX = right - 19 - 22;
-        int keysWidth = Math.min(190, (right - left) / 2);
-        int keyWidth = Math.min(keysWidth, Math.max(36, advX - 4 - left - 24));
+        int keyWidth = standardKeyWidth(left, right, 24);
         int keyX = advX - 4 - keyWidth;
         boolean selected = remote.selected(key);
         var toggle = new InlineCheckbox(keyX - 4 - 20, y, selected,
@@ -3774,8 +3773,7 @@ final class ErbiumScreen extends Screen {
         boolean isRec = recRef.equals(recording);
         int rowLeft = left + 12;
         int advX = right - 19 - 22;
-        int keysWidth = Math.min(146, (right - rowLeft) / 2);
-        int keyWidth = Math.min(keysWidth, Math.max(36, advX - 4 - rowLeft));
+        int keyWidth = standardKeyWidth(rowLeft, right, 0);
         int keyX = advX - 4 - keyWidth;
         Component keyLabel = isRec ? captureLabel() : Component.literal(displayShortcut(sc));
         var keyBtn = new OutlineButton(keyLabel, keyX, y, keyWidth, ButtonStyle.STANDARD, () -> {
@@ -3807,8 +3805,7 @@ final class ErbiumScreen extends Screen {
         boolean isRec = recRef.equals(recording);
         int rowLeft = left + 12;
         int advX = right - 19 - 22;
-        int keysWidth = Math.min(146, (right - rowLeft) / 2);
-        int keyWidth = Math.min(keysWidth, Math.max(36, advX - 4 - rowLeft));
+        int keyWidth = standardKeyWidth(rowLeft, right, 0);
         int keyX = advX - 4 - keyWidth;
         OutlineButton btn;
         if (isRec) {
@@ -3859,8 +3856,7 @@ final class ErbiumScreen extends Screen {
     private void buildEmiAltRow(ClientErbium.Row parent, ClientErbium.Row altRow, int y, int left, int right) {
         int rowLeft = left + 12;
         int advX = right - 19 - 22;
-        int keysWidth = Math.min(146, (right - rowLeft) / 2);
-        int keyWidth = Math.min(keysWidth, Math.max(36, advX - 4 - rowLeft));
+        int keyWidth = standardKeyWidth(rowLeft, right, 0);
         int keyX = advX - 4 - keyWidth;
         bindingButton(altRow, keyX, y, keyWidth);
         var adv = new AdvancedSettingsButton(advX, y, false, BindingConflict.NONE, () -> openPopup(altRow.ref()));
@@ -3882,8 +3878,7 @@ final class ErbiumScreen extends Screen {
     private void buildEmiAltAddRow(ClientErbium.Row parent, int y, int left, int right) {
         int rowLeft = left + 12;
         int advX = right - 19 - 22;
-        int keysWidth = Math.min(146, (right - rowLeft) / 2);
-        int keyWidth = Math.min(keysWidth, Math.max(36, advX - 4 - rowLeft));
+        int keyWidth = standardKeyWidth(rowLeft, right, 0);
         int keyX = advX - 4 - keyWidth;
         var addBtn = new OutlineButton(Component.literal("+ ").append(label("emi.add_binding")),
             keyX, y, keyWidth, ButtonStyle.ADD, () -> update(() -> client.thirdParty.changeEmiSlot(parent, true)));
@@ -3929,24 +3924,24 @@ final class ErbiumScreen extends Screen {
         client.icons().drawGlyph(g, collapsed ? "erbium:fold_small_right" : "erbium:fold_small_down", x, y, symbol -> color);
     }
 
+    private static int standardKeyWidth(int rowLeft, int right, int extraReserve) {
+        int advX = right - 19 - 22;
+        int keysWidth = Math.min(150, (right - rowLeft) / 2);
+        return Math.min(keysWidth, Math.max(36, advX - 4 - rowLeft - extraReserve));
+    }
+
     private static int subParentKeyX(ClientErbium.Row parent, int left, int right) {
         int rowLeft = left + 12;
         int advX = right - 19 - 22;
         if (parent.user() != null) {
             int available = advX - 4 - rowLeft - 8;
             int nameWidth = Math.max(22, available / 4);
-            int keysWidth = Math.max(36, available / 3);
+            int keysWidth = Math.min(standardKeyWidth(rowLeft, right, 0), Math.max(36, available / 3));
             int macroWidth = Math.max(22, available - nameWidth - keysWidth);
             return rowLeft + nameWidth + 4 + macroWidth + 4;
         }
-        if (remoteRow(parent)) {
-            int keysWidth = Math.min(190, (right - rowLeft) / 2);
-            int keyWidth = Math.min(keysWidth, Math.max(36, advX - 4 - rowLeft - 24));
-            return advX - 4 - keyWidth;
-        }
-        int keysWidth = Math.min(146, (right - rowLeft) / 2);
-        int keyWidth = Math.max(36, Math.min(keysWidth + 44, advX - 4 - rowLeft));
-        return advX - 4 - keyWidth;
+        int extraReserve = remoteRow(parent) ? 24 : 0;
+        return advX - 4 - standardKeyWidth(rowLeft, right, extraReserve);
     }
 
     private void buildSubBindingAddRow(ClientErbium.Row parent, int y, int left, int right) {
@@ -4019,13 +4014,12 @@ final class ErbiumScreen extends Screen {
     private void buildRow(ClientErbium.Row row, int y) {
         int left = sidebar + 12 + 12;
         int right = width - 14;
-        int typeWidth = Math.min(61, (right - left) / 4);
+        int advX = right - 19 - 22;
         if (row.user() != null) {
             Draft value = drafts.getOrDefault(row.ref(), new Draft(row.name(), row.user().expression()));
-            int advX = right - 19 - 22;
             int available = advX - 4 - left - 8;
             int nameWidth = Math.max(22, available / 4);
-            int keysWidth = Math.max(36, available / 3);
+            int keysWidth = Math.min(standardKeyWidth(left, right, 0), Math.max(36, available / 3));
             int macroWidth = Math.max(22, available - nameWidth - keysWidth);
             var name = new CustomName(row, left, y, nameWidth, value.name());
             addWidget(name);
@@ -4044,10 +4038,8 @@ final class ErbiumScreen extends Screen {
             control(Component.literal("×"), right - 16, y, 16, () -> update(() -> save(row, row.shortcut(), true, false)));
             return;
         }
-        int keysWidth = Math.min(146, (right - left) / 2);
         if (row.malilib() != null) {
             var entry = row.malilib();
-            int advX = right - 19 - 22;
             var adv = new AdvancedSettingsButton(advX, y, entry.settingsModified() || row.gesture().isWheel(),
                 subConflicts.getOrDefault(row.ref(), BindingConflict.NONE),
                 () -> openPopup(row.ref()),
@@ -4067,7 +4059,7 @@ final class ErbiumScreen extends Screen {
             addWidget(adv);
             paneWidgets.add(adv);
             int toggleReserve = entry.hasToggle() ? 24 : 0;
-            int keyWidth = Math.min(keysWidth, Math.max(36, advX - 4 - left - toggleReserve));
+            int keyWidth = standardKeyWidth(left, right, toggleReserve);
             int keyX = advX - 4 - keyWidth;
             if (entry.hasToggle()) {
                 var toggle = new InlineCheckbox(keyX - 4 - 20, y, client.thirdParty.maLiLibToggle(row),
@@ -4083,7 +4075,6 @@ final class ErbiumScreen extends Screen {
             return;
         }
         if (row.ref().startsWith("ipn:")) {
-            int advX = right - 19 - 22;
             boolean hasAlts = !ipnAlternatives.getOrDefault(row.ref(), List.of()).isEmpty();
             var advanced = new AdvancedSettingsButton(advX, y, hasAlts,
                 subConflicts.getOrDefault(row.ref(), BindingConflict.NONE), () -> openPopup(row.ref()));
@@ -4091,7 +4082,7 @@ final class ErbiumScreen extends Screen {
             setThemedTooltip(advanced, row.shortcut() == null ? List.of(label("unified.unbind_disabled")) : IpnKeys.tooltip(row.ref()));
             addWidget(advanced);
             paneWidgets.add(advanced);
-            int keyWidth = Math.min(keysWidth, Math.max(36, advX - 4 - left));
+            int keyWidth = standardKeyWidth(left, right, 0);
             bindingButton(row, advX - 4 - keyWidth, y, keyWidth);
             if (client.differsFromDefaults(row)) {
                 addReset(label("reset_binding"), right - 16, y, 16,
@@ -4100,7 +4091,6 @@ final class ErbiumScreen extends Screen {
             return;
         }
         if (row.ref().startsWith("emi:")) {
-            int advX = right - 19 - 22;
             boolean hasAlts = isEmiPrimary(row) && !emiAlternatives.getOrDefault(row.ref(), List.of()).isEmpty();
             var adv = new AdvancedSettingsButton(advX, y, hasAlts,
                 subConflicts.getOrDefault(row.ref(), BindingConflict.NONE), () -> openPopup(row.ref()));
@@ -4108,7 +4098,7 @@ final class ErbiumScreen extends Screen {
             setThemedTooltip(adv, row.shortcut() == null ? label("unified.unbind_disabled") : label("unified.open_options"));
             addWidget(adv);
             paneWidgets.add(adv);
-            int keyWidth = Math.min(keysWidth, Math.max(36, advX - 4 - left));
+            int keyWidth = standardKeyWidth(left, right, 0);
             int keyX = advX - 4 - keyWidth;
             bindingButton(row, keyX, y, keyWidth);
             if (client.differsFromDefaults(row)) {
@@ -4118,8 +4108,8 @@ final class ErbiumScreen extends Screen {
             return;
         }
         if (row.rei() != null || ClientErbium.isProfileShortcut(row.ref())) {
-            int keyWidth = Math.min(keysWidth, Math.max(36, right - 19 - left));
-            bindingButton(row, right - 19 - keyWidth, y, keyWidth);
+            int keyWidth = standardKeyWidth(left, right, 0);
+            bindingButton(row, advX - 4 - keyWidth, y, keyWidth);
             if (client.differsFromDefaults(row)) {
                 addReset(label("reset_binding"), right - 16, y, 16, () ->
                     update(() -> save(row, row.defaults(), false, true)));
@@ -4127,8 +4117,7 @@ final class ErbiumScreen extends Screen {
             return;
         }
         boolean hasOptions = !row.isReadOnly() && !row.hasFixedTrigger();
-        int advX = right - 19 - 22;
-        int keyW = Math.max(36, Math.min(keysWidth + 44, advX - 4 - left));
+        int keyW = standardKeyWidth(left, right, 0);
         var keyBtn = bindingButton(row, advX - 4 - keyW, y, keyW);
         if (row.isReadOnly()) keyBtn.active = false;
         addBindingOptionsButton(row, advX, y, hasOptions);
@@ -6771,34 +6760,10 @@ final class ErbiumScreen extends Screen {
     }
 
     private int rowLabelWidth(ClientErbium.Row row, int left, int right) {
-        int keysWidth = Math.min(146, (right - left) / 2);
-        if (remoteRow(row)) {
-            int typeWidth = Math.min(61, (right - left) / 4);
-            int triggerX = right - typeWidth - 19;
-            int keyWidth = Math.min(keysWidth, Math.max(36, triggerX - 4 - left - 24));
-            int controlsLeft = triggerX - 4 - keyWidth - 24;
-            return Math.max(8, controlsLeft - left - 8);
-        }
-        if (row.malilib() != null) {
-            int advX = right - 19 - 22;
-            int toggleReserve = row.malilib().hasToggle() ? 24 : 0;
-            int keyWidth = Math.min(keysWidth, Math.max(36, advX - 4 - left - toggleReserve));
-            int controlsLeft = advX - 4 - keyWidth - toggleReserve;
-            return Math.max(8, controlsLeft - left - 8);
-        }
-        if (row.ref().startsWith("emi:") || row.ref().startsWith("ipn:")) {
-            int advX = right - 19 - 22;
-            int keyWidth = Math.min(keysWidth, Math.max(36, advX - 4 - left));
-            int controlsLeft = advX - 4 - keyWidth;
-            return Math.max(8, controlsLeft - left - 8);
-        }
-        if (row.rei() != null || ClientErbium.isProfileShortcut(row.ref())) {
-            int keyWidth = Math.min(keysWidth, Math.max(36, right - 19 - left));
-            int controlsLeft = right - 19 - keyWidth;
-            return Math.max(8, controlsLeft - left - 8);
-        }
-        int typeWidth = Math.min(61, (right - left) / 4);
-        int controlsLeft = right - typeWidth - keysWidth - 23;
+        int advX = right - 19 - 22;
+        int extraReserve = remoteRow(row) ? 24 : (row.malilib() != null && row.malilib().hasToggle() ? 24 : 0);
+        int keyWidth = standardKeyWidth(left, right, extraReserve);
+        int controlsLeft = advX - 4 - keyWidth - extraReserve;
         return Math.max(8, controlsLeft - left - 8);
     }
 
