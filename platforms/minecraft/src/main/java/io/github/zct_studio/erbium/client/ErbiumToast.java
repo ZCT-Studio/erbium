@@ -403,11 +403,7 @@ final class ErbiumToast implements Toast {
         ClientErbium client = ClientErbium.existing();
         if (client == null) return;
         if (icon == ErbiumAchievement.Icon.CHRISTMAS_TREE) {
-            if (locked) {
-                ErbiumIcons.draw(g, client.icons().loaded("erbium:christmas_tree_locked"), client.activeTheme(), x, y, 16);
-            } else {
-                drawChristmasTreeIcon(g, x + 3, y + 2);
-            }
+            drawChristmasTreeIcon(g, x + 3, y + 2);
             return;
         }
         String id = "erbium:achievement/" + icon.name().toLowerCase(java.util.Locale.ROOT);
