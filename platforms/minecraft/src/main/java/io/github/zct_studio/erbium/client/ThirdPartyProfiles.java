@@ -118,6 +118,16 @@ final class ThirdPartyProfiles {
     }
 
     boolean differs(ClientErbium.Row row) {
+        if (row.ref().startsWith("ipn:")) {
+            try {
+                var adv = ipnSettings(row);
+                if (!adv.values().equals(adv.defaults())) return true;
+                Binding base = resetValues().get(row.ref());
+                List<Shortcut> baseAlts = base == null ? List.of() : decodeAlternatives(base.alternatives());
+                if (!adv.alternatives().equals(baseAlts)) return true;
+            } catch (RuntimeException ignored) {
+            }
+        }
         return resetValues().containsKey(row.ref())
             ? !Objects.equals(row.shortcut(), row.defaults()) : row.differsFromDefaults(false);
     }
@@ -134,7 +144,10 @@ final class ThirdPartyProfiles {
         Binding value = reset ? resetValues().get(row.ref()) : null;
         Shortcut updated = reset ? (value == null ? row.defaults() : value.shortcut()) : shortcut;
         apply(row, updated, reset && value == null);
-        if (reset && value != null) applyAdvanced(row, value);
+        if (reset) {
+            if (value != null) applyAdvanced(row, value);
+            else if (row.ref().startsWith("ipn:")) applyIpnAdvanced(row.ref(), "", "");
+        }
         if (config.saveThirdParty()) remember(row, value == null ? snapshot(row).withShortcut(updated) : value);
     }
 
