@@ -515,6 +515,12 @@ public final class ClientRemoteBindings {
         saveEdit(next);
     }
 
+    void resetShortcutOnly(String key) throws IOException {
+        if (confirming) return;
+        Properties next = copyChoices();
+        if (next.remove(key + ".shortcut") != null) saveEdit(next);
+    }
+
     boolean selected(String key) {
         if (review) return draftSelection.contains(key);
         boolean isOwner = key.startsWith("erbium-server:");

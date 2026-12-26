@@ -2321,6 +2321,49 @@ public final class ClientErbium {
         }
     }
 
+    boolean shortcutDiffersFromDefaults(Row row) {
+        if (row == null || row.isReadOnly() || row.user() != null) return false;
+        boolean strict = conflictOptions().triggers().strictOrder();
+        return !BindingConflict.sameShortcut(row.shortcut(), row.defaults(), strict);
+    }
+
+    void resetShortcutOnly(Row row) throws IOException {
+        if (row == null || row.isReadOnly() || row.user() != null) return;
+        if (row.ref().startsWith("remote:")) {
+            remote.resetShortcutOnly(row.ref().substring("remote:".length()));
+            resetBindings();
+            return;
+        }
+        if (isProfileShortcut(row.ref())) {
+            config.saveProfileShortcut(row.ref(), row.defaults());
+            indexedConfig = null;
+            resetBindings();
+            return;
+        }
+        if (ThirdPartyProfiles.handles(row)) {
+            thirdParty.resetShortcutOnly(row);
+            resetBindings();
+            return;
+        }
+        var current = config.values();
+        Shortcut manager = current.manager();
+        Map<String, String> overrides = new LinkedHashMap<>(current.overrides());
+        if (row.ref().equals("manager")) {
+            manager = config.defaults().manager();
+        } else {
+            String profileValue = config.defaults().overrides().get(row.ref());
+            if (profileValue == null) overrides.remove(row.ref());
+            else overrides.put(row.ref(), profileValue);
+            if (row.vanilla() != null && profileValue == null && !oneConfig.manages(row.vanilla())) {
+                row.vanilla().setKey(row.vanilla().getDefaultKey());
+                KeyMapping.resetMapping();
+                minecraft.options.save();
+            }
+        }
+        config.save(new ClientConfig.Values(manager, current.users(), overrides, current.gestures(), current.conflicts(), current.extras()));
+        resetBindings();
+    }
+
     boolean hasModifiedNativeAdvanced(Row row) {
         if (row == null) return false;
         return row.gesture() != row.defaultGesture()

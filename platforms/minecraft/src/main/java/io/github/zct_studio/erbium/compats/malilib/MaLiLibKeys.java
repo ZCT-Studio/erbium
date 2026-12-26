@@ -423,6 +423,17 @@ public final class MaLiLibKeys {
         }
     }
 
+    public static void resetShortcutOnly(Entry entry) {
+        Bridge api = bridge();
+        if (api == null || entry == null || entry.keybind() == null) return;
+        try {
+            api.kbResetToDefault().invoke(entry.keybind());
+            syncMemoryAndMarkDirty(api, entry.modName());
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalArgumentException("Could not reset MaLiLib keybind: " + e.getMessage(), e);
+        }
+    }
+
     public static void reset(Entry entry) {
         Bridge api = bridge();
         if (api == null || entry == null || entry.keybind() == null) return;

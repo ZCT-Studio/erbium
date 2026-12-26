@@ -118,6 +118,15 @@ final class ThirdPartyProfiles {
     }
 
     boolean differs(ClientErbium.Row row) {
+        if (row.ref().startsWith("emi:")) {
+            String ref = emiPrimary(row.ref());
+            if (row.ref().equals(ref)) {
+                try {
+                    return !EmiKeys.profileBindings(ref, false).equals(emiDefaults(ref));
+                } catch (RuntimeException ignored) {
+                }
+            }
+        }
         if (row.ref().startsWith("ipn:")) {
             try {
                 var adv = ipnSettings(row);
@@ -140,11 +149,35 @@ final class ThirdPartyProfiles {
             ? !Objects.equals(row.shortcut(), row.defaults()) : row.differsFromDefaults(false);
     }
 
-    void edit(ClientErbium.Row row, Shortcut shortcut, boolean reset) throws IOException {
+    void resetShortcutOnly(ClientErbium.Row row) throws IOException {
         if (row.ref().startsWith("emi:")) {
             String ref = emiPrimary(row.ref());
             var values = new ArrayList<>(EmiKeys.profileBindings(ref, false));
             int index = Integer.parseInt(row.ref().substring(row.ref().lastIndexOf(':') + 1));
+            if (index < values.size()) values.set(index, row.defaults());
+            saveEmi(row, ref, values);
+            return;
+        }
+        Binding value = resetValues().get(row.ref());
+        Shortcut updated = value == null ? row.defaults() : value.shortcut();
+        if (row.malilib() != null) {
+            if (value == null) MaLiLibKeys.resetShortcutOnly(row.malilib());
+            else MaLiLibKeys.setShortcut(row.malilib(), updated);
+        } else {
+            apply(row, updated, value == null);
+        }
+        if (config.saveThirdParty()) remember(row, snapshot(row).withShortcut(updated));
+    }
+
+    void edit(ClientErbium.Row row, Shortcut shortcut, boolean reset) throws IOException {
+        if (row.ref().startsWith("emi:")) {
+            String ref = emiPrimary(row.ref());
+            int index = Integer.parseInt(row.ref().substring(row.ref().lastIndexOf(':') + 1));
+            if (reset && index == 0) {
+                saveEmi(row, ref, new ArrayList<>(emiDefaults(ref)));
+                return;
+            }
+            var values = new ArrayList<>(EmiKeys.profileBindings(ref, false));
             Shortcut sanitized = shortcut != null && shortcut.keys().stream().anyMatch(ClientErbium.WHEEL_KEYS::contains) ? null : shortcut;
             if (index < values.size()) values.set(index, reset ? row.defaults() : sanitized);
             saveEmi(row, ref, values);

@@ -5890,10 +5890,10 @@ final class ErbiumScreen extends Screen {
 
         var resetKeyBtn = new ResetButton(label("reset_binding"), leftX + leftW - 16, keyY, 16, () -> {
             boolean willUnbind = row.defaults() == null;
-            update(() -> save(row, row.defaults(), false, true));
+            update(() -> client.resetShortcutOnly(row));
             if (willUnbind) closePopup();
         });
-        resetKeyBtn.active = client.differsFromDefaults(row);
+        resetKeyBtn.active = client.shortcutDiffersFromDefaults(row);
         setThemedTooltip(resetKeyBtn, label("reset_binding"));
         addWidget(resetKeyBtn);
         popupWidgets.add(resetKeyBtn);
@@ -6202,12 +6202,7 @@ final class ErbiumScreen extends Screen {
             update(() -> client.resetNativeAdvancedSettings(row));
         });
         resetAdvBtn.active = client.hasModifiedNativeAdvanced(row);
-        Runnable refreshResetButtons = () -> {
-            resetAdvBtn.active = client.hasModifiedNativeAdvanced(row);
-            for (var w : popupWidgets) {
-                if (w instanceof ResetButton rb) rb.active = client.differsFromDefaults(row);
-            }
-        };
+        Runnable refreshResetButtons = () -> resetAdvBtn.active = client.hasModifiedNativeAdvanced(row);
         if (row.gesture() == Gesture.DOUBLE) {
             var slider = new TimingSlider(rx, ry, rw, "double_click_interval", client.bindingDoubleMs(row.ref()), true, true,
                 ms -> {
