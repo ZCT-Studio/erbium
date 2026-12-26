@@ -1122,9 +1122,26 @@ final class ErbiumScreen extends Screen {
     }
 
     private final class ResetButton extends OutlineButton {
+        private final Consumer<Boolean> onReset;
+
         ResetButton(Component name, int x, int y, int width, Runnable action) {
-            super(name, x, y + Math.max(0, (20 - width) / 2), width, Math.min(width, 20), ButtonStyle.STANDARD, action);
+            this(name, x, y, width, ignored -> action.run());
         }
+
+        ResetButton(Component name, int x, int y, int width, Consumer<Boolean> onReset) {
+            super(name, x, y + Math.max(0, (20 - width) / 2), width, Math.min(width, 20), ButtonStyle.STANDARD, () -> onReset.accept(false));
+            this.onReset = onReset;
+        }
+
+//? if mc >= 1.21.9
+        @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
+            onReset.accept(event.hasShiftDown());
+        }
+//? else
+//?~         @Override public void onClick(double mouseX, double mouseY) {
+//?~             onReset.accept(Screen.hasShiftDown());
+//?~         }
+//? end
 
 //? if mc >= 26
         @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
@@ -3585,8 +3602,24 @@ final class ErbiumScreen extends Screen {
         setThemedTooltip(toggle, label(selected ? "server_group_disable" : "server_group_enable"));
         bindingButton(row, keyX, y, keyWidth);
         addBindingOptionsButton(row, advX, y, true);
-        if (client.differsFromDefaults(row)) addReset(label("reset"), right - 16, y, 16,
-            () -> update(() -> save(row, null, false, true)));
+        if (client.differsFromDefaults(row)) addRowReset(row, right - 16, y);
+    }
+
+    private void addRowReset(ClientErbium.Row row, int x, int y) {
+        Component subTarget = null;
+        if (isEmiPrimary(row) && !emiAlternatives.getOrDefault(row.ref(), List.of()).isEmpty()) {
+            subTarget = label("emi.alt_binding");
+        } else if (isIpnPrimary(row) && !ipnAlternatives.getOrDefault(row.ref(), List.of()).isEmpty()) {
+            subTarget = label("ipn.alt_binding");
+        } else if (!client.subBindings(row.ref()).isEmpty()) {
+            subTarget = label("unified.sub_keys");
+        }
+        var btn = new ResetButton(label("reset_binding"), x, y, 16,
+            shift -> update(() -> save(row, remoteRow(row) ? null : row.defaults(), false, true, shift)));
+        if (subTarget != null) setThemedTooltip(btn, label("reset_binding_shift_hint", subTarget));
+        else setThemedTooltip(btn, label("reset_binding"));
+        addWidget(btn);
+        paneWidgets.add(btn);
     }
 
     private static Component conflictLevelLabel(BindingConflict level) {
@@ -4073,8 +4106,7 @@ final class ErbiumScreen extends Screen {
             }
             bindingButton(row, keyX, y, keyWidth);
             if (client.differsFromDefaults(row)) {
-                addReset(label("reset_binding"), right - 16, y, 16, () ->
-                    update(() -> save(row, row.defaults(), false, true)));
+                addRowReset(row, right - 16, y);
             }
             return;
         }
@@ -4104,8 +4136,7 @@ final class ErbiumScreen extends Screen {
             int keyWidth = standardKeyWidth(left, right, 0);
             bindingButton(row, advX - 4 - keyWidth, y, keyWidth);
             if (client.differsFromDefaults(row)) {
-                addReset(label("reset_binding"), right - 16, y, 16,
-                    () -> update(() -> save(row, row.defaults(), false, true)));
+                addRowReset(row, right - 16, y);
             }
             return;
         }
@@ -4115,8 +4146,7 @@ final class ErbiumScreen extends Screen {
             bindingButton(row, keyX, y, keyWidth);
             addBindingOptionsButton(row, advX, y, false);
             if (client.differsFromDefaults(row)) {
-                addReset(label("reset_binding"), right - 16, y, 16, () ->
-                    update(() -> save(row, row.defaults(), false, true)));
+                addRowReset(row, right - 16, y);
             }
             return;
         }
@@ -4125,8 +4155,7 @@ final class ErbiumScreen extends Screen {
             bindingButton(row, advX - 4 - keyWidth, y, keyWidth);
             addBindingOptionsButton(row, advX, y, false);
             if (client.differsFromDefaults(row)) {
-                addReset(label("reset_binding"), right - 16, y, 16, () ->
-                    update(() -> save(row, row.defaults(), false, true)));
+                addRowReset(row, right - 16, y);
             }
             return;
         }
@@ -4136,8 +4165,7 @@ final class ErbiumScreen extends Screen {
         if (row.isReadOnly()) keyBtn.active = false;
         addBindingOptionsButton(row, advX, y, hasOptions);
         if (client.differsFromDefaults(row)) {
-            addReset(label("reset_binding"), right - 16, y, 16, () ->
-                update(() -> save(row, row.defaults(), false, true)));
+            addRowReset(row, right - 16, y);
         }
     }
 
@@ -4717,21 +4745,30 @@ final class ErbiumScreen extends Screen {
     }
 
     private void save(ClientErbium.Row row, Shortcut shortcut, boolean delete, boolean reset) throws IOException {
+        save(row, shortcut, delete, reset, true);
+    }
+
+    private void save(ClientErbium.Row row, Shortcut shortcut, boolean delete, boolean reset, boolean includeSubs) throws IOException {
         if (remoteRow(row)) {
             client.remote().edit(remoteKey(row), shortcut, reset);
             if (reset) {
-                client.restoreBindingExtras(row.ref());
-                if (client.subBindings(row.ref()).isEmpty()) expandedSubBindings.remove(row.ref());
+                if (includeSubs) {
+                    client.restoreBindingExtras(row.ref());
+                    if (client.subBindings(row.ref()).isEmpty()) expandedSubBindings.remove(row.ref());
+                } else {
+                    client.resetNativeAdvancedSettings(row);
+                }
             }
             return;
         }
         Draft draft = drafts.getOrDefault(row.ref(), new Draft(row.name(), row.user() == null ? "" : row.user().expression()));
         try {
-            client.save(row, draft.name(), row.category(), shortcut, draft.expression(), delete, reset);
+            client.save(row, draft.name(), row.category(), shortcut, draft.expression(), delete, reset, includeSubs);
         } catch (IOException | IllegalArgumentException e) {
             if (row.user() != null) failedRows.add(row.ref());
             throw e;
         }
+        if (reset && includeSubs && client.subBindings(row.ref()).isEmpty()) expandedSubBindings.remove(row.ref());
         drafts.remove(row.ref());
         failedRows.remove(row.ref());
     }

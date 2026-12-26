@@ -98,6 +98,7 @@
   "erbium.server_review": "Choose which server bindings to enable",
   "erbium.hold_threshold": "Hold threshold",
   "erbium.reset_binding": "Reset binding",
+  "erbium.reset_binding_shift_hint": "Left-click: Reset to default · Shift+left-click: Also clear %s",
   "erbium.filter_unbound": "Show only unbound keys",
   "erbium.open_settings": "Click to open \"Erbium Settings\"",
   "erbium.sort": "Sort: %s",

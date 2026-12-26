@@ -2608,6 +2608,11 @@ public final class ClientErbium {
 
     void save(Row row, String name, String category, Shortcut shortcut, String expression,
               boolean delete, boolean restoreDefault) throws IOException {
+        save(row, name, category, shortcut, expression, delete, restoreDefault, true);
+    }
+
+    void save(Row row, String name, String category, Shortcut shortcut, String expression,
+              boolean delete, boolean restoreDefault, boolean includeSubs) throws IOException {
         var current = config.values();
         List<ClientConfig.UserBinding> users = new ArrayList<>(current.users());
         Map<String, String> overrides = new LinkedHashMap<>(current.overrides());
@@ -2624,10 +2629,12 @@ public final class ClientErbium {
             return;
         }
         if (ThirdPartyProfiles.handles(row)) {
-            thirdParty.edit(row, shortcut, restoreDefault);
+            thirdParty.edit(row, shortcut, restoreDefault, includeSubs);
             if (restoreDefault && (row.malilib() != null || row.kuma() != null || KumaKeys.isManaged(row.vanilla()))) {
                 restoreGesture(gestures, row.ref());
-                extras = extras.restore(row.ref(), config.defaults().extras());
+                extras = includeSubs
+                    ? extras.restore(row.ref(), config.defaults().extras())
+                    : extras.restoreAdvanced(row.ref(), config.defaults().extras());
                 config.save(new ClientConfig.Values(manager, users, overrides, gestures, current.conflicts(), extras));
             }
             resetBindings();
@@ -2639,7 +2646,9 @@ public final class ClientErbium {
             manager = shortcut;
             if (restoreDefault) {
                 restoreGesture(gestures, row.ref());
-                extras = extras.restore(row.ref(), config.defaults().extras());
+                extras = includeSubs
+                    ? extras.restore(row.ref(), config.defaults().extras())
+                    : extras.restoreAdvanced(row.ref(), config.defaults().extras());
             }
         } else if (row.user() != null) {
             UUID id = row.user().id();
@@ -2659,7 +2668,9 @@ public final class ClientErbium {
             if (profileValue == null) overrides.remove(row.ref());
             else overrides.put(row.ref(), profileValue);
             restoreGesture(gestures, row.ref());
-            extras = extras.restore(row.ref(), config.defaults().extras());
+            extras = includeSubs
+                ? extras.restore(row.ref(), config.defaults().extras())
+                : extras.restoreAdvanced(row.ref(), config.defaults().extras());
             if (row.vanilla() != null && profileValue == null && !oneConfig.manages(row.vanilla())) {
                 row.vanilla().setKey(row.vanilla().getDefaultKey());
                 KeyMapping.resetMapping();

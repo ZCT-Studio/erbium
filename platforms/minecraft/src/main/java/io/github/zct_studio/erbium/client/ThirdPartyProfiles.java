@@ -170,10 +170,14 @@ final class ThirdPartyProfiles {
     }
 
     void edit(ClientErbium.Row row, Shortcut shortcut, boolean reset) throws IOException {
+        edit(row, shortcut, reset, true);
+    }
+
+    void edit(ClientErbium.Row row, Shortcut shortcut, boolean reset, boolean includeSubs) throws IOException {
         if (row.ref().startsWith("emi:")) {
             String ref = emiPrimary(row.ref());
             int index = Integer.parseInt(row.ref().substring(row.ref().lastIndexOf(':') + 1));
-            if (reset && index == 0) {
+            if (reset && index == 0 && includeSubs) {
                 saveEmi(row, ref, new ArrayList<>(emiDefaults(ref)));
                 return;
             }
@@ -191,10 +195,17 @@ final class ThirdPartyProfiles {
         }
         apply(row, updated, reset && value == null);
         if (reset) {
-            if (value != null) applyAdvanced(row, value);
-            else if (row.ref().startsWith("ipn:")) applyIpnAdvanced(row.ref(), "", "");
+            if (row.ref().startsWith("ipn:")) {
+                if (includeSubs) {
+                    applyIpnAdvanced(row.ref(), value == null ? "" : value.settings(), value == null ? "" : value.alternatives());
+                } else {
+                    resetIpnSettings(row);
+                }
+            } else if (value != null) {
+                applyAdvanced(row, value);
+            }
         }
-        if (config.saveThirdParty()) remember(row, value == null ? snapshot(row).withShortcut(updated) : value);
+        if (config.saveThirdParty()) remember(row, value == null || !includeSubs ? snapshot(row).withShortcut(updated) : value);
     }
 
     private void remember(ClientErbium.Row row, Binding binding) throws IOException { remember(row.ref(), binding); }
