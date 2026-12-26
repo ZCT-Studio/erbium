@@ -185,7 +185,13 @@ public final class ClientErbium {
         boolean isRei() { return rei != null; }
         boolean isExternalLibrary() { return malilib != null || rei != null || ref.startsWith("ipn:") || ref.startsWith("emi:"); }
         boolean isReadOnly() { return ref.equals(SCREEN_VANILLA_CONTROLS); }
-        boolean hasFixedTrigger() { return ref.startsWith(PROFILE_SHORTCUT_PREFIX) || ref.startsWith("erbium:") || ref.startsWith("ipn:") || ref.startsWith("emi:"); }
+        boolean hasFixedTrigger() {
+            return ref.startsWith(PROFILE_SHORTCUT_PREFIX)
+                || ref.startsWith("erbium:")
+                || ref.startsWith("ipn:")
+                || ref.startsWith("emi:")
+                || ref.startsWith("minecraft:key.debug.");
+        }
         String externalProvider() {
             if (malilib != null) return MaLiLibKeys.providerName();
             if (rei != null) return "REI";
@@ -2029,6 +2035,7 @@ public final class ClientErbium {
     }
 
     private Gesture effectiveVanillaGesture(KeyMapping mapping, Gesture gesture, Shortcut shortcut) {
+        if (mapping != null && mapping.getName().startsWith("key.debug.")) return Gesture.SINGLE;
         if (!gesture.isWheel()) return gesture;
         return supportsVanillaWheel(mapping) && InputDispatcher.supportsWheelShortcut(shortcut) ? gesture : Gesture.SINGLE;
     }

@@ -4154,12 +4154,14 @@ final class ErbiumScreen extends Screen {
     }
 
     private void addBindingOptionsButton(ClientErbium.Row row, int advX, int y, boolean canConfigure) {
-        boolean modified = row.gesture() != Gesture.SINGLE
-            || !client.subBindings(row.ref()).isEmpty()
-            || client.bindingDoubleMs(row.ref()) >= 0
-            || client.bindingHoldMs(row.ref()) >= 0
-            || !client.wheelIcon(row.ref()).isEmpty()
-            || !client.wheelName(row.ref()).isEmpty();
+        Gesture g = row.gesture();
+        boolean modified = canConfigure && (
+            g != Gesture.SINGLE
+                || !client.subBindings(row.ref()).isEmpty()
+                || (g == Gesture.DOUBLE && client.bindingDoubleMs(row.ref()) >= 0)
+                || ((g == Gesture.HOLD || g.isWheel()) && client.bindingHoldMs(row.ref()) >= 0)
+                || (g.isWheel() && (!client.wheelIcon(row.ref()).isEmpty() || !client.wheelName(row.ref()).isEmpty()))
+        );
         var adv = new AdvancedSettingsButton(advX, y, modified,
             subConflicts.getOrDefault(row.ref(), BindingConflict.NONE),
             () -> openPopup(row.ref()),
