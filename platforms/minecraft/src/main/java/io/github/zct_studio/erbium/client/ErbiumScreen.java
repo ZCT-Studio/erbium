@@ -4205,7 +4205,7 @@ final class ErbiumScreen extends Screen {
     private void addBindingOptionsButton(ClientErbium.Row row, int advX, int y, boolean canConfigure) {
         Gesture g = row.gesture();
         boolean modified = canConfigure && (
-            g != Gesture.SINGLE
+            g != row.defaultGesture()
                 || !client.subBindings(row.ref()).isEmpty()
                 || (g == Gesture.DOUBLE && client.bindingDoubleMs(row.ref()) >= 0)
                 || ((g == Gesture.HOLD || g.isWheel()) && client.bindingHoldMs(row.ref()) >= 0)
