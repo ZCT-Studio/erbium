@@ -13,12 +13,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 final class ChristmasAnnualTheme extends ErbiumTheme {
     // Palette: pine green #245B45 / christmas red #B83E46 / warm gold #D9B66F / snow white #F5F2EA.
     // Text and borders use slightly deepened variants and the panels are semi-transparent for readability.
-    private static final int HAT_RED = 0xffb83e46;
-    private static final int HAT_RED_DARK = 0xff962d34;
-    private static final int HAT_RED_LIGHT = 0xffd9535b;
-    private static final int HAT_BRIM = 0xfff5f2ea;
-    private static final int HAT_BRIM_SHADE = 0xffe4ddd0;
-    private static final int HAT_POM_SHADE = 0xffd9b66f;
 
     private static final int FLAKE_COUNT = 48;
     private static final float[] FLAKE_X = new float[FLAKE_COUNT];
@@ -97,36 +91,6 @@ final class ChristmasAnnualTheme extends ErbiumTheme {
 
     @Override public int[] previewColors() {
         return new int[] { 0xfff5f2ea, 0xff245b45, 0xffb83e46, 0xffd9b66f };
-    }
-
-//? if mc >= 26
-    @Override public void drawLogoOverlay(GuiGraphicsExtractor g, int logoX, int logoY) {
-//? else
-//?~     @Override public void drawLogoOverlay(GuiGraphics g, int logoX, int logoY) {
-//? end
-        int hx = logoX - 2;
-        int hy = logoY - 6;
-        // Slouching red crown perched on top of the crystal logo
-        g.fill(hx + 7, hy, hx + 13, hy + 1, HAT_RED_LIGHT);
-        g.fill(hx + 5, hy + 1, hx + 15, hy + 2, HAT_RED);
-        g.fill(hx + 14, hy + 1, hx + 17, hy + 3, HAT_RED_DARK);
-        g.fill(hx + 4, hy + 2, hx + 14, hy + 3, HAT_RED);
-        g.fill(hx + 5, hy + 2, hx + 9, hy + 3, HAT_RED_LIGHT);
-        g.fill(hx + 3, hy + 3, hx + 15, hy + 4, HAT_RED);
-        g.fill(hx + 15, hy + 2, hx + 19, hy + 4, HAT_RED);
-        g.fill(hx + 18, hy + 3, hx + 20, hy + 5, HAT_RED_DARK);
-        g.fill(hx + 2, hy + 4, hx + 16, hy + 6, HAT_RED);
-        g.fill(hx + 3, hy + 4, hx + 7, hy + 5, HAT_RED_LIGHT);
-        g.fill(hx + 11, hy + 5, hx + 16, hy + 6, HAT_RED_DARK);
-        // Fluffy snow-white brim
-        g.fill(hx + 1, hy + 6, hx + 18, hy + 8, HAT_BRIM);
-        g.fill(hx + 2, hy + 8, hx + 17, hy + 9, HAT_BRIM_SHADE);
-        g.fill(hx + 1, hy + 7, hx + 2, hy + 8, 0xffffffff);
-        g.fill(hx + 17, hy + 7, hx + 18, hy + 8, 0xffffffff);
-        // Pom-pom hanging on the right tip
-        g.fill(hx + 19, hy + 4, hx + 22, hy + 7, HAT_BRIM);
-        g.fill(hx + 20, hy + 4, hx + 21, hy + 5, 0xffffffff);
-        g.fill(hx + 20, hy + 6, hx + 22, hy + 7, HAT_POM_SHADE);
     }
 
 //? if mc >= 26

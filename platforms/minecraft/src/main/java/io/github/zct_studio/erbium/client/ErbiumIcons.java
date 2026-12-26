@@ -97,7 +97,7 @@ final class ErbiumIcons {
         }
     }
 
-    private record Run(int x, int y, int end, PaletteEntry color) {}
+    private record Run(int x, int y, int end, char symbol, PaletteEntry color) {}
 
     private record JsonIcon(String id, String namespace, int width, int height,
                             List<String> rows, Map<Character, PaletteEntry> palette, List<Run> runs) implements Icon {
@@ -422,7 +422,7 @@ final class ErbiumIcons {
                 int end = x + 1;
                 while (end < width && row.charAt(end) == symbol) end++;
                 PaletteEntry color = palette.get(symbol);
-                if (!color.transparent()) runs.add(new Run(x, y, end, color));
+                if (!color.transparent()) runs.add(new Run(x, y, end, symbol, color));
                 x = end;
             }
         }
@@ -507,6 +507,66 @@ final class ErbiumIcons {
         }
     }
 //? end
+
+//? if mc >= 26
+    static void drawProfileFrame(GuiGraphicsExtractor g, ProfileIcon.Frame frame, int x, int y, int theme) {
+//? else
+//?~     static void drawProfileFrame(GuiGraphics g, ProfileIcon.Frame frame, int x, int y, int theme) {
+//? end
+        int size = Math.max(frame.width(), frame.rows().size());
+        int w = Math.max(1, frame.width() * 18 / size);
+        int h = Math.max(1, frame.rows().size() * 18 / size);
+        for (int py = 0; py < h; py++) {
+            String row = frame.rows().get(py * frame.rows().size() / h);
+            for (int px = 0; px < w; px++) {
+                char pixel = row.charAt(px * frame.width() / w);
+                if (pixel != '.') g.fill(x + px, y + py, x + px + 1, y + py + 1, frame.color(pixel, theme));
+            }
+        }
+    }
+
+//? if mc >= 26
+    void drawThemeLogo(GuiGraphicsExtractor g, ErbiumTheme theme, int x, int y) {
+//? else
+//?~     void drawThemeLogo(GuiGraphics g, ErbiumTheme theme, int x, int y) {
+//? end
+        Icon icon = loaded("erbium:theme/" + theme.id());
+        int top = y + theme.logoOffsetY();
+        draw(g, icon, theme, x, top, 24);
+        if (!(icon instanceof JsonIcon logo) || logo.width() != 12 || logo.height() != 12) return;
+        ErbiumTheme.LogoEffect effect = theme.logoEffect();
+        for (Run run : logo.runs()) {
+            for (int col = run.x(); col < run.end(); col++) {
+                int overlay = effect.color(col, run.y(), run.symbol());
+                if (overlay == 0) continue;
+                int px = x + col * 2;
+                int py = top + run.y() * 2;
+                g.fill(px, py, px + 2, py + 2, overlay);
+            }
+        }
+    }
+
+//? if mc >= 26
+    void drawGlyph(GuiGraphicsExtractor g, String id, int x, int y, java.util.function.IntUnaryOperator colors) {
+//? else
+//?~     void drawGlyph(GuiGraphics g, String id, int x, int y, java.util.function.IntUnaryOperator colors) {
+//? end
+        Icon icon = loaded(id);
+        if (icon instanceof PngIcon png) {
+            for (int py = 0; py < png.height(); py++) {
+                for (int px = 0; px < png.width(); px++) {
+                    int argb = png.pixels()[py * png.width() + px];
+                    if ((argb >>> 24) != 0) g.fill(x + px, y + py, x + px + 1, y + py + 1, argb);
+                }
+            }
+            return;
+        }
+        if (!(icon instanceof JsonIcon json)) return;
+        for (Run run : json.runs()) {
+            int top = y + run.y();
+            g.fill(x + run.x(), top, x + run.end(), top + 1, colors.applyAsInt(run.symbol()));
+        }
+    }
 
 //? if mc >= 26
     static void draw(GuiGraphicsExtractor g, Icon icon, ErbiumTheme theme, int x, int y, int boxSize) {

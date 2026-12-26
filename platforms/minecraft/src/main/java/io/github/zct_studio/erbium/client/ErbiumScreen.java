@@ -58,101 +58,9 @@ import net.minecraft.util.FormattedCharSequence;
 final class ErbiumScreen extends Screen {
     private enum Page { BINDINGS, SERVER, CUSTOM, SETTINGS, ABOUT, DEBUG }
     private enum SettingsTab {
-        GENERAL(
-                "....XXX....",
-                ".X..XXX..X.",
-                ".XX.XXX.XX.",
-                "..XXXXXXX..",
-                "XXXX...XXXX",
-                "XXXX...XXXX",
-                "XXXX...XXXX",
-                "..XXXXXXX..",
-                ".XX.XXX.XX.",
-                ".X..XXX..X.",
-                "....XXX...."
-        ),
-        PROFILES(
-                ".XXXX........",
-                "X....X.......",
-                "X.....XXXXXX.",
-                "X...........X",
-                "XXXXXXXXXXXXX",
-                "X...........X",
-                "X..XXX.XXX..X",
-                "X..X.X.X.X..X",
-                "X..XXX.XXX..X",
-                "X...........X",
-                ".XXXXXXXXXXX."
-        ),
-        BINDINGS(
-                "...........",
-                "...........",
-                "XXXXXXXXXXX",
-                "X.........X",
-                "X.X.X.X.X.X",
-                "X.........X",
-                "X.X.XXX.X.X",
-                "X.........X",
-                "XXXXXXXXXXX",
-                "...........",
-                "..........."
-        ),
-        PERSONALIZATION(
-                "........XX.",
-                ".......XXXX",
-                "......XX.XX",
-                ".....XX.XX.",
-                "....XX.XX..",
-                "...XX.XX...",
-                "..XX.XX....",
-                ".XX.XX.....",
-                ".XXXX......",
-                ".XXX.......",
-                "XXX........"
-        ),
-        CONFLICTS(
-                ".....X.....",
-                "....X.X....",
-                "....X.X....",
-                "...X.X.X...",
-                "...X.X.X...",
-                "..X..X..X..",
-                "..X.....X..",
-                ".X...X...X.",
-                ".X.......X.",
-                "XXXXXXXXXXX",
-                "..........."
-        ),
-        THEMES(
-                "..XXXXXXX..",
-                ".XX.....XX.",
-                "XX.XX.XX.XX",
-                "X..XX.XX..X",
-                "X.........X",
-                "X.XX...XX.X",
-                "X.XX...XX.X",
-                "XX.....XXX.",
-                ".XX...XX...",
-                "..XXXXX....",
-                "..........."
-        ),
-        ACHIEVEMENTS(
-                ".XXXXXXXXX.",
-                "XX.XXXXX.XX",
-                "X..XXXXX..X",
-                "X..XXXXX..X",
-                ".XX.XXX.XX.",
-                "...XXXXX...",
-                "....XXX....",
-                "....XXX....",
-                "...XXXXX...",
-                "..XXXXXXX..",
-                "..........."
-        );
+        GENERAL, PROFILES, BINDINGS, PERSONALIZATION, CONFLICTS, THEMES, ACHIEVEMENTS;
 
-        private final String[] icon;
-
-        SettingsTab(String... icon) { this.icon = icon; }
+        private final String iconId = "erbium:settings/" + name().toLowerCase(Locale.ROOT);
     }
     private static ErbiumTheme ACTIVE_THEME = ErbiumThemes.defaultTheme();
     private static int WARNING = ACTIVE_THEME.warning();
@@ -193,19 +101,6 @@ final class ErbiumScreen extends Screen {
     private static final int PROFILE_CARD_GAP = 6;
     private static final int TITLE_X = 36;
     private static final int VERSION_Y = 27;
-    private static final String[] ABOUT_ICON = {
-            "...XXXXX...",
-            "..X.....X..",
-            ".X...X...X.",
-            "X...X.X...X",
-            "X.....X...X",
-            "X....X....X",
-            "X....X....X",
-            "X.........X",
-            ".X...X...X.",
-            "..X.....X..",
-            "...XXXXX..."
-    };
     private static final int ROW = 25;
     private static final int NAV_ROW = 21;
     private static final String VERSION = readVersion();
@@ -394,26 +289,6 @@ final class ErbiumScreen extends Screen {
                     label(remote ? "server_group_shift" : externalOpenHint(section == null ? getMessage().getString() : section.title(), externalProvider))));
             }
         }
-
-//? if mc >= 26
-        private static void drawShareIcon(GuiGraphicsExtractor g, int x, int y, int color) {
-//? else
-//?~         private static void drawShareIcon(GuiGraphics g, int x, int y, int color) {
-//? end
-            // 16x16 external-link icon (2px padding, 2px crisp stroke)
-            // Open box with one pixel cut from each closed corner.
-            g.fill(x + 2, y + 5, x + 4, y + 13, color);
-            g.fill(x + 3, y + 12, x + 11, y + 14, color);
-            g.fill(x + 3, y + 4, x + 7, y + 6, color);
-            g.fill(x + 10, y + 10, x + 12, y + 13, color);
-            // Arrow head (top-right)
-            g.fill(x + 8, y + 2, x + 14, y + 4, color);
-            g.fill(x + 12, y + 2, x + 14, y + 8, color);
-            // Diagonal arrow shaft (2px thick)
-            for (int i = 1; i < 6; i++) {
-                g.fill(x + 6 + i, y + 8 - i, x + 8 + i, y + 10 - i, color);
-            }
-        }
     }
 
     private final class SectionHeaderButton extends ThemedButton {
@@ -483,7 +358,7 @@ final class ErbiumScreen extends Screen {
                 } else if ("MaLiLib".equals(section.externalProvider())) {
                     drawBuiltinIcon(g, "erbium:malilib", right - 18, top + 2);
                 } else {
-                    SidebarButton.drawShareIcon(g, right - 18, top + 2, iconHovered ? INK : selected ? ACCENT : MUTED);
+                    drawShareIcon(g, right - 18, top + 2, iconHovered ? INK : selected ? ACCENT : MUTED);
                 }
                 clippedTexts.add(new ClippedText(clipArea, iconHitLeft, top, 20, 20, label("libIPN".equals(section.externalProvider())
                     && ModMenuConfig.hasScreen("inventoryprofilesnext") ? "ipn.open_config" : externalOpenHint(section.title(), section.externalProvider()))));
@@ -669,13 +544,7 @@ final class ErbiumScreen extends Screen {
                 g.fill(bx, by + 1, bx + 1, bb - 1, color);
                 g.fill(br - 1, by + 1, br, bb - 1, color);
             }
-            int[] knobs = { 2, 8, 4 };
-            for (int row = 0; row < 3; row++) {
-                int ly = top + 1 + row * 4;
-                g.fill(left, ly, left + 12, ly + 1, hasConflict ? color : BORDER);
-                g.fill(left, ly, left + knobs[row], ly + 1, color);
-                g.fill(left + knobs[row], ly - 1, left + knobs[row] + 2, ly + 2, color);
-            }
+            client.icons().drawGlyph(g, "erbium:advanced", left, top, symbol -> symbol == 'B' && !hasConflict ? BORDER : color);
         }
     }
 
@@ -705,10 +574,7 @@ final class ErbiumScreen extends Screen {
             int left = getX() + (getWidth() - size - 1) / 2;
             int top = getY() + (getHeight() - size) / 2;
             int color = accentIdle ? ACCENT : (isHovered() || isFocused()) ? ACCENT : INK;
-            for (int i = 0; i < size; i++) {
-                g.fill(left + i, top + i, left + i + 2, top + i + 1, color);
-                g.fill(left + size - 1 - i, top + i, left + size + 1 - i, top + i + 1, color);
-            }
+            client.icons().drawGlyph(g, "erbium:close", left, top, symbol -> color);
         }
     }
 
@@ -730,8 +596,7 @@ final class ErbiumScreen extends Screen {
             int color = (isHovered() || isFocused()) ? ACCENT : INK;
             int cx = getX() + getWidth() / 2;
             int cy = getY() + getHeight() / 2;
-            g.fill(cx - 4, cy - 1, cx + 4, cy + 1, color);
-            g.fill(cx - 1, cy - 4, cx + 1, cy + 4, color);
+            client.icons().drawGlyph(g, "erbium:plus", cx - 4, cy - 4, symbol -> color);
         }
     }
 
@@ -1152,10 +1017,7 @@ final class ErbiumScreen extends Screen {
 //? else
 //?~                 g.drawString(font, fitText(this, getMessage(), getWidth() - 26), left + 9, top + 6, color, TEXT_SHADOW);
 //? end
-                for (int column = 0; column < 5; column++) {
-                    int arrow = right - 13 + column;
-                    g.fill(arrow, top + 6 + column, arrow + 1, top + 15 - column, color);
-                }
+                client.icons().drawGlyph(g, "erbium:action_arrow", right - 13, top + 6, symbol -> color);
             } else if (!(this instanceof SortButton) && !(this instanceof FilterButton) && !(this instanceof KeyboardButton) && !(this instanceof ResetButton)
                     && !(this instanceof AdvancedSettingsButton) && !(this instanceof PopupCloseButton)
                     && !(this instanceof PlusButton)) {
@@ -1166,15 +1028,7 @@ final class ErbiumScreen extends Screen {
                 }
                 int inset = style == ButtonStyle.PROFILE_SHORTCUT ? 14 : 0;
                 if (inset != 0) {
-                    int iconX = left + 5;
-                    int iconY = top + 7;
-                    g.fill(iconX, iconY, iconX + 9, iconY + 1, color);
-                    g.fill(iconX, iconY + 5, iconX + 9, iconY + 6, color);
-                    g.fill(iconX, iconY, iconX + 1, iconY + 6, color);
-                    g.fill(iconX + 8, iconY, iconX + 9, iconY + 6, color);
-                    for (int key = 2; key <= 6; key += 2)
-                        g.fill(iconX + key, iconY + 2, iconX + key + 1, iconY + 3, color);
-                    g.fill(iconX + 3, iconY + 4, iconX + 6, iconY + 5, color);
+                    client.icons().drawGlyph(g, "erbium:profile/shortcut", left + 5, top + 7, symbol -> color);
                 }
 //? if mc >= 26
                 centeredPlain(g, fitComponent(this, message, getWidth() - inset - 6), left + (getWidth() + inset) / 2, top + 6, color);
@@ -1202,23 +1056,21 @@ final class ErbiumScreen extends Screen {
 //? end
             int left = getX() + 5;
             int top = getY() + 5;
-            boolean reverse = sortMode == SortMode.TEXT_DESC || sortMode == SortMode.MINECRAFT_FIRST;
-            for (int row = 0; row < 3; row++) {
-                int line = top + 1 + row * 4;
-                int length = 3 + (reverse ? row : 2 - row) * 2;
-                g.fill(left, line, left + length, line + 1, ACCENT);
-            }
-            if (sortMode == SortMode.MOD_FIRST || sortMode == SortMode.MINECRAFT_FIRST) {
-                g.fill(left + 9, top + 3, left + 12, top + 8, ACCENT);
-            } else {
-                g.fill(left + 10, top + 1, left + 11, top + 9, ACCENT);
-                int tip = reverse ? top + 1 : top + 8;
-                g.fill(left + 9, tip, left + 12, tip + 1, ACCENT);
-            }
+            String id = switch (sortMode) {
+                case MOD_FIRST -> "erbium:sort/mod_first";
+                case MINECRAFT_FIRST -> "erbium:sort/minecraft_first";
+                case TEXT_ASC -> "erbium:sort/text_asc";
+                case TEXT_DESC -> "erbium:sort/text_desc";
+            };
+            client.icons().drawGlyph(g, id, left, top, symbol -> ACCENT);
         }
     }
 
-    private enum FilterMode { ALL, CONFLICTS, UNBOUND }
+    private enum FilterMode {
+        ALL, CONFLICTS, UNBOUND;
+
+        private final String iconId = "erbium:filter/" + name().toLowerCase(Locale.ROOT);
+    }
 
     private final class FilterButton extends OutlineButton {
         FilterButton(int x) {
@@ -1237,30 +1089,7 @@ final class ErbiumScreen extends Screen {
 //? end
             int left = getX() + 5;
             int top = getY() + 5;
-            switch (filterMode) {
-                case ALL -> {
-                    for (int row = 0; row < 3; row++) {
-                        int line = top + row * 4;
-                        g.fill(left, line, left + 2, line + 2, ACCENT);
-                        g.fill(left + 4, line, left + 12, line + 2, ACCENT);
-                    }
-                }
-                case CONFLICTS -> {
-                    g.fill(left, top + 1, left + 2, top + 3, ACCENT);
-                    g.fill(left + 3, top + 1, left + 8, top + 3, ACCENT);
-                    g.fill(left, top + 7, left + 2, top + 9, ACCENT);
-                    g.fill(left + 3, top + 7, left + 8, top + 9, ACCENT);
-                    g.fill(left + 10, top, left + 12, top + 6, ACCENT);
-                    g.fill(left + 10, top + 8, left + 12, top + 10, ACCENT);
-                }
-                case UNBOUND -> {
-                    g.fill(left + 1, top + 1, left + 11, top + 2, ACCENT);
-                    g.fill(left, top + 2, left + 1, top + 8, ACCENT);
-                    g.fill(left + 11, top + 2, left + 12, top + 8, ACCENT);
-                    g.fill(left + 1, top + 8, left + 11, top + 9, ACCENT);
-                    g.fill(left + 4, top + 5, left + 8, top + 6, ACCENT);
-                }
-            }
+            client.icons().drawGlyph(g, filterMode.iconId, left, top, symbol -> ACCENT);
         }
     }
 
@@ -1289,19 +1118,7 @@ final class ErbiumScreen extends Screen {
             }
             int left = getX() + 5;
             int top = getY() + 6;
-            // 12x8 keyboard frame
-            g.fill(left, top, left + 12, top + 1, ACCENT);
-            g.fill(left, top + 7, left + 12, top + 8, ACCENT);
-            g.fill(left, top + 1, left + 1, top + 7, ACCENT);
-            g.fill(left + 11, top + 1, left + 12, top + 7, ACCENT);
-            // Two rows of key dots
-            for (int col = 0; col < 4; col++) {
-                int kx = left + 2 + col * 2;
-                g.fill(kx, top + 2, kx + 1, top + 3, ACCENT);
-                g.fill(kx, top + 4, kx + 1, top + 5, ACCENT);
-            }
-            // Spacebar
-            g.fill(left + 3, top + 5, left + 9, top + 6, ACCENT);
+            client.icons().drawGlyph(g, "erbium:keyboard", left, top, symbol -> ACCENT);
         }
     }
 
@@ -1323,61 +1140,12 @@ final class ErbiumScreen extends Screen {
             int left = getX() + (getWidth() < 24 ? (getWidth() - 11) / 2 : getWidth() - 16);
             int top = getY() + (getHeight() - 11) / 2;
             int color = (isHovered() || isFocused()) ? ACCENT : INK;
-            g.fill(left + 3, top, left + 8, top + 1, color);
-            g.fill(left + 4, top + 10, left + 8, top + 11, color);
-            g.fill(left + 10, top + 3, left + 11, top + 8, color);
-            g.fill(left + 9, top + 2, left + 10, top + 3, color);
-            g.fill(left + 8, top + 1, left + 9, top + 2, color);
-            g.fill(left + 9, top + 8, left + 10, top + 9, color);
-            g.fill(left + 8, top + 9, left + 9, top + 10, color);
-            g.fill(left + 2, top + 1, left + 3, top + 2, color);
-            g.fill(left + 1, top + 2, left + 2, top + 3, color);
-            g.fill(left, top, left + 1, top + 5, color);
-            g.fill(left, top + 4, left + 5, top + 5, color);
+            client.icons().drawGlyph(g, "erbium:reset", left, top, symbol -> color);
 //? if mc >= 26
             if (getWidth() >= 24) g.text(font, fitText(this, getMessage(), getWidth() - 27), getX() + 8, getY() + 6, color, TEXT_SHADOW);
 //? else
 //?~             if (getWidth() >= 24) g.drawString(font, fitText(this, getMessage(), getWidth() - 27), getX() + 8, getY() + 6, color, TEXT_SHADOW);
 //? end
-        }
-    }
-
-//? if mc >= 26
-    private static void drawCrystal(GuiGraphicsExtractor g, int x, int y) {
-//? else
-//?~     private static void drawCrystal(GuiGraphics g, int x, int y) {
-//? end
-        crystalFace(g, x, y, 0xff9d386d, 20, 0, 24, 4, 24, 22, 20, 26, 13, 26, 10, 23, 10, 11, 1, 11, 0, 8, 0, 4, 3, 0);
-        crystalFace(g, x, y, 0xfffff3fa, 3, 0, 20, 0, 17, 5, 5, 5);
-        crystalFace(g, x, y, 0xfff3b1d4, 0, 4, 3, 0, 5, 5, 1, 11, 0, 8);
-        crystalFace(g, x, y, 0xffffcde5, 5, 5, 17, 5, 13, 11, 1, 11);
-        crystalFace(g, x, y, 0xffffebf6, 17, 5, 17, 20, 10, 23, 10, 11, 13, 11);
-        crystalFace(g, x, y, 0xffdc75ad, 20, 0, 24, 4, 24, 22, 17, 20, 17, 5);
-        crystalFace(g, x, y, 0xffed98c4, 10, 23, 17, 20, 24, 22, 20, 26, 13, 26);
-        int arrow = 0xffd55f9c;
-        g.fill(x + 15, y + 9, x + 16, y + 17, arrow);
-        g.fill(x + 12, y + 16, x + 16, y + 17, arrow);
-        g.fill(x + 12, y + 15, x + 13, y + 18, arrow);
-        g.fill(x + 13, y + 14, x + 14, y + 15, arrow);
-        g.fill(x + 13, y + 18, x + 14, y + 19, arrow);
-    }
-
-//? if mc >= 26
-    private static void crystalFace(GuiGraphicsExtractor g, int x, int y, int color, int... points) {
-//? else
-//?~     private static void crystalFace(GuiGraphics g, int x, int y, int color, int... points) {
-//? end
-        for (int row = 0; row < 26; row++) {
-            double scanY = row + 0.5;
-            double left = Double.POSITIVE_INFINITY, right = Double.NEGATIVE_INFINITY;
-            for (int i = 0, j = points.length - 2; i < points.length; j = i, i += 2) {
-                int a = points[j + 1], b = points[i + 1];
-                if ((a > scanY) == (b > scanY)) continue;
-                double edge = points[j] + (scanY - a) * (points[i] - points[j]) / (b - a);
-                left = Math.min(left, edge);
-                right = Math.max(right, edge);
-            }
-            if (left < right) g.fill(x + (int) Math.round(left), y + row, x + (int) Math.round(right), y + row + 1, color);
         }
     }
 
@@ -1952,9 +1720,14 @@ final class ErbiumScreen extends Screen {
 //? else
 //?~             @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
 //? end
-                if (ACTIVE_THEME.replacesLogo()) ACTIVE_THEME.drawCustomLogo(g, getX(), getY());
-                else drawCrystal(g, getX(), getY());
-                ACTIVE_THEME.drawLogoOverlay(g, getX(), getY());
+                if (ACTIVE_THEME.replacesLogo()) {
+                    client.icons().drawThemeLogo(g, ACTIVE_THEME, getX(), getY());
+                } else {
+                    ErbiumIcons.draw(g, client.icons().loaded("erbium:crystal"), ACTIVE_THEME, getX(), getY(), 26);
+                }
+                if (ACTIVE_THEME.id().equals("christmas_annual")) {
+                    ErbiumIcons.draw(g, client.icons().loaded("erbium:christmas_hat"), ACTIVE_THEME, getX() - 2, getY() - 6, 22);
+                }
             }
         });
         setThemedTooltip(logoButton, label("open_settings"));
@@ -1966,14 +1739,7 @@ final class ErbiumScreen extends Screen {
 //?~             @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
 //? end
                 int color = page == Page.ABOUT || isHovered() || isFocused() ? ACCENT : INK;
-                for (int row = 0; row < ABOUT_ICON.length; row++) {
-                    for (int col = 0; col < ABOUT_ICON[row].length(); col++) {
-                        if (ABOUT_ICON[row].charAt(col) == 'X') {
-                            g.fill(getX() + 2 + col, getY() + 2 + row,
-                                getX() + 3 + col, getY() + 3 + row, color);
-                        }
-                    }
-                }
+                client.icons().drawGlyph(g, "erbium:about", getX() + 2, getY() + 2, symbol -> color);
             }
         });
         setThemedTooltip(aboutButton, label("tab.about"));
@@ -2834,31 +2600,21 @@ final class ErbiumScreen extends Screen {
             g.fill(getX() + width - 1, getY() + 1, getX() + width, getY() + height - 1, border);
             if (selected) g.fill(getX() + 1, getY() + height - 2, getX() + width - 1, getY() + height - 1, ACCENT);
             int color = !active ? MUTED : selected || isHovered() || isFocused() ? ACCENT : INK;
-            int iconX = getX() + (width - tab.icon[0].length()) / 2;
-            int iconY = getY() + (height - tab.icon.length) / 2;
-            for (int row = 0; row < tab.icon.length; row++) {
-                String pixels = tab.icon[row];
-                for (int col = 0; col < pixels.length(); col++) {
-                    if (pixels.charAt(col) == 'X') g.fill(iconX + col, iconY + row, iconX + col + 1, iconY + row + 1, color);
-                }
+            var icon = client.icons().loaded(tab.iconId);
+            if (icon != null) {
+                int iconX = getX() + (width - icon.width()) / 2;
+                int iconY = getY() + (height - icon.height()) / 2;
+                client.icons().drawGlyph(g, tab.iconId, iconX, iconY, symbol -> color);
             }
         }
     }
 
 //? if mc >= 26
-    private static void drawFoldArrow(GuiGraphicsExtractor g, int x, int y, boolean collapsed, int color) {
+    private void drawFoldArrow(GuiGraphicsExtractor g, int x, int y, boolean collapsed, int color) {
 //? else
-//?~     private static void drawFoldArrow(GuiGraphics g, int x, int y, boolean collapsed, int color) {
+//?~     private void drawFoldArrow(GuiGraphics g, int x, int y, boolean collapsed, int color) {
 //? end
-        if (collapsed) {
-            for (int col = 0; col < 5; col++) {
-                g.fill(x + 2 + col, y + col, x + 3 + col, y + 9 - col, color);
-            }
-        } else {
-            for (int row = 0; row < 5; row++) {
-                g.fill(x + row, y + 2 + row, x + 9 - row, y + 3 + row, color);
-            }
-        }
+        client.icons().drawGlyph(g, collapsed ? "erbium:fold_right" : "erbium:fold_down", x, y, symbol -> color);
     }
 
     private final class CollapsibleButton extends ThemedButton {
@@ -2906,7 +2662,7 @@ final class ErbiumScreen extends Screen {
             g.fill(getX(), getY() + height - 1, getX() + width, getY() + height, border);
             g.fill(getX(), getY() + 1, getX() + 1, getY() + height - 1, border);
             g.fill(getX() + width - 1, getY() + 1, getX() + width, getY() + height - 1, border);
-            drawCrystal(g, getX() + 10, getY() + 8);
+            ErbiumIcons.draw(g, client.icons().loaded("erbium:crystal"), ACTIVE_THEME, getX() + 10, getY() + 8, 26);
 //? if mc >= 1.21.6
             g.pose().pushMatrix().translate(getX() + 40, getY() + 6).scale(1.5f, 1.5f);
 //? else
@@ -2992,7 +2748,11 @@ final class ErbiumScreen extends Screen {
         return -1;
     }
 
-    private enum ProfileFooterIcon { ADD, IMPORT, LOCATE, REFRESH }
+    private enum ProfileFooterIcon {
+        ADD, IMPORT, LOCATE, REFRESH;
+
+        private final String id = "erbium:profile/" + name().toLowerCase(Locale.ROOT);
+    }
 
     private final class ProfileFooterButton extends ThemedButton {
         private final ProfileFooterIcon icon;
@@ -3012,41 +2772,7 @@ final class ErbiumScreen extends Screen {
             drawSettingsFrame(g, this);
             int x = getX() + 4, y = getY() + 4;
             int color = isHovered() || isFocused() ? ACCENT : INK;
-            if (icon == ProfileFooterIcon.ADD) {
-                g.fill(x + 1, y + 5, x + 11, y + 7, color);
-                g.fill(x + 5, y + 1, x + 7, y + 11, color);
-                return;
-            }
-            if (icon == ProfileFooterIcon.IMPORT) {
-                g.fill(x + 5, y, x + 7, y + 6, color);
-                for (int row = 0; row < 3; row++) {
-                    g.fill(x + 3 + row, y + 4 + row, x + 9 - row, y + 5 + row, color);
-                }
-                g.fill(x + 1, y + 10, x + 11, y + 11, color);
-                g.fill(x + 1, y + 8, x + 2, y + 10, color);
-                g.fill(x + 10, y + 8, x + 11, y + 10, color);
-                return;
-            }
-            if (icon == ProfileFooterIcon.LOCATE) {
-                g.fill(x + 3, y + 2, x + 9, y + 3, color);
-                g.fill(x + 3, y + 9, x + 9, y + 10, color);
-                g.fill(x + 2, y + 3, x + 3, y + 9, color);
-                g.fill(x + 9, y + 3, x + 10, y + 9, color);
-                g.fill(x + 5, y, x + 7, y + 2, color);
-                g.fill(x + 5, y + 10, x + 7, y + 12, color);
-                g.fill(x, y + 5, x + 2, y + 7, color);
-                g.fill(x + 10, y + 5, x + 12, y + 7, color);
-                g.fill(x + 5, y + 5, x + 7, y + 7, color);
-                return;
-            }
-            g.fill(x + 3, y + 1, x + 9, y + 2, color);
-            g.fill(x + 9, y + 2, x + 10, y + 6, color);
-            g.fill(x + 3, y + 10, x + 9, y + 11, color);
-            g.fill(x + 2, y + 6, x + 3, y + 10, color);
-            for (int row = 0; row < 3; row++) {
-                g.fill(x + 7 + row, y + 5 + row, x + 12 - row, y + 6 + row, color);
-                g.fill(x + row, y + 6 - row, x + 5 - row, y + 7 - row, color);
-            }
+            client.icons().drawGlyph(g, icon.id, x, y, symbol -> color);
         }
     }
 
@@ -3208,19 +2934,7 @@ final class ErbiumScreen extends Screen {
         ProfileIcon icon = card.icon();
         switch (icon.type()) {
             case "empty" -> { }
-            case "pixel" -> {
-                var frame = icon.pixels().get(state);
-                int size = Math.max(frame.width(), frame.rows().size());
-                int w = Math.max(1, frame.width() * 18 / size);
-                int h = Math.max(1, frame.rows().size() * 18 / size);
-                for (int py = 0; py < h; py++) {
-                    String row = frame.rows().get(py * frame.rows().size() / h);
-                    for (int px = 0; px < w; px++) {
-                        char pixel = row.charAt(px * frame.width() / w);
-                        if (pixel != '.') g.fill(x + px, y + py, x + px + 1, y + py + 1, frame.color(pixel, theme));
-                    }
-                }
-            }
+            case "pixel" -> ErbiumIcons.drawProfileFrame(g, icon.pixels().get(state), x, y, theme);
             case "text" -> {
                 var text = Component.empty();
                 for (var glyph : icon.text()) {
@@ -3238,26 +2952,9 @@ final class ErbiumScreen extends Screen {
 //? end
             }
             default -> {
-                if (card.isUser()) {
-                    g.fill(x + 5, y + 1, x + 11, y + 7, theme);
-                    g.fill(x + 3, y + 9, x + 13, y + 11, theme);
-                    g.fill(x + 1, y + 11, x + 15, y + 15, theme);
-                } else if (card.isDefault()) {
-                    g.fill(x + 2, y + 1, x + 12, y + 2, theme);
-                    g.fill(x + 2, y + 2, x + 3, y + 16, theme);
-                    g.fill(x + 12, y + 2, x + 13, y + 16, theme);
-                    g.fill(x + 2, y + 15, x + 12, y + 16, theme);
-                    g.fill(x + 5, y + 5, x + 10, y + 6, theme);
-                    g.fill(x + 5, y + 8, x + 10, y + 9, theme);
-                    g.fill(x + 5, y + 11, x + 8, y + 12, theme);
-                } else {
-                    g.fill(x, y + 3, x + 16, y + 4, theme);
-                    g.fill(x, y + 4, x + 1, y + 13, theme);
-                    g.fill(x + 15, y + 4, x + 16, y + 13, theme);
-                    g.fill(x, y + 13, x + 16, y + 14, theme);
-                    for (int key = 3; key <= 11; key += 4) g.fill(x + key, y + 6, x + key + 2, y + 8, theme);
-                    g.fill(x + 4, y + 10, x + 12, y + 11, theme);
-                }
+                String id = card.isUser() ? "erbium:profile/user"
+                    : card.isDefault() ? "erbium:profile/default" : "erbium:profile/keyboard";
+                client.icons().drawGlyph(g, id, x, y, symbol -> theme);
             }
         }
     }
@@ -3809,6 +3506,13 @@ final class ErbiumScreen extends Screen {
 //? end
         ErbiumIcons.draw(g, client.icons().loaded(id), ACTIVE_THEME, x, y, 16);
     }
+//? if mc >= 26
+    private void drawShareIcon(GuiGraphicsExtractor g, int x, int y, int color) {
+//? else
+//?~     private void drawShareIcon(GuiGraphics g, int x, int y, int color) {
+//? end
+        client.icons().drawGlyph(g, "erbium:share", x, y, symbol -> color);
+    }
 
     private SourceBadge sourceBadgeFor(ClientErbium.Row row) {
         if (row.ref().startsWith("external:")) return SourceBadge.ERBIUM;
@@ -3853,18 +3557,7 @@ final class ErbiumScreen extends Screen {
                 int left = getX() + 6;
                 int top = getY() + 5;
                 int color = (isHovered() || isFocused()) ? ACCENT : INK;
-                if (check) {
-                    for (int i = 0; i < 4; i++) g.fill(left + i, top + 5 + i, left + i + 2, top + 7 + i, color);
-                    for (int i = 0; i < 7; i++) g.fill(left + 3 + i, top + 8 - i, left + 5 + i, top + 10 - i, color);
-                } else {
-                    g.fill(left + 6, top, left + 11, top + 1, color);
-                    g.fill(left + 10, top, left + 11, top + 10, color);
-                    g.fill(left + 6, top + 9, left + 11, top + 10, color);
-                    g.fill(left + 1, top + 4, left + 8, top + 6, color);
-                    for (int i = 0; i < 3; i++) {
-                        g.fill(left + i, top + 4 - i, left + i + 1, top + 6 + i, color);
-                    }
-                }
+                client.icons().drawGlyph(g, check ? "erbium:confirm" : "erbium:enter", left, top, symbol -> color);
             }
         };
     }
@@ -4040,8 +3733,7 @@ final class ErbiumScreen extends Screen {
                 int color = hot ? ACCENT : MUTED;
                 int px = getX() + 3;
                 int py = getY() + 7;
-                g.fill(px + 2, py, px + 3, py + 5, color);
-                g.fill(px, py + 2, px + 5, py + 3, color);
+                client.icons().drawGlyph(g, "erbium:plus_small", px, py, symbol -> color);
             }
         };
         setThemedTooltip(btn, label("unified.add_sub_binding"));
@@ -4069,8 +3761,7 @@ final class ErbiumScreen extends Screen {
                 int color = hot ? ACCENT : MUTED;
                 int px = getX() + 3;
                 int py = getY() + 7;
-                g.fill(px + 2, py, px + 3, py + 5, color);
-                g.fill(px, py + 2, px + 5, py + 3, color);
+                client.icons().drawGlyph(g, "erbium:plus_small", px, py, symbol -> color);
             }
         };
         setThemedTooltip(btn, label("ipn.add_binding"));
@@ -4157,8 +3848,7 @@ final class ErbiumScreen extends Screen {
                 int color = hot ? ACCENT : MUTED;
                 int px = getX() + 3;
                 int py = getY() + 7;
-                g.fill(px + 2, py, px + 3, py + 5, color);
-                g.fill(px, py + 2, px + 5, py + 3, color);
+                client.icons().drawGlyph(g, "erbium:plus_small", px, py, symbol -> color);
             }
         };
         setThemedTooltip(btn, label("emi.add_binding"));
@@ -4232,19 +3922,11 @@ final class ErbiumScreen extends Screen {
     }
 
 //? if mc >= 26
-    private static void drawSmallFoldArrow(GuiGraphicsExtractor g, int x, int y, boolean collapsed, int color) {
+    private void drawSmallFoldArrow(GuiGraphicsExtractor g, int x, int y, boolean collapsed, int color) {
 //? else
-//?~     private static void drawSmallFoldArrow(GuiGraphics g, int x, int y, boolean collapsed, int color) {
+//?~     private void drawSmallFoldArrow(GuiGraphics g, int x, int y, boolean collapsed, int color) {
 //? end
-        if (collapsed) {
-            for (int col = 0; col < 3; col++) {
-                g.fill(x + col, y + col, x + col + 1, y + 5 - col, color);
-            }
-        } else {
-            for (int row = 0; row < 3; row++) {
-                g.fill(x + row, y + 1 + row, x + 5 - row, y + 2 + row, color);
-            }
-        }
+        client.icons().drawGlyph(g, collapsed ? "erbium:fold_small_right" : "erbium:fold_small_down", x, y, symbol -> color);
     }
 
     private static int subParentKeyX(ClientErbium.Row parent, int left, int right) {
@@ -8108,36 +7790,11 @@ final class ErbiumScreen extends Screen {
             int cy = top + getHeight() / 2;
             var icon = summary.spec().icon();
             if (icon == VisualKeyboardLayout.Icon.WIN11) {
-                int ix = cx - 3;
-                int iy = cy - 3;
-                g.fill(ix, iy, ix + 3, iy + 3, textColor);
-                g.fill(ix + 4, iy, ix + 7, iy + 3, textColor);
-                g.fill(ix, iy + 4, ix + 3, iy + 7, textColor);
-                g.fill(ix + 4, iy + 4, ix + 7, iy + 7, textColor);
+                client.icons().drawGlyph(g, "erbium:key/windows", cx - 3, cy - 3, symbol -> textColor);
             } else if (icon == VisualKeyboardLayout.Icon.COMMAND) {
-                // 9x9 Command (⌘) icon
-                g.fill(cx - 2, cy - 4, cx - 1, cy + 5, textColor);
-                g.fill(cx + 2, cy - 4, cx + 3, cy + 5, textColor);
-                g.fill(cx - 4, cy - 2, cx + 5, cy - 1, textColor);
-                g.fill(cx - 4, cy + 2, cx + 5, cy + 3, textColor);
-                g.fill(cx - 4, cy - 4, cx - 2, cy - 3, textColor);
-                g.fill(cx - 4, cy - 4, cx - 3, cy - 2, textColor);
-                g.fill(cx + 3, cy - 4, cx + 5, cy - 3, textColor);
-                g.fill(cx + 4, cy - 4, cx + 5, cy - 2, textColor);
-                g.fill(cx - 4, cy + 4, cx - 2, cy + 5, textColor);
-                g.fill(cx - 4, cy + 3, cx - 3, cy + 5, textColor);
-                g.fill(cx + 3, cy + 4, cx + 5, cy + 5, textColor);
-                g.fill(cx + 4, cy + 3, cx + 5, cy + 5, textColor);
+                client.icons().drawGlyph(g, "erbium:key/command", cx - 4, cy - 4, symbol -> textColor);
             } else if (icon == VisualKeyboardLayout.Icon.MENU) {
-                int ix = cx - 4;
-                int iy = cy - 4;
-                g.fill(ix, iy, ix + 9, iy + 1, textColor);
-                g.fill(ix, iy + 8, ix + 9, iy + 9, textColor);
-                g.fill(ix, iy + 1, ix + 1, iy + 8, textColor);
-                g.fill(ix + 8, iy + 1, ix + 9, iy + 8, textColor);
-                g.fill(ix + 2, iy + 2, ix + 7, iy + 3, textColor);
-                g.fill(ix + 2, iy + 4, ix + 7, iy + 5, textColor);
-                g.fill(ix + 2, iy + 6, ix + 7, iy + 7, textColor);
+                client.icons().drawGlyph(g, "erbium:key/menu", cx - 4, cy - 4, symbol -> textColor);
             } else {
                 String label = fitText(getMessage(), Math.max(4, getWidth() - 4));
                 int tx = left + (getWidth() - font.width(label) + 1) / 2;
@@ -8154,22 +7811,6 @@ final class ErbiumScreen extends Screen {
             }
         }
     }
-
-    private static final String[] PIXEL_STAR = {
-        "..X..",
-        ".XXX.",
-        "XXXXX",
-        ".XXX.",
-        ".X.X."
-    };
-
-    private static final String[] PIXEL_DIAMOND = {
-        "..X..",
-        ".XOX.",
-        "XOOOX",
-        ".XXX.",
-        "..X.."
-    };
 
     private void buildThemesTab(int left, int top, int width) {
         int y = top + 20;
@@ -8205,31 +7846,20 @@ final class ErbiumScreen extends Screen {
     }
 
 //? if mc >= 26
-    private static void drawPixelStar(GuiGraphicsExtractor g, int x, int y, int color) {
+    private void drawPixelStar(GuiGraphicsExtractor g, int x, int y, int color) {
 //? else
-//?~     private static void drawPixelStar(GuiGraphics g, int x, int y, int color) {
+//?~     private void drawPixelStar(GuiGraphics g, int x, int y, int color) {
 //? end
-        for (int row = 0; row < PIXEL_STAR.length; row++) {
-            String line = PIXEL_STAR[row];
-            for (int col = 0; col < line.length(); col++) {
-                if (line.charAt(col) == 'X') g.fill(x + col, y + row, x + col + 1, y + row + 1, color);
-            }
-        }
+        client.icons().drawGlyph(g, "erbium:rarity_star", x, y, symbol -> color);
     }
 
 //? if mc >= 26
-    private static void drawPixelDiamond(GuiGraphicsExtractor g, int x, int y, int rimColor, int coreColor) {
+    private void drawPixelDiamond(GuiGraphicsExtractor g, int x, int y, int rimColor, int coreColor) {
 //? else
-//?~     private static void drawPixelDiamond(GuiGraphics g, int x, int y, int rimColor, int coreColor) {
+//?~     private void drawPixelDiamond(GuiGraphics g, int x, int y, int rimColor, int coreColor) {
 //? end
-        for (int row = 0; row < PIXEL_DIAMOND.length; row++) {
-            String line = PIXEL_DIAMOND[row];
-            for (int col = 0; col < line.length(); col++) {
-                char c = line.charAt(col);
-                if (c == 'X') g.fill(x + col, y + row, x + col + 1, y + row + 1, rimColor);
-                else if (c == 'O') g.fill(x + col, y + row, x + col + 1, y + row + 1, coreColor);
-            }
-        }
+        client.icons().drawGlyph(g, "erbium:rarity_diamond", x, y,
+            symbol -> symbol == 'O' ? coreColor : rimColor);
     }
 
     private static int pearlIridescentRgb(double phase) {
@@ -8538,7 +8168,7 @@ final class ErbiumScreen extends Screen {
                 } else if ("MaLiLib".equals(sec.externalProvider())) {
                     drawBuiltinIcon(g, "erbium:malilib", x, y);
                 } else {
-                    SidebarButton.drawShareIcon(g, x, y, ACCENT);
+                    drawShareIcon(g, x, y, ACCENT);
                 }
                 return true;
             }
