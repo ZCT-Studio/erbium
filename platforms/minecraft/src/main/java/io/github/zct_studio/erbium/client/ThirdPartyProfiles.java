@@ -128,6 +128,14 @@ final class ThirdPartyProfiles {
             } catch (RuntimeException ignored) {
             }
         }
+        if (row.malilib() != null && resetValues().containsKey(row.ref())) {
+            Binding base = resetValues().get(row.ref());
+            if (!Objects.equals(row.shortcut(), row.defaults())) return true;
+            if (!base.settings().isEmpty() && !encodeMaLiLib(row.malilib().settings()).equals(base.settings())) return true;
+            if (row.malilib().hasToggle() && !base.toggle().isEmpty()
+                && row.malilib().toggled() != Boolean.parseBoolean(base.toggle())) return true;
+            return false;
+        }
         return resetValues().containsKey(row.ref())
             ? !Objects.equals(row.shortcut(), row.defaults()) : row.differsFromDefaults(false);
     }
