@@ -98,6 +98,7 @@ final class ErbiumScreen extends Screen {
     private static final int ABOUT_FOOTER = 18;
     private static final int PROFILE_CARD_HEIGHT = 62;
     private static final int PROFILE_CARD_GAP = 6;
+    private static final int PROFILE_CARD_MIN_WIDTH = 186;
     private static final int TITLE_X = 36;
     private static final int VERSION_Y = 27;
     private static final int ROW = 25;
@@ -1536,6 +1537,13 @@ final class ErbiumScreen extends Screen {
     private int bodyHeight;
     private int contentEnd;
     private ClientErbium.Row wheelIconRow;
+    private ProfileLibrary.Card profileIconCard;
+    private boolean closingProfileMenu;
+    private String dragCandidateProfileId;
+    private String draggingProfileId;
+    private double dragStartX, dragStartY, dragMouseX, dragMouseY;
+    private int dragTargetIndex = -1;
+    private int dragGridLeft, dragGridTop, dragCardW, dragColumns;
     private int wheelIconPage;
     private final Map<String, BindingConflict> subConflicts = new HashMap<>();
     private final Set<String> expandedSubBindings = new LinkedHashSet<>();
@@ -1561,6 +1569,13 @@ final class ErbiumScreen extends Screen {
 
     ErbiumScreen(ClientErbium client, Screen parent, KeyBindsScreen vanilla) {
         this(client, parent, vanilla, false);
+    }
+
+    static ErbiumScreen openProfiles(ClientErbium client, Screen parent) {
+        var screen = new ErbiumScreen(client, parent, null, false);
+        screen.page = Page.SETTINGS;
+        screen.settingsTab = SettingsTab.PROFILES;
+        return screen;
     }
 
     ErbiumScreen(ClientErbium client, Screen parent, KeyBindsScreen vanilla, boolean serverReview) {
@@ -1823,6 +1838,7 @@ final class ErbiumScreen extends Screen {
         Comparator<String> text = String.CASE_INSENSITIVE_ORDER;
         if (sortMode == SortMode.TEXT_DESC) text = text.reversed();
         var byText = Comparator.comparing(ClientErbium.Row::category, text)
+            .thenComparing((ClientErbium.Row row) -> !ClientErbium.isProfileWheel(row.ref()))
             .thenComparing(ClientErbium.Row::name, text);
         return switch (sortMode) {
             case MOD_FIRST -> Comparator.comparing(this::isMinecraftBinding).thenComparing(byText);
@@ -2778,7 +2794,7 @@ final class ErbiumScreen extends Screen {
     }
 
     private int profileColumns(int available) {
-        return Math.max(1, (available + PROFILE_CARD_GAP) / (118 + PROFILE_CARD_GAP));
+        return Math.max(1, (available + PROFILE_CARD_GAP) / (PROFILE_CARD_MIN_WIDTH + PROFILE_CARD_GAP));
     }
 
     private List<ProfileLibrary.Card> visibleProfileCards() {
@@ -2818,6 +2834,19 @@ final class ErbiumScreen extends Screen {
         }
     }
 
+    private void syncAfterProfileEdit() {
+        refreshProfileCards();
+        allRows = client.rows();
+        buildPane();
+    }
+
+    private boolean hasProfileIcon(ProfileLibrary.Card card) {
+        if (card.iconId() != null && !card.iconId().isBlank() && client.icons().get(card.iconId()) != null) return true;
+        String type = card.icon().type();
+        if ("pixel".equals(type) || "text".equals(type)) return true;
+        return card.isUser() || card.isDefault();
+    }
+
     boolean acceptsProfileShortcuts() {
         return !serverReview && !isCapturing() && !popupOpen()
             && !(getFocused() instanceof EditBox box && box.canConsumeInput());
@@ -2848,19 +2877,41 @@ final class ErbiumScreen extends Screen {
         int columns = profileColumns(available);
         int cardWidth = Math.max(48, (available - (columns - 1) * PROFILE_CARD_GAP) / columns);
         int step = PROFILE_CARD_HEIGHT + PROFILE_CARD_GAP;
+        dragGridLeft = left;
+        dragGridTop = top;
+        dragCardW = cardWidth;
+        dragColumns = columns;
         List<ProfileLibrary.Card> shown = visibleProfileCards();
         for (int i = 0; i < shown.size(); i++) {
             int x = left + i % columns * (cardWidth + PROFILE_CARD_GAP);
             int y = top + i / columns * step;
             if (!visible(y, PROFILE_CARD_HEIGHT)) continue;
             var card = shown.get(i);
-            var tile = new ProfileTile(card, x, y, cardWidth);
+            var tile = new ProfileTile(card, i, x, y, cardWidth);
             addWidget(tile);
             paneWidgets.add(tile);
-            var menu = new OutlineButton(Component.literal("…"), x + cardWidth - 22, y + 3, 18, ButtonStyle.STANDARD, () -> {
+            var menu = new ThemedButton(x + cardWidth - 22, y + 3, 18, 18, Component.empty(), ignored -> {
                 profileMenu = card;
+                profileIconCard = null;
                 buildPopup();
-            });
+            }, s -> s.get()) {
+//? if mc >= 26
+                @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float delta) {
+//? else
+//?~                 @Override protected void drawThemedContents(GuiGraphics g, int mx, int my, float delta) {
+//? end
+                    int bx = getX(), by = getY(), br = bx + getWidth(), bb = by + getHeight();
+                    boolean hot = isHovered() || isFocused();
+                    g.fill(bx, by, br, bb, hot ? BUTTON_HOVER : SURFACE);
+                    int bc = hot ? ACCENT : BORDER;
+                    g.fill(bx, by, br, by + 1, bc);
+                    g.fill(bx, bb - 1, br, bb, bc);
+                    g.fill(bx, by + 1, bx + 1, bb - 1, bc);
+                    g.fill(br - 1, by + 1, br, bb - 1, bc);
+                    int col = hot ? ACCENT : INK;
+                    client.icons().drawGlyph(g, "erbium:advanced", bx + 3, by + 4, symbol -> symbol == 'B' ? BORDER : col);
+                }
+            };
             setThemedTooltip(menu, label("profiles.actions"));
             addWidget(menu);
             paneWidgets.add(0, menu);
@@ -2890,30 +2941,85 @@ final class ErbiumScreen extends Screen {
 
     private final class ProfileTile extends ThemedButton {
         private final ProfileLibrary.Card card;
+        private final int index;
 
-        ProfileTile(ProfileLibrary.Card card, int x, int y, int width) {
+        ProfileTile(ProfileLibrary.Card card, int index, int x, int y, int width) {
             super(x, y, width, PROFILE_CARD_HEIGHT, Component.literal(card.name()), ignored -> {
-                pressedProfile = card.id();
-                ErbiumScreen.this.setFocused(null);
-                switchProfile(card);
+                if (card.isBuiltIn() || !profileQuery.isBlank() || card.id().equals(namingProfile)) {
+                    pressedProfile = card.id();
+                    ErbiumScreen.this.setFocused(null);
+                    switchProfile(card);
+                }
             }, narration -> narration.get());
             this.card = card;
+            this.index = index;
         }
+
+//? if mc >= 1.21.9
+        @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+            if (!card.isBuiltIn() && profileQuery.isBlank() && !card.id().equals(namingProfile)
+                    && isMouseOver(event.x(), event.y())
+                    && "key.mouse.left".equals(InputConstants.Type.MOUSE.getOrCreate(event.button()).getName())) {
+                playDownSound(minecraft.getSoundManager());
+                ErbiumScreen.this.setFocused(null);
+                pressedProfile = card.id();
+                dragCandidateProfileId = card.id();
+                draggingProfileId = null;
+                dragStartX = dragMouseX = event.x();
+                dragStartY = dragMouseY = event.y();
+                dragTargetIndex = index;
+                return true;
+            }
+            return super.mouseClicked(event, doubleClick);
+        }
+//? else
+//?~         @Override public boolean mouseClicked(double mouseX, double mouseY, int button) {
+//?~             if (!card.isBuiltIn() && profileQuery.isBlank() && !card.id().equals(namingProfile)
+//?~                     && isMouseOver(mouseX, mouseY)
+//?~                     && "key.mouse.left".equals(InputConstants.Type.MOUSE.getOrCreate(button).getName())) {
+//?~                 playDownSound(minecraft.getSoundManager());
+//?~                 ErbiumScreen.this.setFocused(null);
+//?~                 pressedProfile = card.id();
+//?~                 dragCandidateProfileId = card.id();
+//?~                 draggingProfileId = null;
+//?~                 dragStartX = dragMouseX = mouseX;
+//?~                 dragStartY = dragMouseY = mouseY;
+//?~                 dragTargetIndex = index;
+//?~                 return true;
+//?~             }
+//?~             return super.mouseClicked(mouseX, mouseY, button);
+//?~         }
+//? end
 
 //? if mc >= 26
         @Override protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
 //? else
 //?~         @Override protected void drawThemedContents(GuiGraphics g, int mouseX, int mouseY, float delta) {
 //? end
+            int x = getX(), y = getY(), r = x + getWidth(), b = y + getHeight();
+            if (card.id().equals(draggingProfileId)) {
+                g.fill(x, y, r, b, SURFACE);
+                g.fill(x, y, r, y + 1, BORDER);
+                g.fill(x, b - 1, r, b, BORDER);
+                g.fill(x, y + 1, x + 1, b - 1, BORDER);
+                g.fill(r - 1, y + 1, r, b - 1, BORDER);
+                return;
+            }
             drawSettingsFrame(g, this);
-            int x = getX(), y = getY();
             boolean current = card.id().equals(client.activeProfile());
-            if (current) g.fill(x + 1, y + 1, x + 3, y + getHeight() - 1, ACCENT);
+            if (current) g.fill(x + 1, y + 1, x + 3, b - 1, ACCENT);
+            if (draggingProfileId != null && !card.isBuiltIn() && index == dragTargetIndex) {
+                g.fill(x, y, r, y + 2, ACCENT);
+                g.fill(x, b - 2, r, b, ACCENT);
+                g.fill(x, y + 2, x + 2, b - 2, ACCENT);
+                g.fill(r - 2, y + 2, r, b - 2, ACCENT);
+            }
             ProfileIcon.State state = card.id().equals(pressedProfile) && isHovered() ? ProfileIcon.State.PRESSED
                 : isHovered() ? ProfileIcon.State.HOVERED : ProfileIcon.State.NORMAL;
-            drawProfileIcon(g, card, x + 7, y + 8, state);
-            int textX = x + 29;
-            int nameWidth = Math.max(8, getWidth() - 54);
+            boolean showIcon = hasProfileIcon(card);
+            if (showIcon) drawProfileIcon(g, card, x + 7, y + 8, state);
+            int textX = showIcon ? x + 29 : x + 7;
+            int nameWidth = Math.max(8, getWidth() - (showIcon ? 54 : 32));
 //? if mc >= 26
             if (!card.id().equals(namingProfile)) g.text(font, fitText(this, getMessage(), nameWidth), textX, y + 10, INK, TEXT_SHADOW);
             g.text(font, fitText(this, profileNote(card), getWidth() - 14), x + 7, y + 29, MUTED, TEXT_SHADOW);
@@ -2932,6 +3038,13 @@ final class ErbiumScreen extends Screen {
 //?~     private void drawProfileIcon(GuiGraphics g, ProfileLibrary.Card card, int x, int y, ProfileIcon.State state) {
 //? end
         int theme = state == ProfileIcon.State.PRESSED ? ACCENT : INK;
+        if (card.iconId() != null && !card.iconId().isBlank()) {
+            ErbiumIcons.Icon chosen = client.icons().get(card.iconId());
+            if (chosen != null) {
+                ErbiumIcons.draw(g, chosen, ACTIVE_THEME, x, y, 16);
+                return;
+            }
+        }
         ProfileIcon icon = card.icon();
         switch (icon.type()) {
             case "empty" -> { }
@@ -2953,9 +3066,8 @@ final class ErbiumScreen extends Screen {
 //? end
             }
             default -> {
-                String id = card.isUser() ? "erbium:profile/user"
-                    : card.isDefault() ? "erbium:profile/default" : "erbium:profile/keyboard";
-                client.icons().drawGlyph(g, id, x, y, symbol -> theme);
+                if (card.isUser()) client.icons().drawPlayerHead(g, ACTIVE_THEME, x, y, 16, theme);
+                else if (card.isDefault()) client.icons().drawGlyph(g, "erbium:profile/default", x, y, symbol -> theme);
             }
         }
     }
@@ -3029,50 +3141,463 @@ final class ErbiumScreen extends Screen {
 
     private void buildProfileMenu() {
         var card = profileMenu;
-        layoutProfileDialog(194, card.isDefault() ? 132 : card.isUser() ? 108 : 204);
-        int y = popupY + 32;
-        if (card.isDefault()) {
-            addProfilePopupAction(label("profiles.sync_user"), y, () ->
-                confirmProfileAction(label("profiles.sync_user"), label("profiles.confirm_sync_user"), client::syncDefaultToUser));
-            y += 24;
+        for (var refreshed : profileCards) {
+            if (refreshed.id().equals(card.id())) {
+                card = refreshed;
+                profileMenu = refreshed;
+                break;
+            }
         }
-        addProfilePopupAction(label(card.isDefault() ? "profiles.reset_builtin" : "profiles.reset_default"), y, () ->
-            confirmProfileAction(label(card.isDefault() ? "profiles.reset_builtin" : "profiles.reset_default"),
-                card.isDefault() ? label("profiles.confirm_reset_builtin") : label("profiles.confirm_reset_default", card.name()),
-                () -> client.resetProfileToDefaults(card)));
-        y += 24;
-        if (!card.isBuiltIn()) {
-            addProfilePopupAction(label("delete"), y, () -> {
-                closePopup();
-                showConfirmation(label("delete"), label("profiles.confirm_delete", card.name()),
-                    Component.translatable("gui.yes"), Component.translatable("gui.cancel"), confirmed -> {
-                        if (confirmed) editProfiles(() -> {
-                            if (card.id().equals(client.activeProfile())) client.activateProfile(profileCards.get(0));
-                            client.profiles.delete(card, ClientErbium.profileShortcutRef(card));
-                        });
-                    });
+        final var activeCard = card;
+        popupW = Math.max(220, Math.min(width - 12, 524));
+        popupH = Math.max(168, Math.min(height - 12, 316));
+        popupX = Math.max(4, (width - popupW) / 2);
+        popupY = Math.max(4, (height - popupH) / 2);
+
+        int closeX = popupX + popupW - 24;
+        var close = new PopupCloseButton(closeX, popupY + 5, this::closePopup);
+        setThemedTooltip(close, label("close"));
+        addWidget(close);
+        popupWidgets.add(close);
+
+        // Left column: Profile preview + quick-switch shortcut + actions
+        int leftX = popupX + 8;
+        int leftW = unifiedLeftWidth();
+        int ly = popupY + 32;
+
+        // Live preview card
+        boolean isCurrent = activeCard.id().equals(client.activeProfile());
+        boolean showPreviewIcon = hasProfileIcon(activeCard);
+        var previewCard = new AbstractWidget(leftX, ly, leftW, 44, Component.literal(activeCard.name())) {
+//? if mc >= 26.4
+            @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
+                int bx = getX(), by = getY(), br = bx + getWidth(), bb = by + getHeight();
+                g.fill(bx, by, br, bb, SIDEBAR_SURFACE);
+                g.fill(bx, by, br, by + 1, BORDER);
+                g.fill(bx, bb - 1, br, bb, BORDER);
+                g.fill(bx, by + 1, bx + 1, bb - 1, BORDER);
+                g.fill(br - 1, by + 1, br, bb - 1, BORDER);
+                if (isCurrent) g.fill(bx + 1, by + 1, bx + 3, bb - 1, ACCENT);
+                int tx = bx + 9;
+                int tw = Math.max(16, getWidth() - 16);
+                if (showPreviewIcon) {
+                    g.fill(bx + 7, by + 8, bx + 35, by + 36, SURFACE);
+                    g.fill(bx + 7, by + 8, bx + 35, by + 9, ACCENT);
+                    g.fill(bx + 7, by + 35, bx + 35, by + 36, ACCENT);
+                    g.fill(bx + 7, by + 9, bx + 8, by + 35, ACCENT);
+                    g.fill(bx + 34, by + 9, bx + 35, by + 35, ACCENT);
+                    drawProfileIcon(g, activeCard, bx + 13, by + 14, ProfileIcon.State.NORMAL);
+                    tx = bx + 41;
+                    tw = Math.max(16, getWidth() - 47);
+                }
+                g.text(font, fitText(Component.literal(activeCard.name()), tw, tx, by + 10, tw, 11, Component.literal(activeCard.name())),
+                    tx, by + 10, INK, TEXT_SHADOW);
+                Component sub = isCurrent ? label("profiles.current") : profileNote(activeCard);
+                g.text(font, fitText(sub, tw, tx, by + 24, tw, 11, sub),
+                    tx, by + 24, isCurrent ? ACCENT : MUTED, TEXT_SHADOW);
+            }
+//? elif mc >= 26
+//?~             @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+//?~                 int bx = getX(), by = getY(), br = bx + getWidth(), bb = by + getHeight();
+//?~                 g.fill(bx, by, br, bb, SIDEBAR_SURFACE);
+//?~                 g.fill(bx, by, br, by + 1, BORDER);
+//?~                 g.fill(bx, bb - 1, br, bb, BORDER);
+//?~                 g.fill(bx, by + 1, bx + 1, bb - 1, BORDER);
+//?~                 g.fill(br - 1, by + 1, br, bb - 1, BORDER);
+//?~                 if (isCurrent) g.fill(bx + 1, by + 1, bx + 3, bb - 1, ACCENT);
+//?~                 int tx = bx + 9;
+//?~                 int tw = Math.max(16, getWidth() - 16);
+//?~                 if (showPreviewIcon) {
+//?~                     g.fill(bx + 7, by + 8, bx + 35, by + 36, SURFACE);
+//?~                     g.fill(bx + 7, by + 8, bx + 35, by + 9, ACCENT);
+//?~                     g.fill(bx + 7, by + 35, bx + 35, by + 36, ACCENT);
+//?~                     g.fill(bx + 7, by + 9, bx + 8, by + 35, ACCENT);
+//?~                     g.fill(bx + 34, by + 9, bx + 35, by + 35, ACCENT);
+//?~                     drawProfileIcon(g, activeCard, bx + 13, by + 14, ProfileIcon.State.NORMAL);
+//?~                     tx = bx + 41;
+//?~                     tw = Math.max(16, getWidth() - 47);
+//?~                 }
+//?~                 g.text(font, fitText(Component.literal(activeCard.name()), tw, tx, by + 10, tw, 11, Component.literal(activeCard.name())),
+//?~                     tx, by + 10, INK, TEXT_SHADOW);
+//?~                 Component sub = isCurrent ? label("profiles.current") : profileNote(activeCard);
+//?~                 g.text(font, fitText(sub, tw, tx, by + 24, tw, 11, sub),
+//?~                     tx, by + 24, isCurrent ? ACCENT : MUTED, TEXT_SHADOW);
+//?~             }
+//? else
+//?~             @Override public void renderWidget(GuiGraphics g, int mx, int my, float delta) {
+//?~                 int bx = getX(), by = getY(), br = bx + getWidth(), bb = by + getHeight();
+//?~                 g.fill(bx, by, br, bb, SIDEBAR_SURFACE);
+//?~                 g.fill(bx, by, br, by + 1, BORDER);
+//?~                 g.fill(bx, bb - 1, br, bb, BORDER);
+//?~                 g.fill(bx, by + 1, bx + 1, bb - 1, BORDER);
+//?~                 g.fill(br - 1, by + 1, br, bb - 1, BORDER);
+//?~                 if (isCurrent) g.fill(bx + 1, by + 1, bx + 3, bb - 1, ACCENT);
+//?~                 int tx = bx + 9;
+//?~                 int tw = Math.max(16, getWidth() - 16);
+//?~                 if (showPreviewIcon) {
+//?~                     g.fill(bx + 7, by + 8, bx + 35, by + 36, SURFACE);
+//?~                     g.fill(bx + 7, by + 8, bx + 35, by + 9, ACCENT);
+//?~                     g.fill(bx + 7, by + 35, bx + 35, by + 36, ACCENT);
+//?~                     g.fill(bx + 7, by + 9, bx + 8, by + 35, ACCENT);
+//?~                     g.fill(bx + 34, by + 9, bx + 35, by + 35, ACCENT);
+//?~                     drawProfileIcon(g, activeCard, bx + 13, by + 14, ProfileIcon.State.NORMAL);
+//?~                     tx = bx + 41;
+//?~                     tw = Math.max(16, getWidth() - 47);
+//?~                 }
+//?~                 g.drawString(font, fitText(Component.literal(activeCard.name()), tw, tx, by + 10, tw, 11, Component.literal(activeCard.name())),
+//?~                     tx, by + 10, INK, TEXT_SHADOW);
+//?~                 Component sub = isCurrent ? label("profiles.current") : profileNote(activeCard);
+//?~                 g.drawString(font, fitText(sub, tw, tx, by + 24, tw, 11, sub),
+//?~                     tx, by + 24, isCurrent ? ACCENT : MUTED, TEXT_SHADOW);
+//?~             }
+//? end
+            @Override protected void updateWidgetNarration(NarrationElementOutput narration) {}
+//? if mc >= 1.21.9
+            @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) { return false; }
+//? else
+//?~             @Override public boolean mouseClicked(double mx, double my, int btn) { return false; }
+//? end
+        };
+        previewCard.active = false;
+        addWidget(previewCard);
+        popupWidgets.add(previewCard);
+        ly += 52;
+
+        // Profile quick-switch shortcut
+        String shortcutRef = ClientErbium.profileShortcutRef(activeCard);
+        var shortcutRow = allRows.stream().filter(r -> r.ref().equals(shortcutRef)).findFirst().orElse(null);
+        if (shortcutRow != null) {
+            addPopupLabel(label("profiles.shortcut"), leftX, ly, leftW);
+            ly += 13;
+            boolean rec = shortcutRow.ref().equals(recording) && !redirectTarget;
+            String keyStr = rec ? captureLabel().getString() : displayShortcut(shortcutRow.shortcut());
+            var keyBtn = new OutlineButton(Component.literal(keyStr), leftX, ly, leftW - 20, ButtonStyle.STANDARD, () -> {
+                startCapture(shortcutRow, false);
             });
-            addProfilePopupAction(label("profiles.rename"), y + 24, () -> promptProfile(label("profiles.rename"), card.name(), 64,
-                value -> client.profiles.rename(card, value, label("profiles.unnamed").getString())));
-            addProfilePopupAction(label("profiles.note"), y + 48, () -> promptProfile(label("profiles.note"), card.note(), 256,
-                value -> client.profiles.note(card, value)));
-            addProfilePopupAction(label("profiles.icon"), y + 72, () -> promptProfile(label("profiles.icon_path"), "", 512,
-                value -> client.profiles.setIcon(card, profilePath(value))));
-            y += 96;
+            if (rec) recordingButton = keyBtn;
+            addWidget(keyBtn);
+            popupWidgets.add(keyBtn);
+            var resetKey = new ResetButton(label("reset_binding"), leftX + leftW - 16, ly, 16, () -> {
+                update(() -> client.resetShortcutOnly(shortcutRow));
+            });
+            resetKey.active = shortcutRow.shortcut() != null;
+            setThemedTooltip(resetKey, label("reset_binding"));
+            addWidget(resetKey);
+            popupWidgets.add(resetKey);
+            ly += 28;
         }
-        addProfilePopupAction(label("profiles.copy"), y, () -> {
+
+        // Actions: [Copy] [Export]
+        int halfW = (leftW - 4) / 2;
+        var copyBtn = new OutlineButton(label("profiles.copy"), leftX, ly, halfW, ButtonStyle.STANDARD, () -> {
             closePopup();
-            newProfile(card);
+            newProfile(activeCard);
         });
-        addProfilePopupAction(label("profiles.export"), y + 24, () -> {
+        var exportBtn = new OutlineButton(label("profiles.export"), leftX + halfW + 4, ly, leftW - halfW - 4, ButtonStyle.STANDARD, () -> {
             closePopup();
             update(() -> {
-                if (card.id().equals(client.activeProfile())) client.snapshotProfile();
-                client.profiles.export(card);
+                if (activeCard.id().equals(client.activeProfile())) client.snapshotProfile();
+                client.profiles.export(activeCard);
                 openProfileFolder(false);
             }, false);
         });
-        addProfilePopupClose();
+        addWidget(copyBtn);
+        popupWidgets.add(copyBtn);
+        addWidget(exportBtn);
+        popupWidgets.add(exportBtn);
+        ly += 24;
+
+        if (activeCard.isDefault()) {
+            String activeId = client.activeProfile();
+            String currentProfileName = profileCards.stream()
+                .filter(c -> c.id().equals(activeId))
+                .map(ProfileLibrary.Card::name)
+                .findFirst().orElse(activeId);
+            var syncBtn = new OutlineButton(label("profiles.sync_current"), leftX, ly, leftW, ButtonStyle.STANDARD, () ->
+                confirmProfileAction(label("profiles.sync_current"),
+                    label("profiles.confirm_sync_current", currentProfileName), client::syncDefaultToCurrent));
+            syncBtn.active = !activeId.equals(ProfileLibrary.DEFAULT);
+            addWidget(syncBtn);
+            popupWidgets.add(syncBtn);
+            ly += 24;
+            var resetBuiltinBtn = new OutlineButton(label("profiles.reset_builtin"), leftX, ly, leftW, ButtonStyle.STANDARD, () ->
+                confirmProfileAction(label("profiles.reset_builtin"), label("profiles.confirm_reset_builtin"),
+                    () -> client.resetProfileToDefaults(activeCard)));
+            addWidget(resetBuiltinBtn);
+            popupWidgets.add(resetBuiltinBtn);
+        } else {
+            var resetDefaultBtn = new OutlineButton(label("profiles.reset_default"), leftX, ly, leftW, ButtonStyle.STANDARD, () ->
+                confirmProfileAction(label("profiles.reset_default"), label("profiles.confirm_reset_default", activeCard.name()),
+                    () -> client.resetProfileToDefaults(activeCard)));
+            addWidget(resetDefaultBtn);
+            popupWidgets.add(resetDefaultBtn);
+            ly += 24;
+            var resetBuiltinBtn = new OutlineButton(label("profiles.reset_builtin"), leftX, ly, leftW, ButtonStyle.STANDARD, () ->
+                confirmProfileAction(label("profiles.reset_builtin"), label("profiles.confirm_reset_profile_builtin", activeCard.name()),
+                    () -> client.resetProfileToBuiltInDefaults(activeCard)));
+            addWidget(resetBuiltinBtn);
+            popupWidgets.add(resetBuiltinBtn);
+        }
+
+        if (!activeCard.isBuiltIn()) {
+            int delY = popupY + popupH - 28;
+            var delBtn = new OutlineButton(label("delete"), leftX, delY, leftW, ButtonStyle.STANDARD, () -> {
+                closePopup();
+                showConfirmation(label("delete"), label("profiles.confirm_delete", activeCard.name()),
+                    Component.translatable("gui.yes"), Component.translatable("gui.cancel"), confirmed -> {
+                        if (confirmed) editProfiles(() -> {
+                            if (activeCard.id().equals(client.activeProfile())) client.activateProfile(profileCards.get(0));
+                            client.profiles.delete(activeCard, ClientErbium.profileShortcutRef(activeCard));
+                        });
+                    });
+            });
+            addWidget(delBtn);
+            popupWidgets.add(delBtn);
+        }
+
+        // Right column: Name, Note, and Wheel-style Icon Inspector (opening secondary Erbium Icon Picker)
+        int rx = leftX + leftW + 10;
+        int rw = Math.max(96, popupX + popupW - 8 - rx);
+        int ry = popupY + 32;
+
+        if (activeCard.isBuiltIn()) {
+            addPopupLabel(label("profiles.rename"), rx, ry, rw);
+            var nameRO = new SearchField(rx, ry + 13, rw, 20, label("profiles.rename"));
+            nameRO.setValue(activeCard.name());
+            nameRO.setEditable(false);
+            nameRO.active = false;
+            addWidget(nameRO);
+            popupWidgets.add(nameRO);
+            ry += 40;
+
+            addPopupLabel(label("profiles.note"), rx, ry, rw);
+            var noteRO = new SearchField(rx, ry + 13, rw, 20, label("profiles.note"));
+            noteRO.setValue(profileNote(activeCard).getString());
+            noteRO.setEditable(false);
+            noteRO.active = false;
+            addWidget(noteRO);
+            popupWidgets.add(noteRO);
+            ry += 42;
+
+            addProfileWheelToggle(activeCard, rx, ry, rw);
+            ry += 28;
+
+            addPopupLabel(label("profiles.builtin_hint"), rx, ry, rw);
+            return;
+        }
+
+        // Editable Name field
+        addPopupLabel(label("profiles.rename"), rx, ry, rw);
+        var nameField = new SearchField(rx, ry + 13, rw, 20, label("profiles.rename")) {
+            private void commit() {
+                String typed = getValue().strip();
+                if (typed.isEmpty() || typed.equals(activeCard.name())) {
+                    setValue(activeCard.name());
+                    return;
+                }
+                try {
+                    client.profiles.rename(activeCard, typed, label("profiles.unnamed").getString());
+                    syncAfterProfileEdit();
+                    if (!closingProfileMenu) buildPopup();
+                } catch (IOException | IllegalArgumentException err) {
+                    showError(label("save_failed", err.getMessage()));
+                    setValue(activeCard.name());
+                }
+            }
+            @Override public void setFocused(boolean focused) {
+                boolean was = isFocused();
+                super.setFocused(focused);
+                if (was && !focused) commit();
+            }
+//? if mc >= 1.21.9
+            @Override public boolean keyPressed(KeyEvent event) {
+                if (InputConstants.getKey(event).getName().equals("key.keyboard.enter")) {
+                    ErbiumScreen.this.setFocused(null);
+                    return true;
+                }
+                return super.keyPressed(event);
+            }
+//? else
+//?~             @Override public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+//?~                 if (InputConstants.getKey(keyCode, scanCode).getName().equals("key.keyboard.enter")) {
+//?~                     ErbiumScreen.this.setFocused(null);
+//?~                     return true;
+//?~                 }
+//?~                 return super.keyPressed(keyCode, scanCode, modifiers);
+//?~             }
+//? end
+        };
+        nameField.setMaxLength(64);
+        nameField.setValue(activeCard.name());
+        addWidget(nameField);
+        popupWidgets.add(nameField);
+        ry += 40;
+
+        // Editable Note field
+        addPopupLabel(label("profiles.note"), rx, ry, rw);
+        var noteField = new SearchField(rx, ry + 13, rw, 20, label("profiles.note")) {
+            private void commit() {
+                String typed = getValue();
+                if (typed.equals(activeCard.note())) return;
+                try {
+                    client.profiles.note(activeCard, typed);
+                    syncAfterProfileEdit();
+                    if (!closingProfileMenu) buildPopup();
+                } catch (IOException | IllegalArgumentException err) {
+                    showError(label("save_failed", err.getMessage()));
+                    setValue(activeCard.note());
+                }
+            }
+            @Override public void setFocused(boolean focused) {
+                boolean was = isFocused();
+                super.setFocused(focused);
+                if (was && !focused) commit();
+            }
+//? if mc >= 1.21.9
+            @Override public boolean keyPressed(KeyEvent event) {
+                if (InputConstants.getKey(event).getName().equals("key.keyboard.enter")) {
+                    ErbiumScreen.this.setFocused(null);
+                    return true;
+                }
+                return super.keyPressed(event);
+            }
+//? else
+//?~             @Override public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+//?~                 if (InputConstants.getKey(keyCode, scanCode).getName().equals("key.keyboard.enter")) {
+//?~                     ErbiumScreen.this.setFocused(null);
+//?~                     return true;
+//?~                 }
+//?~                 return super.keyPressed(keyCode, scanCode, modifiers);
+//?~             }
+//? end
+        };
+        noteField.setMaxLength(256);
+        noteField.setValue(activeCard.note());
+        addWidget(noteField);
+        popupWidgets.add(noteField);
+        ry += 42;
+
+        // Wheel-style Icon Inspector opening secondary Erbium Icon Picker
+        addPopupLabel(label("profiles.icon"), rx, ry, rw);
+        ry += 14;
+        String iconId = activeCard.iconId();
+        ErbiumIcons.Icon curIcon = iconId == null || iconId.isBlank() ? null : client.icons().get(iconId);
+        int iconBoxSize = 28;
+        var iconBox = new ThemedButton(rx, ry, iconBoxSize, iconBoxSize, Component.empty(), ignored -> {
+            setFocused(null);
+            profileIconCard = profileMenu != null ? profileMenu : activeCard;
+            wheelIconPage = 0;
+            wheelIconNsOffset = 0;
+            wheelIconSearch = "";
+            wheelIconSearchFocused = false;
+            unifiedIconPickerNs = curIcon != null ? curIcon.namespace() : null;
+            buildPopup();
+        }, s -> s.get()) {
+//? if mc >= 26
+            @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float delta) {
+//? else
+//?~             @Override protected void drawThemedContents(GuiGraphics g, int mx, int my, float delta) {
+//? end
+                int bx = getX(), by = getY(), br = bx + getWidth(), bb = by + getHeight();
+                boolean hover = isHovered() || isFocused();
+                g.fill(bx, by, br, bb, hover ? ACTIVE_FILL : SIDEBAR_SURFACE);
+                int bc = hover || curIcon != null ? ACCENT : BORDER;
+                g.fill(bx, by, br, by + 1, bc);
+                g.fill(bx, bb - 1, br, bb, bc);
+                g.fill(bx, by + 1, bx + 1, bb - 1, bc);
+                g.fill(br - 1, by + 1, br, bb - 1, bc);
+                if (curIcon != null) {
+                    ErbiumIcons.draw(g, curIcon, ACTIVE_THEME, bx + 5, by + 5, 18);
+                }
+            }
+        };
+        List<Component> iconTip = new ArrayList<>();
+        if (curIcon != null) {
+            if (!curIcon.displayName().equals(curIcon.id())) iconTip.add(Component.literal(curIcon.displayName()));
+            iconTip.add(Component.literal(curIcon.id()));
+        } else {
+            iconTip.add(label("wheel.icon.none"));
+        }
+        setThemedTooltip(iconBox, iconTip);
+        addWidget(iconBox);
+        popupWidgets.add(iconBox);
+
+        int clearReserve = curIcon != null ? 22 : 0;
+        int metaX = rx + iconBoxSize + 8;
+        int metaW = Math.max(24, rw - iconBoxSize - 8 - clearReserve);
+        Component iconTitle = curIcon != null ? Component.literal(curIcon.displayName()) : label("wheel.icon.none");
+        Component iconSub = curIcon != null ? Component.literal(curIcon.id()) : Component.empty();
+        var iconMeta = new AbstractWidget(metaX, ry, metaW, iconBoxSize, iconTitle) {
+//? if mc >= 26.4
+            @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
+                int titleY = iconSub.getString().isEmpty() ? getY() + 10 : getY() + 3;
+                g.text(font, fitText(iconTitle, getWidth(), getX(), titleY, getWidth(), 11, iconTitle), getX(), titleY, curIcon != null ? INK : MUTED, TEXT_SHADOW);
+                if (!iconSub.getString().isEmpty()) {
+                    g.text(font, fitText(iconSub, getWidth(), getX(), getY() + 16, getWidth(), 11, iconSub), getX(), getY() + 16, MUTED, TEXT_SHADOW);
+                }
+            }
+//? elif mc >= 26
+//?~             @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+//?~                 int titleY = iconSub.getString().isEmpty() ? getY() + 10 : getY() + 3;
+//?~                 g.text(font, fitText(iconTitle, getWidth(), getX(), titleY, getWidth(), 11, iconTitle), getX(), titleY, curIcon != null ? INK : MUTED, TEXT_SHADOW);
+//?~                 if (!iconSub.getString().isEmpty()) {
+//?~                     g.text(font, fitText(iconSub, getWidth(), getX(), getY() + 16, getWidth(), 11, iconSub), getX(), getY() + 16, MUTED, TEXT_SHADOW);
+//?~                 }
+//?~             }
+//? else
+//?~             @Override public void renderWidget(GuiGraphics g, int mx, int my, float delta) {
+//?~                 int titleY = iconSub.getString().isEmpty() ? getY() + 10 : getY() + 3;
+//?~                 g.drawString(font, fitText(iconTitle, getWidth(), getX(), titleY, getWidth(), 11, iconTitle), getX(), titleY, curIcon != null ? INK : MUTED, TEXT_SHADOW);
+//?~                 if (!iconSub.getString().isEmpty()) {
+//?~                     g.drawString(font, fitText(iconSub, getWidth(), getX(), getY() + 16, getWidth(), 11, iconSub), getX(), getY() + 16, MUTED, TEXT_SHADOW);
+//?~                 }
+//?~             }
+//? end
+            @Override protected void updateWidgetNarration(NarrationElementOutput narration) {}
+//? if mc >= 1.21.9
+            @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) { return false; }
+//? else
+//?~             @Override public boolean mouseClicked(double mx, double my, int btn) { return false; }
+//? end
+        };
+        iconMeta.active = false;
+        addWidget(iconMeta);
+        popupWidgets.add(iconMeta);
+
+        if (curIcon != null) {
+            var clearBtn = new PopupCloseButton(rx + rw - 18, ry + 5, 18, false, () -> {
+                try {
+                    client.profiles.setIconId(activeCard, "");
+                    syncAfterProfileEdit();
+                    buildPopup();
+                } catch (IOException | IllegalArgumentException err) {
+                    showError(label("save_failed", err.getMessage()));
+                }
+            });
+            setThemedTooltip(clearBtn, label("unified.icon_clear"));
+            addWidget(clearBtn);
+            popupWidgets.add(clearBtn);
+        }
+        ry += 38;
+        addProfileWheelToggle(activeCard, rx, ry, rw);
+    }
+
+    private void addProfileWheelToggle(ProfileLibrary.Card activeCard, int rx, int ry, int rw) {
+        int toggleW = 54;
+        addPopupLabel(label("profiles.in_wheel"), rx, ry + 6, Math.max(24, rw - toggleW - 6));
+        var toggleBtn = new OutlineButton(label(activeCard.inWheel() ? "ipn.on" : "ipn.off"),
+            rx + rw - toggleW, ry, toggleW, activeCard.inWheel() ? ButtonStyle.ADD : ButtonStyle.STANDARD, () -> {
+                try {
+                    client.profiles.setInWheel(activeCard, !activeCard.inWheel());
+                    syncAfterProfileEdit();
+                    buildPopup();
+                } catch (IOException | IllegalArgumentException err) {
+                    showError(label("save_failed", err.getMessage()));
+                }
+            });
+        setThemedTooltip(toggleBtn, label("profiles.in_wheel_hint"));
+        addWidget(toggleBtn);
+        popupWidgets.add(toggleBtn);
     }
 
     private void confirmProfileAction(Component title, Component message, Edit action) {
@@ -4150,10 +4675,36 @@ final class ErbiumScreen extends Screen {
             }
             return;
         }
-        if (row.rei() != null || ClientErbium.isProfileShortcut(row.ref())) {
+        if (row.rei() != null) {
             int keyWidth = standardKeyWidth(left, right, 0);
             bindingButton(row, advX - 4 - keyWidth, y, keyWidth);
             addBindingOptionsButton(row, advX, y, false);
+            if (client.differsFromDefaults(row)) {
+                addRowReset(row, right - 16, y);
+            }
+            return;
+        }
+        if (ClientErbium.isProfileShortcut(row.ref())) {
+            int keyWidth = standardKeyWidth(left, right, 0);
+            bindingButton(row, advX - 4 - keyWidth, y, keyWidth);
+            var adv = new AdvancedSettingsButton(advX, y, false, BindingConflict.NONE, () -> openProfileMenuForRow(row), null);
+            setThemedTooltip(adv, label("profiles.actions"));
+            addWidget(adv);
+            paneWidgets.add(adv);
+            if (client.differsFromDefaults(row)) {
+                addRowReset(row, right - 16, y);
+            }
+            return;
+        }
+        if (ClientErbium.isProfileWheel(row.ref())) {
+            int keyWidth = standardKeyWidth(left, right, 0);
+            bindingButton(row, advX - 4 - keyWidth, y, keyWidth);
+            boolean modified = !client.profileWheelShortTarget().isEmpty();
+            var adv = new AdvancedSettingsButton(advX, y, modified, BindingConflict.NONE, () -> openPopup(row.ref()), null);
+            adv.active = row.shortcut() != null;
+            setThemedTooltip(adv, row.shortcut() == null ? label("unified.unbind_disabled") : label("profiles.wheel.open_config"));
+            addWidget(adv);
+            paneWidgets.add(adv);
             if (client.differsFromDefaults(row)) {
                 addRowReset(row, right - 16, y);
             }
@@ -4856,7 +5407,7 @@ final class ErbiumScreen extends Screen {
 //? end
 
     private boolean handleScroll(double x, double y, double vertical) {
-        if (wheelIconRow != null && vertical != 0) {
+        if (iconPickerOpen() && vertical != 0) {
             if (wheelIconSearch.trim().isEmpty() && wheelIconNsOverflow
                     && y >= popupY + 28 && y <= popupY + 52) {
                 int next = Math.max(0, Math.min(wheelIconNsMaxOffset, wheelIconNsOffset + (vertical > 0 ? -1 : 1)));
@@ -4962,14 +5513,102 @@ final class ErbiumScreen extends Screen {
         }
     }
 
+    private boolean handleProfileDrag(double mx, double my) {
+        if (dragCandidateProfileId == null && draggingProfileId == null) return false;
+        dragMouseX = mx;
+        dragMouseY = my;
+        if (draggingProfileId == null && Math.hypot(mx - dragStartX, my - dragStartY) >= 5.0) {
+            draggingProfileId = dragCandidateProfileId;
+        }
+        if (draggingProfileId != null && dragColumns > 0 && dragCardW > 0 && profileCards.size() > 2) {
+            int stepX = dragCardW + PROFILE_CARD_GAP;
+            int stepY = PROFILE_CARD_HEIGHT + PROFILE_CARD_GAP;
+            int col = Math.max(0, Math.min(dragColumns - 1, (int) Math.floor((mx - dragGridLeft) / stepX)));
+            int row = Math.max(0, (int) Math.floor((my - dragGridTop) / stepY));
+            int idx = row * dragColumns + col;
+            dragTargetIndex = Math.max(2, Math.min(profileCards.size() - 1, idx));
+        }
+        return true;
+    }
+
+    private boolean finishProfileDrag() {
+        if (draggingProfileId != null) {
+            String movedId = draggingProfileId;
+            int targetIdx = dragTargetIndex;
+            draggingProfileId = null;
+            dragCandidateProfileId = null;
+            dragTargetIndex = -1;
+            pressedProfile = null;
+            if (profileCards.size() > 2 && targetIdx >= 2) {
+                List<String> customIds = new ArrayList<>();
+                for (int i = 2; i < profileCards.size(); i++) customIds.add(profileCards.get(i).id());
+                int from = customIds.indexOf(movedId);
+                int to = Math.max(0, Math.min(customIds.size() - 1, targetIdx - 2));
+                if (from >= 0 && from != to) {
+                    customIds.remove(from);
+                    customIds.add(to, movedId);
+                    try {
+                        client.profiles.saveOrder(customIds);
+                        syncAfterProfileEdit();
+                    } catch (IOException | IllegalArgumentException err) {
+                        showError(label("save_failed", err.getMessage()));
+                    }
+                }
+            }
+            return true;
+        }
+        if (dragCandidateProfileId != null) {
+            String clickedId = dragCandidateProfileId;
+            dragCandidateProfileId = null;
+            dragTargetIndex = -1;
+            pressedProfile = null;
+            profileCards.stream().filter(c -> c.id().equals(clickedId)).findFirst().ifPresent(this::switchProfile);
+            return true;
+        }
+        return false;
+    }
+
+//? if mc >= 26
+    private void renderDraggedProfileCard(GuiGraphicsExtractor g) {
+//? else
+//?~     private void renderDraggedProfileCard(GuiGraphics g) {
+//? end
+        if (draggingProfileId == null || !onProfilesPage() || popupOpen()) return;
+        ProfileLibrary.Card card = profileCards.stream().filter(c -> c.id().equals(draggingProfileId)).findFirst().orElse(null);
+        if (card == null) return;
+        int w = Math.max(80, dragCardW);
+        int h = PROFILE_CARD_HEIGHT;
+        int x = (int) Math.round(dragMouseX) - w / 2;
+        int y = (int) Math.round(dragMouseY) - h / 2;
+        int r = x + w, b = y + h;
+        g.fill(x, y, r, b, (SIDEBAR_SURFACE & 0x00ffffff) | 0xe8000000);
+        g.fill(x, y, r, y + 1, ACCENT);
+        g.fill(x, b - 1, r, b, ACCENT);
+        g.fill(x, y + 1, x + 1, b - 1, ACCENT);
+        g.fill(r - 1, y + 1, r, b - 1, ACCENT);
+        boolean showIcon = hasProfileIcon(card);
+        if (showIcon) drawProfileIcon(g, card, x + 7, y + 8, ProfileIcon.State.HOVERED);
+        int textX = showIcon ? x + 29 : x + 7;
+        int nameW = Math.max(8, w - (showIcon ? 36 : 14));
+//? if mc >= 26
+        g.text(font, fitText(Component.literal(card.name()), nameW), textX, y + 10, ACCENT, TEXT_SHADOW);
+        g.text(font, fitText(profileNote(card), w - 14), x + 7, y + 29, MUTED, TEXT_SHADOW);
+//? else
+//?~         g.drawString(font, fitText(Component.literal(card.name()), nameW), textX, y + 10, ACCENT, TEXT_SHADOW);
+//?~         g.drawString(font, fitText(profileNote(card), w - 14), x + 7, y + 29, MUTED, TEXT_SHADOW);
+//? end
+    }
+
 //? if mc >= 1.21.9
     @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (handleProfileDrag(event.x(), event.y())) return true;
         if (!draggingNav && !draggingPane) return super.mouseDragged(event, dx, dy);
         dragScrollbar(event.y());
         return true;
     }
 
     @Override public boolean mouseReleased(MouseButtonEvent event) {
+        if (finishProfileDrag()) return true;
         pressedProfile = null;
         if (!draggingNav && !draggingPane) return super.mouseReleased(event);
         draggingNav = draggingPane = false;
@@ -4978,12 +5617,14 @@ final class ErbiumScreen extends Screen {
 
 //? else
 //?~     @Override public boolean mouseDragged(double mouseX, double mouseY, int button, double dx, double dy) {
+//?~         if (handleProfileDrag(mouseX, mouseY)) return true;
 //?~         if (!draggingNav && !draggingPane) return super.mouseDragged(mouseX, mouseY, button, dx, dy);
 //?~         dragScrollbar(mouseY);
 //?~         return true;
 //?~     }
 //?~
 //?~     @Override public boolean mouseReleased(double mouseX, double mouseY, int button) {
+//?~         if (finishProfileDrag()) return true;
 //?~         pressedProfile = null;
 //?~         if (!draggingNav && !draggingPane) return super.mouseReleased(mouseX, mouseY, button);
 //?~         draggingNav = draggingPane = false;
@@ -5588,6 +6229,7 @@ final class ErbiumScreen extends Screen {
         if (visualKeyboardOpen) {
             renderVisualKeyboardDrawer(graphics, bgMouseX, bgMouseY, delta);
         }
+        renderDraggedProfileCard(graphics);
         clipArea = ClipArea.POPUP;
         renderPopup(graphics, mouseX, mouseY, delta);
         clipArea = ClipArea.FREE;
@@ -5652,9 +6294,23 @@ final class ErbiumScreen extends Screen {
         buildPopup();
     }
 
-    private boolean popupOpen() { return confirmation != null || popupRef != null || profileMenu != null || profilePrompt != null || wheelIconRow != null; }
+    private boolean iconPickerOpen() { return wheelIconRow != null || profileIconCard != null; }
+
+    private boolean popupOpen() { return confirmation != null || popupRef != null || profileMenu != null || profilePrompt != null || iconPickerOpen(); }
 
     private void dismissPopup() {
+        if (profileIconCard != null) {
+            profileIconCard = null;
+            wheelIconSearchFocused = false;
+            buildPopup();
+            return;
+        }
+        if (wheelIconRow != null && popupRef != null) {
+            wheelIconRow = null;
+            wheelIconSearchFocused = false;
+            buildPopup();
+            return;
+        }
         if (confirmation == null) closePopup();
         else resolveConfirmation(null);
     }
@@ -5672,8 +6328,25 @@ final class ErbiumScreen extends Screen {
         return true;
     }
 
+    private void openProfileMenuForRow(ClientErbium.Row row) {
+        refreshProfileCards();
+        for (var card : profileCards) {
+            if (ClientErbium.profileShortcutRef(card).equals(row.ref())) {
+                profileMenu = card;
+                profileIconCard = null;
+                buildPopup();
+                return;
+            }
+        }
+    }
+
     private void closePopup() {
-        setFocused(null);
+        closingProfileMenu = profileMenu != null;
+        try {
+            setFocused(null);
+        } finally {
+            closingProfileMenu = false;
+        }
         cancelCapture();
         confirmation = null;
         profileMenu = null;
@@ -5682,6 +6355,7 @@ final class ErbiumScreen extends Screen {
         popupRef = null;
         popupRow = null;
         wheelIconRow = null;
+        profileIconCard = null;
         wheelIconPage = 0;
         triggerDropdownOpen = false;
         contextDropdownOpen = false;
@@ -5704,6 +6378,25 @@ final class ErbiumScreen extends Screen {
             buildProfilePrompt();
             return;
         }
+        if (profileIconCard != null) {
+            var targetCard = profileIconCard;
+            buildIconPickerPopup(targetCard.iconId(), iconId -> {
+                try {
+                    client.profiles.setIconId(targetCard, iconId);
+                    syncAfterProfileEdit();
+                } catch (IOException | IllegalArgumentException err) {
+                    showError(label("save_failed", err.getMessage()));
+                }
+                profileIconCard = null;
+                wheelIconSearchFocused = false;
+                buildPopup();
+            }, () -> {
+                profileIconCard = null;
+                wheelIconSearchFocused = false;
+                buildPopup();
+            });
+            return;
+        }
         if (profileMenu != null) {
             buildProfileMenu();
             return;
@@ -5713,7 +6406,17 @@ final class ErbiumScreen extends Screen {
             return;
         }
         if (wheelIconRow != null) {
-            buildWheelIconPopup(wheelIconRow);
+            var targetRow = wheelIconRow;
+            buildIconPickerPopup(client.wheelIcon(targetRow.ref()), iconId -> {
+                update(() -> client.setWheelIcon(targetRow.ref(), iconId), false);
+                wheelIconRow = null;
+                wheelIconSearchFocused = false;
+                buildPopup();
+            }, () -> {
+                wheelIconRow = null;
+                wheelIconSearchFocused = false;
+                buildPopup();
+            });
             return;
         }
         if (popupRef == null) return;
@@ -6045,7 +6748,9 @@ final class ErbiumScreen extends Screen {
 
         int bodyY = popupY + 58;
         int bodyH = popupY + popupH - 8 - bodyY;
-        if (row.malilib() != null && !row.gesture().isWheel()) {
+        if (ClientErbium.isProfileWheel(row.ref())) {
+            buildProfileWheelBody(row, rightX, bodyY, rightW, bodyH);
+        } else if (row.malilib() != null && !row.gesture().isWheel()) {
             buildLegacyMalilibBody(row, rightX, bodyY, rightW);
         } else if (row.ref().startsWith("ipn:")) {
             buildLegacyIpnBody(row, rightX, bodyY, rightW);
@@ -6229,6 +6934,234 @@ final class ErbiumScreen extends Screen {
             addWidget(del);
             popupWidgets.add(del);
         }
+    }
+
+    private void buildProfileWheelBody(ClientErbium.Row row, int rx, int ry, int rw, int rh) {
+        int resetY = popupY + popupH - 28;
+        List<ProfileLibrary.Card> included = client.wheelProfileCards();
+        String shortTarget = client.profileWheelShortTarget();
+        int pages = Math.max(1, (included.size() + WheelOverlay.PAGE_SIZE - 1) / WheelOverlay.PAGE_SIZE);
+        if (included.isEmpty()) {
+            unifiedWheelSelectedIdx = -1;
+            unifiedWheelPage = 0;
+        } else {
+            if (unifiedWheelSelectedIdx < 0 || unifiedWheelSelectedIdx >= included.size()) {
+                unifiedWheelSelectedIdx = 0;
+                for (int i = 0; i < included.size(); i++) {
+                    if (included.get(i).id().equals(shortTarget)) { unifiedWheelSelectedIdx = i; break; }
+                }
+                unifiedWheelPage = unifiedWheelSelectedIdx / WheelOverlay.PAGE_SIZE;
+            }
+            unifiedWheelPage = Math.max(0, Math.min(unifiedWheelPage, pages - 1));
+        }
+
+        int maxWheelW = Math.max(68, rw - 98);
+        int maxWheelH = Math.max(68, rh - 48);
+        int wheelBoxSize = Math.min(168, Math.min(maxWheelW, maxWheelH));
+        var wheelWidget = new ProfileWheelPreviewWidget(rx, ry, wheelBoxSize, wheelBoxSize, included, unifiedWheelPage,
+            unifiedWheelSelectedIdx, shortTarget, clickedIdx -> {
+                unifiedWheelSelectedIdx = clickedIdx;
+                buildPopup();
+            });
+        addWidget(wheelWidget);
+        popupWidgets.add(wheelWidget);
+
+        int navY = ry + wheelBoxSize + 3;
+        int navBtnW = wheelBoxSize < 84 ? 18 : 22;
+        var prevBtn = new OutlineButton(Component.literal("<"), rx, navY, navBtnW, ButtonStyle.STANDARD, () -> {
+            unifiedWheelPage = Math.floorMod(unifiedWheelPage - 1, pages);
+            buildPopup();
+        });
+        prevBtn.active = pages > 1;
+        var pageChip = new OutlineButton(Component.literal((unifiedWheelPage + 1) + "/" + pages),
+            rx + navBtnW + 2, navY, Math.max(22, wheelBoxSize - navBtnW * 2 - 4), ButtonStyle.STANDARD, () -> {});
+        pageChip.active = false;
+        var nextBtn = new OutlineButton(Component.literal(">"), rx + wheelBoxSize - navBtnW, navY, navBtnW, ButtonStyle.STANDARD, () -> {
+            unifiedWheelPage = Math.floorMod(unifiedWheelPage + 1, pages);
+            buildPopup();
+        });
+        nextBtn.active = pages > 1;
+        addWidget(prevBtn);
+        popupWidgets.add(prevBtn);
+        addWidget(pageChip);
+        popupWidgets.add(pageChip);
+        addWidget(nextBtn);
+        popupWidgets.add(nextBtn);
+
+        // Right Inspector Card (matching buildUnifiedWheelBody visual design)
+        int ex = rx + wheelBoxSize + 8;
+        int ew = Math.max(64, rx + rw - ex);
+        int ey = ry;
+        boolean compact = rh < 156;
+
+        if (!included.isEmpty() && unifiedWheelSelectedIdx >= 0 && unifiedWheelSelectedIdx < included.size()) {
+            ProfileLibrary.Card selCard = included.get(unifiedWheelSelectedIdx);
+            boolean showIcon = hasProfileIcon(selCard);
+            int iconBoxSize = compact ? 24 : 28;
+            var iconPreview = new AbstractWidget(ex, ey, iconBoxSize, iconBoxSize, Component.empty()) {
+//? if mc >= 26.4
+                @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
+                    int bx = getX(), by = getY(), br = bx + getWidth(), bb = by + getHeight();
+                    g.fill(bx, by, br, bb, SIDEBAR_SURFACE);
+                    int bc = showIcon ? ACCENT : BORDER;
+                    g.fill(bx, by, br, by + 1, bc);
+                    g.fill(bx, bb - 1, br, bb, bc);
+                    g.fill(bx, by + 1, bx + 1, bb - 1, bc);
+                    g.fill(br - 1, by + 1, br, bb - 1, bc);
+                    if (showIcon) drawProfileIcon(g, selCard, bx + (getWidth() - 16) / 2, by + (getHeight() - 16) / 2, ProfileIcon.State.NORMAL);
+                }
+//? elif mc >= 26
+//?~                 @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+//?~                     int bx = getX(), by = getY(), br = bx + getWidth(), bb = by + getHeight();
+//?~                     g.fill(bx, by, br, bb, SIDEBAR_SURFACE);
+//?~                     int bc = showIcon ? ACCENT : BORDER;
+//?~                     g.fill(bx, by, br, by + 1, bc);
+//?~                     g.fill(bx, bb - 1, br, bb, bc);
+//?~                     g.fill(bx, by + 1, bx + 1, bb - 1, bc);
+//?~                     g.fill(br - 1, by + 1, br, bb - 1, bc);
+//?~                     if (showIcon) drawProfileIcon(g, selCard, bx + (getWidth() - 16) / 2, by + (getHeight() - 16) / 2, ProfileIcon.State.NORMAL);
+//?~                 }
+//? else
+//?~                 @Override public void renderWidget(GuiGraphics g, int mx, int my, float delta) {
+//?~                     int bx = getX(), by = getY(), br = bx + getWidth(), bb = by + getHeight();
+//?~                     g.fill(bx, by, br, bb, SIDEBAR_SURFACE);
+//?~                     int bc = showIcon ? ACCENT : BORDER;
+//?~                     g.fill(bx, by, br, by + 1, bc);
+//?~                     g.fill(bx, bb - 1, br, bb, bc);
+//?~                     g.fill(bx, by + 1, bx + 1, bb - 1, bc);
+//?~                     g.fill(br - 1, by + 1, br, bb - 1, bc);
+//?~                     if (showIcon) drawProfileIcon(g, selCard, bx + (getWidth() - 16) / 2, by + (getHeight() - 16) / 2, ProfileIcon.State.NORMAL);
+//?~                 }
+//? end
+                @Override protected void updateWidgetNarration(NarrationElementOutput narration) {}
+//? if mc >= 1.21.9
+                @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) { return false; }
+//? else
+//?~                 @Override public boolean mouseClicked(double mx, double my, int btn) { return false; }
+//? end
+            };
+            iconPreview.active = false;
+            addWidget(iconPreview);
+            popupWidgets.add(iconPreview);
+
+            int metaX = ex + iconBoxSize + 6;
+            int metaW = Math.max(20, ew - iconBoxSize - 6);
+            Component nameComp = Component.literal(selCard.name());
+            boolean isCur = selCard.id().equals(client.activeProfile());
+            Component subComp = isCur ? label("profiles.current") : Component.literal("#" + (unifiedWheelSelectedIdx + 1));
+            var titleWidget = new AbstractWidget(metaX, ey, metaW, iconBoxSize, nameComp) {
+//? if mc >= 26.4
+                @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
+                    g.text(font, fitText(nameComp, getWidth(), getX(), getY() + 2, getWidth(), 11, nameComp), getX(), getY() + 2, INK, TEXT_SHADOW);
+                    g.text(font, fitText(subComp, getWidth(), getX(), getY() + 14, getWidth(), 11, subComp), getX(), getY() + 14, isCur ? ACCENT : MUTED, TEXT_SHADOW);
+                }
+//? elif mc >= 26
+//?~                 @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+//?~                     g.text(font, fitText(nameComp, getWidth(), getX(), getY() + 2, getWidth(), 11, nameComp), getX(), getY() + 2, INK, TEXT_SHADOW);
+//?~                     g.text(font, fitText(subComp, getWidth(), getX(), getY() + 14, getWidth(), 11, subComp), getX(), getY() + 14, isCur ? ACCENT : MUTED, TEXT_SHADOW);
+//?~                 }
+//? else
+//?~                 @Override public void renderWidget(GuiGraphics g, int mx, int my, float delta) {
+//?~                     g.drawString(font, fitText(nameComp, getWidth(), getX(), getY() + 2, getWidth(), 11, nameComp), getX(), getY() + 2, INK, TEXT_SHADOW);
+//?~                     g.drawString(font, fitText(subComp, getWidth(), getX(), getY() + 14, getWidth(), 11, subComp), getX(), getY() + 14, isCur ? ACCENT : MUTED, TEXT_SHADOW);
+//?~                 }
+//? end
+                @Override protected void updateWidgetNarration(NarrationElementOutput narration) {}
+//? if mc >= 1.21.9
+                @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) { return false; }
+//? else
+//?~                 @Override public boolean mouseClicked(double mx, double my, int btn) { return false; }
+//? end
+            };
+            titleWidget.active = false;
+            addWidget(titleWidget);
+            popupWidgets.add(titleWidget);
+            ey += iconBoxSize + (compact ? 6 : 8);
+
+            // Profile description box (matching wheel name box height/style)
+            Component noteComp = profileNote(selCard);
+            List<FormattedCharSequence> noteLines = noteComp.getString().isBlank() ? List.of() : font.split(noteComp, Math.max(24, ew - 8));
+            int descH = compact ? 28 : 38;
+            var descBox = new AbstractWidget(ex, ey, ew, descH, noteComp) {
+//? if mc >= 26.4
+                @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
+                    int bx = getX(), by = getY(), br = bx + getWidth(), bb = by + getHeight();
+                    g.fill(bx, by, br, bb, SIDEBAR_SURFACE);
+                    g.fill(bx, by, br, by + 1, BORDER);
+                    g.fill(bx, bb - 1, br, bb, BORDER);
+                    g.fill(bx, by + 1, bx + 1, bb - 1, BORDER);
+                    g.fill(br - 1, by + 1, br, bb - 1, BORDER);
+                    int ly = by + 4;
+                    int maxLines = Math.max(1, (getHeight() - 6) / 11);
+                    for (int i = 0; i < Math.min(noteLines.size(), maxLines); i++) {
+                        g.text(font, noteLines.get(i), bx + 4, ly, MUTED, TEXT_SHADOW);
+                        ly += 11;
+                    }
+                }
+//? elif mc >= 26
+//?~                 @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+//?~                     int bx = getX(), by = getY(), br = bx + getWidth(), bb = by + getHeight();
+//?~                     g.fill(bx, by, br, bb, SIDEBAR_SURFACE);
+//?~                     g.fill(bx, by, br, by + 1, BORDER);
+//?~                     g.fill(bx, bb - 1, br, bb, BORDER);
+//?~                     g.fill(bx, by + 1, bx + 1, bb - 1, BORDER);
+//?~                     g.fill(br - 1, by + 1, br, bb - 1, BORDER);
+//?~                     int ly = by + 4;
+//?~                     int maxLines = Math.max(1, (getHeight() - 6) / 11);
+//?~                     for (int i = 0; i < Math.min(noteLines.size(), maxLines); i++) {
+//?~                         g.text(font, noteLines.get(i), bx + 4, ly, MUTED, TEXT_SHADOW);
+//?~                         ly += 11;
+//?~                     }
+//?~                 }
+//? else
+//?~                 @Override public void renderWidget(GuiGraphics g, int mx, int my, float delta) {
+//?~                     int bx = getX(), by = getY(), br = bx + getWidth(), bb = by + getHeight();
+//?~                     g.fill(bx, by, br, bb, SIDEBAR_SURFACE);
+//?~                     g.fill(bx, by, br, by + 1, BORDER);
+//?~                     g.fill(bx, bb - 1, br, bb, BORDER);
+//?~                     g.fill(bx, by + 1, bx + 1, bb - 1, BORDER);
+//?~                     g.fill(br - 1, by + 1, br, bb - 1, BORDER);
+//?~                     int ly = by + 4;
+//?~                     int maxLines = Math.max(1, (getHeight() - 6) / 11);
+//?~                     for (int i = 0; i < Math.min(noteLines.size(), maxLines); i++) {
+//?~                         g.drawString(font, noteLines.get(i), bx + 4, ly, MUTED, TEXT_SHADOW);
+//?~                         ly += 11;
+//?~                     }
+//?~                 }
+//? end
+                @Override protected void updateWidgetNarration(NarrationElementOutput narration) {}
+//? if mc >= 1.21.9
+                @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) { return false; }
+//? else
+//?~                 @Override public boolean mouseClicked(double mx, double my, int btn) { return false; }
+//? end
+            };
+            descBox.active = false;
+            addWidget(descBox);
+            popupWidgets.add(descBox);
+            ey += descH + (compact ? 6 : 8);
+
+            // [Set as short-press default] button (matching buildUnifiedWheelBody)
+            boolean isDefault = selCard.id().equals(shortTarget);
+            var defBtn = new OutlineButton(label(isDefault ? "unified.wheel_default_on" : "unified.wheel_default_off"),
+                ex, ey, ew, isDefault ? ButtonStyle.ADD : ButtonStyle.STANDARD, () -> {
+                    update(() -> client.setProfileWheelShortTarget(isDefault ? "" : selCard.id()));
+                });
+            addWidget(defBtn);
+            popupWidgets.add(defBtn);
+            ey += compact ? 23 : 26;
+        }
+
+        addPopupLabel(label("profiles.wheel.hint"), ex, ey, ew);
+
+        var resetAdvBtn = new OutlineButton(label("malilib.reset_advanced"), rx, resetY, rw, ButtonStyle.STANDARD, () -> {
+            contextDropdownOpen = false;
+            triggerDropdownOpen = false;
+            update(() -> client.resetProfileWheelAdvanced());
+        });
+        resetAdvBtn.active = !shortTarget.isEmpty();
+        addWidget(resetAdvBtn);
+        popupWidgets.add(resetAdvBtn);
     }
 
     private void buildUnifiedNativeBody(ClientErbium.Row row, int rx, int ry, int rw, int rh) {
@@ -6636,25 +7569,38 @@ final class ErbiumScreen extends Screen {
         g.fill(popupX + popupW - 1, popupY + 1, popupX + popupW, popupY + popupH - 1, TOOLTIP_BORDER);
         graphicsLine(g, popupX + 8, popupX + popupW - 8, popupY + 26);
         var row = popupRow;
-        int maxTitle = Math.max(16, popupW - (row != null && row.malilib() != null && row.malilib().settingsModified() ? 56 : 36));
-        Component titleComp = wheelIconRow != null ? label("wheel.icon.title", wheelIconRow.name())
-            : profilePrompt != null ? profilePrompt.title() : profileMenu != null ? Component.literal(profileMenu.name())
-            : confirmation != null ? confirmation.title() : Component.literal(row.category() + " | " + row.name());
+        int maxTitle = Math.max(16, popupW - 36);
+        Component titleComp = iconPickerOpen() ? Component.empty()
+            : profilePrompt != null ? profilePrompt.title()
+            : profileMenu != null ? Component.literal(label("profiles.title_prefix").getString() + " | " + profileMenu.name())
+            : confirmation != null ? confirmation.title()
+            : Component.literal(row.category() + " | " + row.name());
         int titleX = popupX + 10;
-        if (row != null && wheelIconRow == null) {
-            if (drawProviderBadgeIcon(g, row, popupX + 8, popupY + 5)) {
-                titleX = popupX + 28;
-                maxTitle = Math.max(16, maxTitle - 18);
+        if (!iconPickerOpen()) {
+            if (profileMenu != null) {
+                if (client.icons().loaded(SettingsTab.PROFILES.iconId) != null) {
+                    client.icons().drawGlyph(g, SettingsTab.PROFILES.iconId, popupX + 8, popupY + 6, symbol -> ACCENT);
+                    titleX = popupX + 26;
+                    maxTitle = Math.max(16, maxTitle - 18);
+                }
+            } else if (row != null) {
+                if (drawProviderBadgeIcon(g, row, popupX + 8, popupY + 5)) {
+                    titleX = popupX + 28;
+                    maxTitle = Math.max(16, maxTitle - 18);
+                }
             }
-        }
-        if (wheelIconRow == null) {
 //? if mc >= 26
             g.text(font, fitText(titleComp, maxTitle, titleX, popupY + 6, maxTitle, 16, titleComp), titleX, popupY + 10, ACCENT, TEXT_SHADOW);
 //? else
 //?~             g.drawString(font, fitText(titleComp, maxTitle, titleX, popupY + 6, maxTitle, 16, titleComp), titleX, popupY + 10, ACCENT, TEXT_SHADOW);
 //? end
         }
-        if (row != null && wheelIconRow == null) {
+        if (profileMenu != null && !iconPickerOpen()) {
+            int leftW = unifiedLeftWidth();
+            int divX = popupX + 8 + leftW + 5;
+            g.fill(divX, popupY + 30, divX + 1, popupY + popupH - 8, BORDER);
+        }
+        if (row != null && !iconPickerOpen()) {
             int leftW = unifiedLeftWidth();
             int divX = popupX + 8 + leftW + 5;
             g.fill(divX, popupY + 30, divX + 1, popupY + popupH - 8, BORDER);
@@ -7984,8 +8930,7 @@ final class ErbiumScreen extends Screen {
         return (r << 16) | (g << 8) | b;
     }
 
-    private void buildWheelIconPopup(ClientErbium.Row row) {
-        String current = client.wheelIcon(row.ref());
+    private void buildIconPickerPopup(String current, Consumer<String> onSelect, Runnable onClose) {
         popupW = Math.max(200, Math.min(width - 12, 336));
         popupH = Math.max(156, Math.min(height - 12, 268));
         popupX = Math.max(4, (width - popupW) / 2);
@@ -8007,11 +8952,7 @@ final class ErbiumScreen extends Screen {
         popupWidgets.add(searchBox);
         if (wheelIconSearchFocused) setFocused(searchBox);
 
-        var close = new PopupCloseButton(popupX + popupW - 24, popupY + 5, () -> {
-            wheelIconRow = null;
-            wheelIconSearchFocused = false;
-            buildPopup();
-        });
+        var close = new PopupCloseButton(popupX + popupW - 24, popupY + 5, onClose);
         setThemedTooltip(close, label("close"));
         addWidget(close);
         popupWidgets.add(close);
@@ -8171,10 +9112,7 @@ final class ErbiumScreen extends Screen {
             int gx = gridX0 + c * cell;
             int gy = gridTop + r * cell;
             var slot = new ThemedButton(gx, gy, 22, 22, Component.empty(), ignored -> {
-                update(() -> client.setWheelIcon(row.ref(), iconId), false);
-                wheelIconRow = null;
-                wheelIconSearchFocused = false;
-                buildPopup();
+                onSelect.accept(iconId);
             }, s -> s.get()) {
 //? if mc >= 26
                 @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float delta) {
@@ -8484,6 +9422,177 @@ final class ErbiumScreen extends Screen {
             if (!centerSub.isEmpty()) g.text(font, centerSub, cx - font.width(centerSub) / 2, cy + 1, 0xfff5f0eb, true);
 //? else
 //?~             g.drawString(font, centerTop, cx - font.width(centerTop) / 2, cy - (centerSub.isEmpty() ? font.lineHeight / 2 : font.lineHeight), swapIdx >= 0 ? WARNING : ACCENT, true);
+//?~             if (!centerSub.isEmpty()) g.drawString(font, centerSub, cx - font.width(centerSub) / 2, cy + 1, 0xfff5f0eb, true);
+//? end
+        }
+    }
+
+    private final class ProfileWheelPreviewWidget extends ThemedButton {
+        private final List<ProfileLibrary.Card> cards;
+        private final int page;
+        private final int selectedIdx;
+        private final String shortTargetId;
+        private final java.util.function.IntConsumer onSelect;
+
+        ProfileWheelPreviewWidget(int x, int y, int w, int h, List<ProfileLibrary.Card> cards, int page,
+                                  int selectedIdx, String shortTargetId, java.util.function.IntConsumer onSelect) {
+            super(x, y, w, h, Component.empty(), ignored -> {}, DEFAULT_NARRATION);
+            this.cards = cards;
+            this.page = page;
+            this.selectedIdx = selectedIdx;
+            this.shortTargetId = shortTargetId == null ? "" : shortTargetId;
+            this.onSelect = onSelect;
+        }
+
+        private int hitSlot(double mx, double my) {
+            int cx = getX() + getWidth() / 2;
+            int cy = getY() + getHeight() / 2;
+            double dx = mx - cx;
+            double dy = my - cy;
+            double r = Math.hypot(dx, dy);
+            int outerR = Math.min(getWidth(), getHeight()) / 2 - 4;
+            int innerR = Math.max(14, outerR * 36 / 100);
+            if (r < innerR || r > outerR) return -1;
+            int start = page * WheelOverlay.PAGE_SIZE;
+            int count = Math.min(WheelOverlay.PAGE_SIZE, Math.max(0, cards.size() - start));
+            if (count <= 0) return -1;
+            double angle = Math.atan2(dy, dx) + Math.PI / 2.0;
+            if (angle < 0) angle += Math.PI * 2.0;
+            double span = (Math.PI * 2.0) / count;
+            int local = Math.min(count - 1, (int) Math.floor(((angle + span * 0.5) % (Math.PI * 2.0)) / span));
+            return start + local;
+        }
+
+//? if mc >= 1.21.9
+        @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
+            int hit = hitSlot(event.x(), event.y());
+            if (hit >= 0) onSelect.accept(hit);
+        }
+//? else
+//?~         @Override public void onClick(double mouseX, double mouseY) {
+//?~             int hit = hitSlot(mouseX, mouseY);
+//?~             if (hit >= 0) onSelect.accept(hit);
+//?~         }
+//? end
+
+//? if mc >= 26
+        @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float delta) {
+//? else
+//?~         @Override protected void drawThemedContents(GuiGraphics g, int mx, int my, float delta) {
+//? end
+            int left = getX(), top = getY(), right = left + getWidth(), bottom = top + getHeight();
+            g.fill(left, top, right, bottom, SIDEBAR_SURFACE);
+            g.fill(left, top, right, top + 1, BORDER);
+            g.fill(left, bottom - 1, right, bottom, BORDER);
+            g.fill(left, top + 1, left + 1, bottom - 1, BORDER);
+            g.fill(right - 1, top + 1, right, bottom - 1, BORDER);
+
+            int cx = left + getWidth() / 2;
+            int cy = top + getHeight() / 2;
+            int outerR = Math.min(getWidth(), getHeight()) / 2 - 4;
+            int innerR = Math.max(14, outerR * 36 / 100);
+            int start = page * WheelOverlay.PAGE_SIZE;
+            int count = Math.min(WheelOverlay.PAGE_SIZE, Math.max(0, cards.size() - start));
+            if (count <= 0) {
+                Component empty = label("profiles.wheel.empty");
+                String txt = fitText(empty, Math.max(16, getWidth() - 12));
+//? if mc >= 26
+                g.text(font, txt, cx - font.width(txt) / 2, cy - font.lineHeight / 2, MUTED, TEXT_SHADOW);
+//? else
+//?~                 g.drawString(font, txt, cx - font.width(txt) / 2, cy - font.lineHeight / 2, MUTED, TEXT_SHADOW);
+//? end
+                return;
+            }
+
+            int hoverIdx = isHovered() ? hitSlot(mx, my) : -1;
+            double span = (Math.PI * 2.0) / count;
+            int normalFill = 0x84181418;
+            int hoverFill = 0xa8262026;
+            int centerFill = 0x74161316;
+            int selFill = (ACCENT & 0x00ffffff) | 0x70000000;
+            int borderC = (TOOLTIP_BORDER & 0x00ffffff) | 0xcc000000;
+            int accentC = (ACCENT & 0x00ffffff) | 0xff000000;
+
+            for (int dy = -outerR; dy <= outerR; dy++) {
+                double y = dy + 0.5;
+                double maxXSq = (double) outerR * outerR - y * y;
+                if (maxXSq < 0) continue;
+                int maxX = (int) Math.ceil(Math.sqrt(maxXSq));
+                int runStart = 0;
+                int runColor = 0;
+                for (int dx = -maxX; dx <= maxX + 1; dx++) {
+                    int pc = 0;
+                    if (dx <= maxX) {
+                        double x = dx + 0.5;
+                        double r = Math.hypot(x, y);
+                        if (r < innerR) {
+                            pc = centerFill;
+                        } else if (r <= outerR) {
+                            double angle = Math.atan2(y, x) + Math.PI / 2.0;
+                            if (angle < 0) angle += Math.PI * 2.0;
+                            double shifted = (angle + span * 0.5) % (Math.PI * 2.0);
+                            int local = Math.min(count - 1, (int) (shifted / span));
+                            int absIdx = start + local;
+                            double pos = shifted - local * span;
+                            double edge = Math.min(pos, span - pos) * r;
+                            boolean isSel = absIdx == selectedIdx;
+                            boolean isHov = absIdx == hoverIdx;
+                            if (r >= outerR - 1.5 || r <= innerR + 1.5 || (count > 1 && edge <= 0.8)) {
+                                pc = (isSel || isHov) ? accentC : borderC;
+                            } else {
+                                pc = isSel ? selFill : isHov ? hoverFill : normalFill;
+                            }
+                        }
+                    }
+                    if (pc != runColor) {
+                        if (runColor != 0) g.fill(cx + runStart, cy + dy, cx + dx, cy + dy + 1, runColor);
+                        runStart = dx;
+                        runColor = pc;
+                    }
+                }
+            }
+
+            double midR = (innerR + outerR) * 0.52;
+            for (int i = 0; i < count; i++) {
+                int absIdx = start + i;
+                ProfileLibrary.Card c = cards.get(absIdx);
+                double theta = -Math.PI / 2.0 + i * span;
+                int sx = cx + (int) Math.round(Math.cos(theta) * midR);
+                int sy = cy + (int) Math.round(Math.sin(theta) * midR);
+                ErbiumIcons.Icon icon = c.iconId() != null && !c.iconId().isBlank() ? client.icons().get(c.iconId()) : null;
+                if (icon != null) {
+                    ErbiumIcons.draw(g, icon, ACTIVE_THEME, sx - 7, sy - 7, 14);
+                } else if (c.isUser()) {
+                    client.icons().drawPlayerHead(g, ACTIVE_THEME, sx - 7, sy - 7, 14, 0xfff5f0eb);
+                } else if (c.isDefault()) {
+                    client.icons().drawGlyph(g, "erbium:profile/default", sx - 8, sy - 8, symbol -> 0xfff5f0eb);
+                } else {
+                    String shortText = fitText(Component.literal(c.name()), Math.max(26, outerR / 2));
+//? if mc >= 26
+                    g.text(font, shortText, sx - font.width(shortText) / 2, sy - font.lineHeight / 2, 0xfff5f0eb, true);
+//? else
+//?~                     g.drawString(font, shortText, sx - font.width(shortText) / 2, sy - font.lineHeight / 2, 0xfff5f0eb, true);
+//? end
+                }
+                if (c.id().equals(shortTargetId)) {
+                    int bx = cx + (int) Math.round(Math.cos(theta) * (outerR - 7));
+                    int by = cy + (int) Math.round(Math.sin(theta) * (outerR - 7));
+//? if mc >= 26
+                    g.text(font, "★", bx - font.width("★") / 2, by - font.lineHeight / 2, 0xffffdf57, true);
+//? else
+//?~                     g.drawString(font, "★", bx - font.width("★") / 2, by - font.lineHeight / 2, 0xffffdf57, true);
+//? end
+                }
+            }
+            int focusIdx = hoverIdx >= 0 ? hoverIdx : selectedIdx;
+            ProfileLibrary.Card focusCard = focusIdx >= 0 && focusIdx < cards.size() ? cards.get(focusIdx) : null;
+            String centerTop = "#" + (focusIdx + 1);
+            String centerSub = focusCard != null ? fitText(Component.literal(focusCard.name()), innerR * 2 - 8) : "";
+//? if mc >= 26
+            g.text(font, centerTop, cx - font.width(centerTop) / 2, cy - (centerSub.isEmpty() ? font.lineHeight / 2 : font.lineHeight), ACCENT, true);
+            if (!centerSub.isEmpty()) g.text(font, centerSub, cx - font.width(centerSub) / 2, cy + 1, 0xfff5f0eb, true);
+//? else
+//?~             g.drawString(font, centerTop, cx - font.width(centerTop) / 2, cy - (centerSub.isEmpty() ? font.lineHeight / 2 : font.lineHeight), ACCENT, true);
 //?~             if (!centerSub.isEmpty()) g.drawString(font, centerSub, cx - font.width(centerSub) / 2, cy + 1, 0xfff5f0eb, true);
 //? end
         }

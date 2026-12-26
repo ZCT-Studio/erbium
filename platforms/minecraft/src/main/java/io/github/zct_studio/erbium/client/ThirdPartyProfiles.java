@@ -377,6 +377,10 @@ final class ThirdPartyProfiles {
         write(folder, defaults);
     }
 
+    void clearProfile(Path folder) throws IOException {
+        write(folder, Map.of());
+    }
+
     void switchProfile(Path folder, List<ClientErbium.Row> rows) throws IOException {
         var entries = read(folder);
         for (var row : rows) {

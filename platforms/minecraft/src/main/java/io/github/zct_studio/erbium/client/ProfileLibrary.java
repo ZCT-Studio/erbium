@@ -15,6 +15,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
@@ -36,7 +37,7 @@ final class ProfileLibrary {
     private final Path output;
     private final String playerName;
 
-    record Card(String id, String name, String note, ProfileIcon icon) {
+    record Card(String id, String name, String note, String iconId, ProfileIcon icon, boolean inWheel) {
         boolean isUser() { return id.equals(USER); }
         boolean isDefault() { return id.equals(DEFAULT); }
         boolean isBuiltIn() { return isUser() || isDefault(); }
@@ -82,8 +83,8 @@ final class ProfileLibrary {
 
     synchronized List<Card> cards() throws IOException {
         var cards = new ArrayList<Card>();
-        cards.add(new Card(USER, "[" + playerName + "]", "", ProfileIcon.DEFAULT));
-        cards.add(new Card(DEFAULT, "Default", "", ProfileIcon.DEFAULT));
+        cards.add(new Card(USER, "[" + playerName + "]", "", "", ProfileIcon.DEFAULT, config.builtInProfileInWheel(USER, true)));
+        cards.add(new Card(DEFAULT, "Default", "", "", ProfileIcon.DEFAULT, config.builtInProfileInWheel(DEFAULT, false)));
         if (!Files.isDirectory(config.profiles())) return cards;
         var creationTimes = new HashMap<String, Instant>();
         try (var dirs = Files.newDirectoryStream(config.profiles())) {
@@ -95,20 +96,39 @@ final class ProfileLibrary {
                 String name = metadata.getProperty("name", id);
                 if (!validName(name)) continue;
                 String note = metadata.getProperty("note", "");
+                String iconId = metadata.getProperty("icon", "").trim();
+                boolean inWheel = Boolean.parseBoolean(metadata.getProperty("inWheel", "true"));
                 ProfileIcon icon = ProfileIcon.DEFAULT;
-                try {
-                    Path source = icon(dir);
-                    if (source != null) icon = ProfileIcon.parse(readIcon(source));
-                } catch (IOException | IllegalArgumentException e) {
-                    ErbiumLog.warn("Invalid Erbium profile icon for " + name, e);
+                if (iconId.isEmpty()) {
+                    try {
+                        Path source = icon(dir);
+                        if (source != null) icon = ProfileIcon.parse(readIcon(source));
+                    } catch (IOException | IllegalArgumentException e) {
+                        ErbiumLog.warn("Invalid Erbium profile icon for " + name, e);
+                    }
                 }
                 creationTimes.put(id, creationTime(dir, metadata));
-                cards.add(new Card(id, name, note, icon));
+                cards.add(new Card(id, name, note, iconId, icon, inWheel));
             }
         }
-        cards.subList(2, cards.size()).sort(Comparator.comparing((Card card) -> creationTimes.get(card.id()))
+        List<String> savedOrder = config.profileOrder();
+        Map<String, Integer> orderMap = new HashMap<>();
+        for (int i = 0; i < savedOrder.size(); i++) orderMap.put(savedOrder.get(i), i);
+        cards.subList(2, cards.size()).sort(Comparator
+            .comparingInt((Card card) -> orderMap.getOrDefault(card.id(), Integer.MAX_VALUE))
+            .thenComparing(card -> creationTimes.get(card.id()))
             .thenComparing(Card::id));
         return cards;
+    }
+
+    synchronized void saveOrder(List<String> customIds) throws IOException {
+        List<String> cleaned = new ArrayList<>();
+        for (String id : customIds) {
+            if (id != null && !id.equals(USER) && !id.equals(DEFAULT) && validId(id) && !cleaned.contains(id)) {
+                cleaned.add(id);
+            }
+        }
+        config.saveProfileOrder(cleaned);
     }
 
     private String uniqueName(String requested, String unnamed, String except) throws IOException {
@@ -154,7 +174,9 @@ final class ProfileLibrary {
             } else {
                 copyFiles(directory(copy.id()), target, true);
             }
-            writeMetadata(target, title, copy == null || copy.isBuiltIn() ? "" : copy.note(), Instant.now());
+            writeMetadata(target, title, copy == null || copy.isBuiltIn() ? "" : copy.note(),
+                copy == null || copy.isBuiltIn() ? "" : copy.iconId(),
+                copy == null || copy.isBuiltIn() ? true : copy.inWheel(), Instant.now());
             return id;
         } catch (IOException | RuntimeException error) {
             removeFiles(target);
@@ -164,26 +186,29 @@ final class ProfileLibrary {
 
     synchronized void rename(Card card, String name, String unnamed) throws IOException {
         Path dir = editable(card.id());
-        writeMetadata(dir, uniqueName(name, unnamed, card.id()), card.note(), creationTime(dir, metadata(dir)));
+        writeMetadata(dir, uniqueName(name, unnamed, card.id()), card.note(), card.iconId(), card.inWheel(), creationTime(dir, metadata(dir)));
     }
 
     synchronized void note(Card card, String note) throws IOException {
         Path dir = editable(card.id());
-        writeMetadata(dir, card.name(), note, creationTime(dir, metadata(dir)));
+        writeMetadata(dir, card.name(), note, card.iconId(), card.inWheel(), creationTime(dir, metadata(dir)));
     }
 
-    synchronized void setIcon(Card card, Path input) throws IOException {
-        String contents = readIcon(input);
-        ProfileIcon.parse(contents);
+    synchronized void setIconId(Card card, String iconId) throws IOException {
         Path dir = editable(card.id());
-        Path temp = Files.createTempFile(dir, ".icon-", ".tmp");
-        try {
-            Files.writeString(temp, contents);
-            ClientConfig.replaceFile(temp, dir.resolve(ICON5));
-            Files.deleteIfExists(dir.resolve(ICON));
-        } finally {
-            Files.deleteIfExists(temp);
+        String cleaned = iconId == null ? "" : iconId.trim();
+        writeMetadata(dir, card.name(), card.note(), cleaned, card.inWheel(), creationTime(dir, metadata(dir)));
+        Files.deleteIfExists(dir.resolve(ICON));
+        Files.deleteIfExists(dir.resolve(ICON5));
+    }
+
+    synchronized void setInWheel(Card card, boolean inWheel) throws IOException {
+        if (card.isBuiltIn()) {
+            config.setBuiltInProfileInWheel(card.id(), inWheel);
+            return;
         }
+        Path dir = editable(card.id());
+        writeMetadata(dir, card.name(), card.note(), card.iconId(), inWheel, creationTime(dir, metadata(dir)));
     }
 
     synchronized void delete(Card card, String shortcutRef) throws IOException {
@@ -192,6 +217,9 @@ final class ProfileLibrary {
         config.saveProfileShortcut(shortcutRef, null);
         try {
             removeFiles(directory);
+            List<String> order = new ArrayList<>(config.profileOrder());
+            if (order.remove(card.id())) config.saveProfileOrder(order);
+            if (card.id().equals(config.profileWheelShortTarget())) config.setProfileWheelShortTarget("");
         } catch (IOException | RuntimeException failure) {
             if (previous != null) {
                 try { config.saveProfileShortcut(shortcutRef, previous); }
@@ -238,7 +266,11 @@ final class ProfileLibrary {
                 zip.putNextEntry(new ZipEntry(prefix + METADATA));
                 Properties data = new Properties();
                 data.setProperty("name", exportName);
-                if (!card.isBuiltIn()) data.setProperty("note", card.note());
+                if (!card.isBuiltIn()) {
+                    data.setProperty("note", card.note());
+                    if (card.iconId() != null && !card.iconId().isBlank()) data.setProperty("icon", card.iconId());
+                    data.setProperty("inWheel", Boolean.toString(card.inWheel()));
+                }
                 data.store(zip, "Erbium profile");
                 zip.closeEntry();
             }
@@ -289,7 +321,9 @@ final class ProfileLibrary {
     private synchronized boolean installProfile(Path source, Path staging, String name, boolean consume) throws IOException {
         if (hasProfile(name)) return false;
         Path destination = directory(name);
-        writeMetadata(staging, name, metadata(staging).getProperty("note", ""), Instant.now());
+        Properties meta = metadata(staging);
+        writeMetadata(staging, name, meta.getProperty("note", ""), meta.getProperty("icon", ""),
+            Boolean.parseBoolean(meta.getProperty("inWheel", "true")), Instant.now());
         Files.move(staging, destination);
         if (consume) {
             try {
@@ -405,13 +439,15 @@ final class ProfileLibrary {
         return createdAt;
     }
 
-    private static void writeMetadata(Path directory, String title, String note, Instant createdAt) throws IOException {
+    private static void writeMetadata(Path directory, String title, String note, String iconId, boolean inWheel, Instant createdAt) throws IOException {
         if (note.length() > 256 || note.codePoints().anyMatch(Character::isISOControl)) {
             throw new IllegalArgumentException("Invalid profile description");
         }
         var props = new Properties();
         props.setProperty("name", title);
         props.setProperty("note", note);
+        if (iconId != null && !iconId.isBlank()) props.setProperty("icon", iconId.trim());
+        props.setProperty("inWheel", Boolean.toString(inWheel));
         props.setProperty("createdAt", createdAt.toString());
         ClientConfig.writeProperties(directory.resolve(METADATA), props);
     }

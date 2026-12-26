@@ -325,6 +325,12 @@ final class ClientConfig {
         else createProfile(profileFile(id));
     }
 
+    void resetProfileToBuiltInDefaults(String id) throws IOException {
+        Values builtIn = Values.defaults(defaultConflicts);
+        if (id.equals(activeProfile)) save(builtIn);
+        else writeProperties(profileFile(id), encode(builtIn));
+    }
+
     void resetDefaultProfile() throws IOException {
         // Materialize the current User values before changing its fallback defaults.
         Path user = profileFile(ProfileLibrary.USER);
@@ -417,6 +423,75 @@ final class ClientConfig {
         updated.putAll(profileShortcuts);
         if (shortcut == null) updated.remove(ref);
         else updated.setProperty(ref, shortcut.toString());
+        writeProperties(profileShortcutsFile, updated);
+        profileShortcuts = updated;
+    }
+
+    boolean builtInProfileInWheel(String id, boolean defaultValue) {
+        String stored = profileShortcuts.getProperty("inWheel." + id);
+        return stored == null ? defaultValue : Boolean.parseBoolean(stored);
+    }
+
+    void setBuiltInProfileInWheel(String id, boolean value) throws IOException {
+        var updated = new Properties();
+        updated.putAll(profileShortcuts);
+        updated.setProperty("inWheel." + id, Boolean.toString(value));
+        writeProperties(profileShortcutsFile, updated);
+        profileShortcuts = updated;
+    }
+
+    String profileWheelShortTarget() {
+        String stored = profileShortcuts.getProperty("wheel.shortTarget", "");
+        return stored == null ? "" : stored.trim();
+    }
+
+    void setProfileWheelShortTarget(String profileId) throws IOException {
+        String clean = profileId == null ? "" : profileId.trim();
+        var updated = new Properties();
+        updated.putAll(profileShortcuts);
+        updated.remove("wheel.shortAction");
+        if (clean.isEmpty()) updated.remove("wheel.shortTarget");
+        else updated.setProperty("wheel.shortTarget", clean);
+        writeProperties(profileShortcutsFile, updated);
+        profileShortcuts = updated;
+    }
+
+    List<String> profileOrder() {
+        String stored = profileShortcuts.getProperty("profile.order", "");
+        if (stored == null || stored.isBlank()) return List.of();
+        List<String> ids = new ArrayList<>();
+        for (String part : stored.split(",")) {
+            String trimmed = part.trim();
+            if (!trimmed.isEmpty() && !ids.contains(trimmed)) ids.add(trimmed);
+        }
+        return List.copyOf(ids);
+    }
+
+    void saveProfileOrder(List<String> ids) throws IOException {
+        var updated = new Properties();
+        updated.putAll(profileShortcuts);
+        if (ids == null || ids.isEmpty()) updated.remove("profile.order");
+        else updated.setProperty("profile.order", String.join(",", ids));
+        writeProperties(profileShortcutsFile, updated);
+        profileShortcuts = updated;
+    }
+
+    int profileWheelHoldMs() {
+        String stored = profileShortcuts.getProperty("wheel.holdMs");
+        if (stored == null) return -1;
+        try {
+            int ms = Integer.parseInt(stored.trim());
+            return ms > 0 ? ms : -1;
+        } catch (NumberFormatException ignored) {
+            return -1;
+        }
+    }
+
+    void setProfileWheelHoldMs(int ms) throws IOException {
+        var updated = new Properties();
+        updated.putAll(profileShortcuts);
+        if (ms <= 0) updated.remove("wheel.holdMs");
+        else updated.setProperty("wheel.holdMs", Integer.toString(ms));
         writeProperties(profileShortcutsFile, updated);
         profileShortcuts = updated;
     }

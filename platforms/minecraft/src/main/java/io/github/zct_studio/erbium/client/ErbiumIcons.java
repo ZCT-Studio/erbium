@@ -44,6 +44,7 @@ final class ErbiumIcons {
 //?~     private static final SystemToast.SystemToastIds DUPLICATE_TOAST = SystemToast.SystemToastIds.PACK_LOAD_FAILURE;
 //? end
     static final String ITEM_PREFIX = "item:";
+    static final String PLAYER_HEAD_ID = "erbium:player_head";
     private static final int MAX_JSON_SIZE = 64;
     private static final int MAX_PNG_SAMPLE = 16;
 
@@ -107,10 +108,14 @@ final class ErbiumIcons {
         }
     }
 
-    private record PngIcon(String id, String namespace, int width, int height, int[] pixels) implements Icon {
-        @Override public int pixelColor(int x, int y, ErbiumTheme theme) {
-            return pixels[y * width + x];
-        }
+    private record PngIcon(String id, String namespace, int width, int height, Object textureId) implements Icon {
+        @Override public int pixelColor(int x, int y, ErbiumTheme theme) { return 0; }
+    }
+
+    private record PlayerHeadIcon(String id, String namespace, ErbiumIcons owner) implements Icon {
+        @Override public int width() { return 16; }
+        @Override public int height() { return 16; }
+        @Override public int pixelColor(int x, int y, ErbiumTheme theme) { return 0; }
     }
 
     private static final FallbackTex MISSING_FALLBACK = new FallbackTex(null, 0, 0, 0, 0);
@@ -122,6 +127,11 @@ final class ErbiumIcons {
     private List<ItemIcon> itemList;
     private boolean itemsHaveStacks;
     private final Map<String, FallbackTex> fallbackItemTextures = new java.util.HashMap<>();
+    private String skinLookupKey;
+    private java.util.function.Supplier<?> skinLookupSupplier;
+    private java.util.concurrent.CompletableFuture<?> skinLookupFuture;
+    private Object cachedSkinTexture;
+    private boolean skinLookupFinished;
 
     ErbiumIcons(Minecraft minecraft) {
         this.minecraft = minecraft;
@@ -255,6 +265,7 @@ final class ErbiumIcons {
         if (packs.equals(loadedPacks)) return;
         loadedPacks = packs;
         icons.clear();
+        icons.put(PLAYER_HEAD_ID, new PlayerHeadIcon(PLAYER_HEAD_ID, "erbium", this));
 //? if mc >= 26
         clearBakedIcons();
 //? end
@@ -264,23 +275,30 @@ final class ErbiumIcons {
         Map<String, String> namespaceById = new LinkedHashMap<>();
         Map<String, IoSupplier<InputStream>> chosenSupplier = new TreeMap<>();
         Map<String, String> chosenExt = new LinkedHashMap<>();
+        Map<String, Object> chosenResourceId = new LinkedHashMap<>();
 
         for (var pack : packs) {
             for (String namespace : pack.getNamespaces(PackType.CLIENT_RESOURCES)) {
                 var discovered = new TreeMap<String, IoSupplier<InputStream>>();
+                var discoveredIds = new java.util.HashMap<String, Object>();
 //? if mc < 26
 //?~                 var outputType = PackResources.ResourceOutput.class;
 //?~                 var output = (PackResources.ResourceOutput) java.lang.reflect.Proxy.newProxyInstance(
 //?~                     outputType.getClassLoader(), new Class<?>[] {outputType}, (proxy, method, args) -> {
 //?~                         @SuppressWarnings("unchecked")
 //?~                         var input = (IoSupplier<InputStream>) args[1];
-//?~                         collectResource(discovered, args[0].toString(), input);
+//?~                         String key = args[0].toString();
+//?~                         collectResource(discovered, key, input);
+//?~                         if (supportedExtension(key) != null) discoveredIds.put(key, args[0]);
 //?~                         return null;
 //?~                     });
 //?~                 pack.listResources(PackType.CLIENT_RESOURCES, namespace, "erbium/icons", output);
 //? else
-                pack.listResources(PackType.CLIENT_RESOURCES, namespace, "erbium/icons",
-                    (id, input) -> collectResource(discovered, id.toString(), input));
+                pack.listResources(PackType.CLIENT_RESOURCES, namespace, "erbium/icons", (id, input) -> {
+                    String key = id.toString();
+                    collectResource(discovered, key, input);
+                    if (supportedExtension(key) != null) discoveredIds.put(key, id);
+                });
 //? end
                 String expectedPrefix = namespace + ":erbium/icons/";
                 for (var entry : discovered.entrySet()) {
@@ -297,6 +315,7 @@ final class ErbiumIcons {
                     namespaceById.put(baseId, namespace);
                     chosenSupplier.put(baseId, entry.getValue());
                     chosenExt.put(baseId, ext);
+                    chosenResourceId.put(baseId, discoveredIds.get(fullId));
                 }
             }
         }
@@ -327,7 +346,7 @@ final class ErbiumIcons {
             String ext = chosenExt.get(baseId);
             try (var stream = entry.getValue().get()) {
                 Icon icon = ext.equals(".png")
-                    ? parsePng(baseId, ns, stream)
+                    ? parsePng(baseId, ns, chosenResourceId.get(baseId), stream)
                     : parseJson(baseId, ns, new String(stream.readAllBytes(), StandardCharsets.UTF_8));
                 if (icon != null) icons.put(baseId, icon);
             } catch (IOException | IllegalArgumentException failure) {
@@ -348,23 +367,22 @@ final class ErbiumIcons {
         return null;
     }
 
-    private static Icon parsePng(String id, String namespace, InputStream stream) throws IOException {
-        BufferedImage image = ImageIO.read(stream);
-        if (image == null) throw new IllegalArgumentException("Invalid PNG image");
-        int srcW = image.getWidth();
-        int srcH = image.getHeight();
-        if (srcW <= 0 || srcH <= 0) throw new IllegalArgumentException("Empty PNG image");
-        int dstW = Math.min(srcW, MAX_PNG_SAMPLE);
-        int dstH = Math.min(srcH, MAX_PNG_SAMPLE);
-        int[] pixels = new int[dstW * dstH];
-        for (int y = 0; y < dstH; y++) {
-            int sy = y * srcH / dstH;
-            for (int x = 0; x < dstW; x++) {
-                int sx = x * srcW / dstW;
-                pixels[y * dstW + x] = image.getRGB(sx, sy);
-            }
+    private static Icon parsePng(String id, String namespace, Object textureId, InputStream stream) throws IOException {
+        byte[] header = stream.readNBytes(24);
+        int srcW = 0;
+        int srcH = 0;
+        if (header.length == 24
+                && (header[0] & 0xff) == 0x89 && header[1] == 'P' && header[2] == 'N' && header[3] == 'G') {
+            srcW = ((header[16] & 0xff) << 24) | ((header[17] & 0xff) << 16)
+                | ((header[18] & 0xff) << 8) | (header[19] & 0xff);
+            srcH = ((header[20] & 0xff) << 24) | ((header[21] & 0xff) << 16)
+                | ((header[22] & 0xff) << 8) | (header[23] & 0xff);
         }
-        return new PngIcon(id, namespace, dstW, dstH, pixels);
+        if (srcW <= 0 || srcH <= 0 || srcW > 4096 || srcH > 4096) {
+            throw new IllegalArgumentException("Invalid PNG image dimensions");
+        }
+        if (textureId == null) throw new IllegalArgumentException("Missing PNG texture id");
+        return new PngIcon(id, namespace, srcW, srcH, textureId);
     }
 
     private static Icon parseJson(String id, String namespace, String text) {
@@ -566,6 +584,13 @@ final class ErbiumIcons {
     }
 
     private static boolean blitFallback(GuiGraphicsExtractor g, FallbackTex fallback, int x, int y, int drawW, int drawH) {
+        return blitRegion(g, fallback.tex(), x, y, 0.0f, 0.0f,
+            drawW, drawH, fallback.regionW(), fallback.regionH(), fallback.texW(), fallback.texH());
+    }
+
+    private static boolean blitRegion(GuiGraphicsExtractor g, Identifier tex, int x, int y,
+                                      float u, float v, int drawW, int drawH, int regionW, int regionH, int texW, int texH) {
+        if (tex == null) return false;
         if (!blitResolved) {
             blitResolved = true;
             try {
@@ -595,13 +620,179 @@ final class ErbiumIcons {
         }
         if (blitMethod == null || blitPipeline == null) return false;
         try {
-            blitMethod.invoke(g, blitPipeline, fallback.tex(), x, y, 0.0f, 0.0f,
-                drawW, drawH, fallback.regionW(), fallback.regionH(), fallback.texW(), fallback.texH());
+            blitMethod.invoke(g, blitPipeline, tex, x, y, u, v,
+                drawW, drawH, regionW, regionH, texW, texH);
             return true;
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             return false;
         }
     }
+//? end
+
+    private static boolean faceDrawResolved;
+    private static java.lang.reflect.Method faceDrawMethod;
+    private static int faceDrawParamCount;
+
+    private Object resolvePlayerSkinTexture() {
+        // Check live client player first (supports in-world skin mods).
+        if (minecraft.player != null) {
+            Object live = extractSkinFromPlayer(minecraft.player);
+            if (live != null) return live;
+        }
+        try {
+            Object profile = minecraft.getGameProfile();
+            if (profile == null) return null;
+            String key = profile.toString();
+            if (!key.equals(skinLookupKey)) {
+                skinLookupKey = key;
+                skinLookupSupplier = null;
+                cachedSkinTexture = null;
+                skinLookupFinished = false;
+                skinLookupFuture = null;
+                Object skinManager = minecraft.getSkinManager();
+                if (skinManager != null) {
+                    // Prefer SkinManager.createLookup(GameProfile, boolean): live Supplier that
+                    // automatically updates when Mojang, authlib-injector, or CustomSkinLoader finishes loading.
+                    for (var m : skinManager.getClass().getMethods()) {
+                        if (m.getName().equals("createLookup") && m.getParameterCount() == 2
+                                && m.getParameterTypes()[0].isInstance(profile)
+                                && m.getParameterTypes()[1] == boolean.class) {
+                            Object res = m.invoke(skinManager, profile, false);
+                            if (res instanceof java.util.function.Supplier<?> supplier) {
+                                skinLookupSupplier = supplier;
+                            }
+                            break;
+                        }
+                    }
+                    if (skinLookupSupplier == null) {
+                        for (var m : skinManager.getClass().getMethods()) {
+                            if ((m.getName().equals("get") || m.getName().equals("getOrLoad"))
+                                    && m.getParameterCount() == 1
+                                    && m.getParameterTypes()[0].isInstance(profile)) {
+                                Object res = m.invoke(skinManager, profile);
+                                if (res instanceof java.util.concurrent.CompletableFuture<?> future) {
+                                    skinLookupFuture = future;
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            if (skinLookupSupplier != null) {
+                Object live = extractSkinTexture(skinLookupSupplier.get());
+                if (live != null) return live;
+            }
+            if (!skinLookupFinished && skinLookupFuture != null && skinLookupFuture.isDone()) {
+                skinLookupFinished = true;
+                if (!skinLookupFuture.isCompletedExceptionally() && !skinLookupFuture.isCancelled()) {
+                    cachedSkinTexture = extractSkinTexture(skinLookupFuture.getNow(null));
+                }
+            }
+            return cachedSkinTexture;
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private static Object extractSkinFromPlayer(Object player) {
+        try {
+            for (var m : player.getClass().getMethods()) {
+                if (m.getParameterCount() != 0) continue;
+                String name = m.getName();
+                if (name.equals("getSkin") || name.equals("getSkinTextureLocation")) {
+                    Object tex = extractSkinTexture(m.invoke(player));
+                    if (tex != null) return tex;
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException ignored) {}
+        return null;
+    }
+
+    private static Object extractSkinTexture(Object skin) {
+        if (skin instanceof java.util.Optional<?> opt) skin = opt.orElse(null);
+        if (skin == null) return null;
+        Object tex = null;
+        String simple = skin.getClass().getSimpleName();
+        if (simple.equals("Identifier") || simple.equals("ResourceLocation")) {
+            tex = skin;
+        } else {
+            try {
+                // MC 1.21.9+ / 26.x: PlayerSkin.body().texturePath()
+                Object body = skin.getClass().getMethod("body").invoke(skin);
+                if (body != null) {
+                    tex = body.getClass().getMethod("texturePath").invoke(body);
+                }
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                try {
+                    // MC 1.20.2 - 1.21.8: PlayerSkin.texture()
+                    tex = skin.getClass().getMethod("texture").invoke(skin);
+                } catch (ReflectiveOperationException | RuntimeException ignored2) {}
+            }
+        }
+        if (tex == null) return null;
+        String path = tex.toString().toLowerCase(Locale.ROOT);
+        if (path.contains("entity/player/wide/") || path.contains("entity/player/slim/")
+                || path.endsWith("/steve.png") || path.endsWith("/alex.png")
+                || path.endsWith(":steve") || path.endsWith(":alex")) {
+            return null;
+        }
+        return tex;
+    }
+
+//? if mc >= 26
+    boolean drawPlayerHead(GuiGraphicsExtractor g, ErbiumTheme theme, int x, int y, int boxSize, int fallbackColor) {
+//? else
+//?~     boolean drawPlayerHead(GuiGraphics g, ErbiumTheme theme, int x, int y, int boxSize, int fallbackColor) {
+//? end
+        Object tex = resolvePlayerSkinTexture();
+        if (tex != null && drawSkinFace(g, tex, x, y, boxSize)) return true;
+        int ox = x + (boxSize - 16) / 2;
+        int oy = y + (boxSize - 16) / 2;
+        drawGlyph(g, "erbium:profile/user", ox, oy, symbol -> fallbackColor);
+        return false;
+    }
+
+//? if mc >= 26
+    private static boolean drawSkinFace(GuiGraphicsExtractor g, Object tex, int x, int y, int size) {
+        if (!(tex instanceof Identifier id)) return false;
+        boolean base = blitRegion(g, id, x, y, 8.0f, 8.0f, size, size, 8, 8, 64, 64);
+        if (!base) return false;
+        blitRegion(g, id, x, y, 40.0f, 8.0f, size, size, 8, 8, 64, 64);
+        return true;
+    }
+//? else
+//?~     private static boolean drawSkinFace(GuiGraphics g, Object tex, int x, int y, int size) {
+//?~         if (!faceDrawResolved) {
+//?~             faceDrawResolved = true;
+//?~             try {
+//?~                 Class<?> cls = Class.forName("net.minecraft.client.gui.components.PlayerFaceRenderer");
+//?~                 for (var m : cls.getMethods()) {
+//?~                     if (!m.getName().equals("draw")) continue;
+//?~                     var p = m.getParameterTypes();
+//?~                     if ((p.length == 8 || p.length == 7)
+//?~                             && p[0].isInstance(g) && p[1].isInstance(tex)
+//?~                             && p[2] == int.class && p[3] == int.class && p[4] == int.class
+//?~                             && p[5] == boolean.class && p[6] == boolean.class) {
+//?~                         faceDrawMethod = m;
+//?~                         faceDrawParamCount = p.length;
+//?~                         break;
+//?~                     }
+//?~                 }
+//?~             } catch (ReflectiveOperationException | RuntimeException ignored) {}
+//?~         }
+//?~         if (faceDrawMethod == null) return false;
+//?~         try {
+//?~             if (faceDrawParamCount == 8) {
+//?~                 faceDrawMethod.invoke(null, g, tex, x, y, size, true, false, -1);
+//?~             } else {
+//?~                 faceDrawMethod.invoke(null, g, tex, x, y, size, true, false);
+//?~             }
+//?~             return true;
+//?~         } catch (ReflectiveOperationException | RuntimeException ignored) {
+//?~             return false;
+//?~         }
+//?~     }
 //? end
 
 //? if mc >= 26
@@ -649,12 +840,7 @@ final class ErbiumIcons {
 //? end
         Icon icon = loaded(id);
         if (icon instanceof PngIcon png) {
-            for (int py = 0; py < png.height(); py++) {
-                for (int px = 0; px < png.width(); px++) {
-                    int argb = png.pixels()[py * png.width() + px];
-                    if ((argb >>> 24) != 0) g.fill(x + px, y + py, x + px + 1, y + py + 1, argb);
-                }
-            }
+            drawPngIcon(g, png, x, y, 16);
             return;
         }
         if (!(icon instanceof JsonIcon json)) return;
@@ -664,12 +850,108 @@ final class ErbiumIcons {
         }
     }
 
+    private static boolean legacyBlitResolved;
+    private static java.lang.reflect.Method legacyBlitMethod;
+    private static Object legacyBlitFirstArg;
+    private static int legacyBlitKind; // 1: (firstArg, tex, x, y, u, v, drawW, drawH, regW, regH, texW, texH), 2: (tex, x, y, drawW, drawH, u, v, regW, regH, texW, texH)
+
+//? if mc >= 26
+    private static void drawPngIcon(GuiGraphicsExtractor g, PngIcon png, int x, int y, int boxSize) {
+        int w = png.width();
+        int h = png.height();
+        int maxDim = Math.max(w, h);
+        int drawW = Math.max(1, (int) Math.round((double) w * boxSize / maxDim));
+        int drawH = Math.max(1, (int) Math.round((double) h * boxSize / maxDim));
+        int ox = x + (boxSize - drawW) / 2;
+        int oy = y + (boxSize - drawH) / 2;
+        if (png.textureId() instanceof Identifier id) {
+            blitRegion(g, id, ox, oy, 0.0f, 0.0f, drawW, drawH, w, h, w, h);
+        }
+    }
+//? else
+//?~     private static void drawPngIcon(GuiGraphics g, PngIcon png, int x, int y, int boxSize) {
+//?~         Object tex = png.textureId();
+//?~         if (tex == null) return;
+//?~         int w = png.width();
+//?~         int h = png.height();
+//?~         int maxDim = Math.max(w, h);
+//?~         int drawW = Math.max(1, (int) Math.round((double) w * boxSize / maxDim));
+//?~         int drawH = Math.max(1, (int) Math.round((double) h * boxSize / maxDim));
+//?~         int ox = x + (boxSize - drawW) / 2;
+//?~         int oy = y + (boxSize - drawH) / 2;
+//?~         if (!legacyBlitResolved) {
+//?~             legacyBlitResolved = true;
+//?~             try {
+//?~                 Object firstArg = null;
+//?~                 try {
+//?~                     firstArg = Class.forName("net.minecraft.client.renderer.RenderPipelines").getField("GUI_TEXTURED").get(null);
+//?~                 } catch (ReflectiveOperationException ignored) {
+//?~                     try {
+//?~                         Class<?> rt = Class.forName("net.minecraft.client.renderer.RenderType");
+//?~                         for (var m : rt.getMethods()) {
+//?~                             if (m.getName().equals("guiTextured") && m.getParameterCount() == 1) {
+//?~                                 var method = m;
+//?~                                 firstArg = (java.util.function.Function<Object, Object>) rl -> {
+//?~                                     try { return method.invoke(null, rl); }
+//?~                                     catch (ReflectiveOperationException e) { throw new RuntimeException(e); }
+//?~                                 };
+//?~                                 break;
+//?~                             }
+//?~                         }
+//?~                     } catch (ReflectiveOperationException ignored2) {}
+//?~                 }
+//?~                 for (var m : g.getClass().getMethods()) {
+//?~                     if (!m.getName().equals("blit")) continue;
+//?~                     var p = m.getParameterTypes();
+//?~                     if (firstArg != null && p.length == 12 && p[0].isInstance(firstArg) && p[1].isInstance(tex)
+//?~                             && p[2] == int.class && p[3] == int.class
+//?~                             && p[4] == float.class && p[5] == float.class
+//?~                             && p[6] == int.class && p[7] == int.class
+//?~                             && p[8] == int.class && p[9] == int.class
+//?~                             && p[10] == int.class && p[11] == int.class) {
+//?~                         legacyBlitMethod = m;
+//?~                         legacyBlitFirstArg = firstArg;
+//?~                         legacyBlitKind = 1;
+//?~                         break;
+//?~                     }
+//?~                     if (p.length == 11 && p[0].isInstance(tex)
+//?~                             && p[1] == int.class && p[2] == int.class
+//?~                             && p[3] == int.class && p[4] == int.class
+//?~                             && p[5] == float.class && p[6] == float.class
+//?~                             && p[7] == int.class && p[8] == int.class
+//?~                             && p[9] == int.class && p[10] == int.class) {
+//?~                         legacyBlitMethod = m;
+//?~                         legacyBlitKind = 2;
+//?~                         break;
+//?~                     }
+//?~                 }
+//?~             } catch (RuntimeException ignored) {}
+//?~         }
+//?~         if (legacyBlitMethod == null) return;
+//?~         try {
+//?~             if (legacyBlitKind == 1) {
+//?~                 legacyBlitMethod.invoke(g, legacyBlitFirstArg, tex, ox, oy, 0.0f, 0.0f, drawW, drawH, w, h, w, h);
+//?~             } else if (legacyBlitKind == 2) {
+//?~                 legacyBlitMethod.invoke(g, tex, ox, oy, drawW, drawH, 0.0f, 0.0f, w, h, w, h);
+//?~             }
+//?~         } catch (ReflectiveOperationException | RuntimeException ignored) {}
+//?~     }
+//? end
+
 //? if mc >= 26
     static void draw(GuiGraphicsExtractor g, Icon icon, ErbiumTheme theme, int x, int y, int boxSize) {
 //? else
 //?~     static void draw(GuiGraphics g, Icon icon, ErbiumTheme theme, int x, int y, int boxSize) {
 //? end
         if (icon == null || boxSize <= 0) return;
+        if (icon instanceof PlayerHeadIcon playerHead) {
+            playerHead.owner().drawPlayerHead(g, theme, x, y, boxSize, theme.ink());
+            return;
+        }
+        if (icon instanceof PngIcon png) {
+            drawPngIcon(g, png, x, y, boxSize);
+            return;
+        }
         if (icon instanceof ItemIcon itemIcon) {
             if (itemIcon.stack() != null) {
                 int ox = x + (boxSize - 16) / 2;
