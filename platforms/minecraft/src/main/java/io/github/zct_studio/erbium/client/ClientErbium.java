@@ -2403,10 +2403,6 @@ public final class ClientErbium {
         return false;
     }
 
-    // [CHRISTMAS_1_4_0] START
-    boolean christmasGreetingShown() { return config.christmasGreetingShown(); }
-    void setChristmasGreetingShown(boolean value) throws IOException { config.setChristmasGreetingShown(value); }
-    // [CHRISTMAS_1_4_0] END
     boolean categoryCollapsed(String id, boolean defaultValue) { return config.categoryCollapsed(id, defaultValue); }
     void saveCategoryCollapsed(String id, boolean collapsed) throws IOException {
         config.saveCategoryCollapsed(id, collapsed);

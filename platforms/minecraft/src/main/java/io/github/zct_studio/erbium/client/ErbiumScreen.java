@@ -16,7 +16,6 @@ import io.github.zct_studio.erbium.compats.malilib.MaLiLibKeys;
 import io.github.zct_studio.erbium.compats.rei.ReiKeys;
 import io.github.zct_studio.erbium.compats.ipn.IpnKeys;
 import io.github.zct_studio.erbium.core.BindingConflict;
-import io.github.zct_studio.erbium.core.ErbiumLog; // [CHRISTMAS_1_4_0]
 import io.github.zct_studio.erbium.core.InputDispatcher.Gesture;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -1519,10 +1518,6 @@ final class ErbiumScreen extends Screen {
 //? end
     private int bodyHeight;
     private int contentEnd;
-    // [CHRISTMAS_1_4_0] START
-    private boolean christmasGreetingOpen;
-    private List<FormattedCharSequence> christmasGreetingLines = List.of();
-    // [CHRISTMAS_1_4_0] END
     private ClientErbium.Row wheelIconRow;
     private int wheelIconPage;
     private final Map<String, BindingConflict> subConflicts = new HashMap<>();
@@ -1774,17 +1769,6 @@ final class ErbiumScreen extends Screen {
         conflictJumpWidget = null;
         conflictJumpIndex = 0;
         rebuild();
-        // [CHRISTMAS_1_4_0] START
-        if (!popupOpen() && ChristmasEdition.isChristmasDay() && !client.christmasGreetingShown()) {
-            christmasGreetingOpen = true;
-            try {
-                client.setChristmasGreetingShown(true);
-            } catch (IOException e) {
-                ErbiumLog.warn("Could not persist Christmas greeting marker", e);
-            }
-            buildPopup();
-        }
-        // [CHRISTMAS_1_4_0] END
     }
 
     private void openPage(Page target) {
@@ -5275,8 +5259,7 @@ final class ErbiumScreen extends Screen {
             return true;
         }
         if (popupOpen()) {
-            if (key.equals(Shortcut.ESCAPE)
-                    || (christmasGreetingOpen && (key.equals("key.keyboard.enter") || key.equals("key.keyboard.space")))) { // [CHRISTMAS_1_4_0]
+            if (key.equals(Shortcut.ESCAPE)) {
                 dismissPopup();
                 return true;
             }
@@ -5342,8 +5325,7 @@ final class ErbiumScreen extends Screen {
 //?~             return true;
 //?~         }
 //?~         if (popupOpen()) {
-//?~             if (key.equals(Shortcut.ESCAPE)
-//?~                     || (christmasGreetingOpen && (key.equals("key.keyboard.enter") || key.equals("key.keyboard.space")))) { // [CHRISTMAS_1_4_0]
+//?~             if (key.equals(Shortcut.ESCAPE)) {
 //?~                 dismissPopup();
 //?~                 return true;
 //?~             }
@@ -5599,7 +5581,7 @@ final class ErbiumScreen extends Screen {
         buildPopup();
     }
 
-    private boolean popupOpen() { return confirmation != null || popupRef != null || profileMenu != null || profilePrompt != null || wheelIconRow != null || christmasGreetingOpen; } // [CHRISTMAS_1_4_0]
+    private boolean popupOpen() { return confirmation != null || popupRef != null || profileMenu != null || profilePrompt != null || wheelIconRow != null; }
 
     private void dismissPopup() {
         if (confirmation == null) closePopup();
@@ -5635,10 +5617,6 @@ final class ErbiumScreen extends Screen {
         unifiedConflictPage = 0;
         unifiedWheelSwapIdx = -1;
         unifiedWheelNameField = null;
-        // [CHRISTMAS_1_4_0] START
-        christmasGreetingOpen = false;
-        christmasGreetingLines = List.of();
-        // [CHRISTMAS_1_4_0] END
         clearPopupWidgets();
     }
 
@@ -5667,12 +5645,6 @@ final class ErbiumScreen extends Screen {
             buildWheelIconPopup(wheelIconRow);
             return;
         }
-        // [CHRISTMAS_1_4_0] START
-        if (christmasGreetingOpen) {
-            buildChristmasGreeting();
-            return;
-        }
-        // [CHRISTMAS_1_4_0] END
         if (popupRef == null) return;
         var row = allRows.stream().filter(r -> r.ref().equals(popupRef)).findFirst().orElse(null);
         if (row == null || row.shortcut() == null) {
@@ -6485,23 +6457,16 @@ final class ErbiumScreen extends Screen {
         graphicsLine(g, popupX + 8, popupX + popupW - 8, popupY + 26);
         var row = popupRow;
         int maxTitle = Math.max(16, popupW - (row != null && row.malilib() != null && row.malilib().settingsModified() ? 56 : 36));
-        Component titleComp = christmasGreetingOpen ? label("christmas.greeting.title") // [CHRISTMAS_1_4_0]
-            : wheelIconRow != null ? label("wheel.icon.title", wheelIconRow.name())
+        Component titleComp = wheelIconRow != null ? label("wheel.icon.title", wheelIconRow.name())
             : profilePrompt != null ? profilePrompt.title() : profileMenu != null ? Component.literal(profileMenu.name())
             : confirmation != null ? confirmation.title() : Component.literal(row.category() + " | " + row.name());
-        // [CHRISTMAS_1_4_0] START
         int titleX = popupX + 10;
-        if (christmasGreetingOpen) {
-            ErbiumToast.drawChristmasTreeIcon(g, popupX + 10, popupY + 8);
-            titleX += 13;
-            maxTitle = Math.max(16, maxTitle - 13);
-        } else if (row != null && wheelIconRow == null) {
+        if (row != null && wheelIconRow == null) {
             if (drawProviderBadgeIcon(g, row, popupX + 8, popupY + 5)) {
                 titleX = popupX + 28;
                 maxTitle = Math.max(16, maxTitle - 18);
             }
         }
-        // [CHRISTMAS_1_4_0] END
         if (wheelIconRow == null) {
 //? if mc >= 26
             g.text(font, fitText(titleComp, maxTitle, titleX, popupY + 6, maxTitle, 16, titleComp), titleX, popupY + 10, ACCENT, TEXT_SHADOW);
@@ -6541,19 +6506,6 @@ final class ErbiumScreen extends Screen {
                 lineY += font.lineHeight + 2;
             }
         }
-        // [CHRISTMAS_1_4_0] START
-        if (christmasGreetingOpen) {
-            int lineY = popupY + 34;
-            for (var line : christmasGreetingLines) {
-//? if mc >= 26
-                g.text(font, line, popupX + 10, lineY, INK, TEXT_SHADOW);
-//? else
-//?~                 g.drawString(font, line, popupX + 10, lineY, INK, TEXT_SHADOW);
-//? end
-                lineY += font.lineHeight + 3;
-            }
-        }
-        // [CHRISTMAS_1_4_0] END
 //? if mc >= 26
         for (var widget : popupWidgets) extractWidget26(widget, g, mouseX, mouseY, delta);
 //? else
@@ -7129,32 +7081,6 @@ final class ErbiumScreen extends Screen {
             popupWidgets.add(button);
         }
     }
-
-    // [CHRISTMAS_1_4_0] START
-    private void buildChristmasGreeting() {
-        popupW = Math.min(Math.max(1, width - 16), 300);
-        int textWidth = Math.max(1, popupW - 20);
-        var wrapped = new ArrayList<FormattedCharSequence>();
-        for (String paragraph : label("christmas.greeting.body").getString().split("\n")) {
-            wrapped.addAll(font.split(Component.literal(paragraph), textWidth));
-        }
-        christmasGreetingLines = List.copyOf(wrapped);
-        popupH = 68 + christmasGreetingLines.size() * (font.lineHeight + 3);
-        popupX = (width - popupW) / 2;
-        popupY = Math.max(8, (height - popupH) / 2);
-        int buttonWidth = Math.min(Math.max(60, popupW - 20), 120);
-        int buttonX = popupX + (popupW - buttonWidth) / 2;
-        int buttonY = popupY + popupH - 28;
-        var ok = new OutlineButton(label("christmas.greeting.ok"), buttonX, buttonY, buttonWidth,
-            ButtonStyle.STANDARD, this::closePopup);
-        var close = new PopupCloseButton(popupX + popupW - 24, popupY + 5, this::closePopup);
-        setThemedTooltip(close, label("close"));
-        for (var button : List.of(ok, close)) {
-            addWidget(button);
-            popupWidgets.add(button);
-        }
-    }
-    // [CHRISTMAS_1_4_0] END
 
     private void resolveConfirmation(Boolean answer) {
         if (confirmation == null) return;

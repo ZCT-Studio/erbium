@@ -526,7 +526,7 @@ final class ClientConfig {
             var cleaned = new Properties();
             cleaned.putAll(settings);
             cleaned.keySet().removeIf(k -> k instanceof String s && isExtraPropertyKey(s));
-            writeProperties(settingsFile, cleaned, SETTINGS_COMMENT);
+            writeProperties(settingsFile, cleaned);
             settings = cleaned;
         } catch (IOException e) {
             ErbiumLog.warn("Could not migrate per-binding settings into active Erbium profile", e);
@@ -631,19 +631,6 @@ final class ClientConfig {
         extras.holdMs().forEach((ref, ms) -> properties.setProperty("holdMs." + ref, Integer.toString(ms)));
     }
 
-    // [CHRISTMAS_1_4_0] START
-    private static final String SETTINGS_COMMENT =
-        "Erbium\n[Temporary 1.4.0+christmas] Christmas greeting marker (christmasGreetingShown) will be automatically removed in the next version update.";
-
-    boolean christmasGreetingShown() {
-        return Boolean.parseBoolean(settings.getProperty("christmasGreetingShown", "false"));
-    }
-
-    void setChristmasGreetingShown(boolean value) throws IOException {
-        saveSetting("christmasGreetingShown", value);
-    }
-    // [CHRISTMAS_1_4_0] END
-
     private void saveSetting(String key, boolean value) throws IOException {
         saveSetting(key, Boolean.toString(value));
     }
@@ -652,7 +639,7 @@ final class ClientConfig {
         var updated = new Properties();
         updated.putAll(settings);
         updated.setProperty(key, value);
-        writeProperties(settingsFile, updated, SETTINGS_COMMENT); // [CHRISTMAS_1_4_0]
+        writeProperties(settingsFile, updated);
         settings = updated;
     }
 
@@ -727,21 +714,15 @@ final class ClientConfig {
     }
 
     static void writeProperties(Path file, Properties properties) throws IOException {
-        writeProperties(file, properties, "Erbium");
-    }
-
-    // [CHRISTMAS_1_4_0] START
-    static void writeProperties(Path file, Properties properties, String comment) throws IOException {
         Files.createDirectories(file.getParent());
         Path candidate = Files.createTempFile(file.getParent(), ".erbium-", ".tmp");
         try {
-            try (var writer = Files.newBufferedWriter(candidate)) { properties.store(writer, comment); }
+            try (var writer = Files.newBufferedWriter(candidate)) { properties.store(writer, "Erbium"); }
             replaceFile(candidate, file);
         } finally {
             Files.deleteIfExists(candidate);
         }
     }
-    // [CHRISTMAS_1_4_0] END
 
     static void replaceFile(Path source, Path target) throws IOException {
         try {
@@ -772,12 +753,14 @@ final class ClientConfig {
                 try (Reader reader = Files.newBufferedReader(settingsFile)) {
                     var properties = new Properties();
                     properties.load(reader);
+                    boolean changed = properties.remove("christmasGreetingShown") != null;
                     String storedTheme = properties.getProperty("selectedTheme");
                     String normalizedTheme = ErbiumThemes.normalizeId(storedTheme);
                     if (storedTheme != null && !storedTheme.equals(normalizedTheme)) {
                         properties.setProperty("selectedTheme", normalizedTheme);
-                        writeProperties(settingsFile, properties, SETTINGS_COMMENT);
+                        changed = true;
                     }
+                    if (changed) writeProperties(settingsFile, properties);
                     settings = properties;
                 }
             }
