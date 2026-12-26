@@ -134,6 +134,19 @@ public final class KumaKeys {
         }
     }
 
+    private static final int MOD_CONTROL_BIT = readInputModifier("MOD_CONTROL", 2);
+    private static final int MOD_SHIFT_BIT = readInputModifier("MOD_SHIFT", 1);
+    private static final int MOD_ALT_BIT = readInputModifier("MOD_ALT", 4);
+    private static final int MOD_SUPER_BIT = readInputModifier("MOD_SUPER", 8);
+
+    private static int readInputModifier(String field, int fallback) {
+        try {
+            return InputConstants.class.getField(field).getInt(null);
+        } catch (ReflectiveOperationException ignored) {
+            return fallback;
+        }
+    }
+
     private static void invokeWorldInput(WorldInputBridge wb, Object managed, Shortcut shortcut) throws Throwable {
         if (!wb.requiresInput()) {
             wb.handleWorldInput().invoke(managed, wb.worldEventCtor().invoke(managed));
@@ -143,10 +156,10 @@ public final class KumaKeys {
         if (shortcut == null) return;
         var key = InputConstants.getKey(shortcut.key());
         int modifiers = 0;
-        if (shortcut.modifiers().contains(Modifier.CTRL)) modifiers |= InputConstants.MOD_CONTROL;
-        if (shortcut.modifiers().contains(Modifier.SHIFT)) modifiers |= InputConstants.MOD_SHIFT;
-        if (shortcut.modifiers().contains(Modifier.ALT)) modifiers |= InputConstants.MOD_ALT;
-        if (shortcut.modifiers().contains(Modifier.SUPER)) modifiers |= InputConstants.MOD_SUPER;
+        if (shortcut.modifiers().contains(Modifier.CTRL)) modifiers |= MOD_CONTROL_BIT;
+        if (shortcut.modifiers().contains(Modifier.SHIFT)) modifiers |= MOD_SHIFT_BIT;
+        if (shortcut.modifiers().contains(Modifier.ALT)) modifiers |= MOD_ALT_BIT;
+        if (shortcut.modifiers().contains(Modifier.SUPER)) modifiers |= MOD_SUPER_BIT;
         net.minecraft.client.input.InputWithModifiers input = key.getType() == InputConstants.Type.MOUSE
             ? new net.minecraft.client.input.MouseButtonInfo(key.getValue(), modifiers)
 //? if mc >= 26.4
