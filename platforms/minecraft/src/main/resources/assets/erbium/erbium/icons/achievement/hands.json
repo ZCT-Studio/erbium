@@ -1,0 +1,27 @@
+{
+  "size": "16x16",
+  "palette": {
+    ".": null,
+    "G": "#3ddc84",
+    "W": "#ffffff",
+    "P": "#b56cff"
+  },
+  "pixels": [
+    "................",
+    "..PP..PP..PP....",
+    "..PP..PP..PP....",
+    "..PP..PP..PP.PP.",
+    "..PPPPPPPPPP.PP.",
+    "..PPPPPPPPPPPP..",
+    "...PPPPPPPPPP...",
+    "...PPWWPPWWPP...",
+    "...PPPPPPPPPP...",
+    "....PPPPPPPP....",
+    "....PPGGGGPP....",
+    ".....PPPPPP.....",
+    ".....PPPPPP.....",
+    "................",
+    "................",
+    "................"
+  ]
+}

@@ -13,6 +13,9 @@ plugins {
 
 val game = parent!!.name.removePrefix("mc").replace('_', '.')
 val loader = name
+@Suppress("UNCHECKED_CAST")
+val supportedGames = (rootProject.extra["modSeries"] as Map<String, List<String>>)[game] ?: listOf(game)
+val gameRange = supportedGames.joinToString(",") { "[$it]" }
 val newestGame = game == rootProject.extra["latestMinecraftGame"]
 val properties = Properties().apply {
     rootProject.file("gradle/compatibility-targets.properties").inputStream().use { load(it) }
@@ -56,7 +59,7 @@ val metadata = if (loader == "fabric") {
         ))),
         "entrypoints" to mapOf("client" to listOf("io.github.zct_studio.erbium.fabric.FabricEntrypoint")),
         "mixins" to listOf(mixin),
-        "depends" to mapOf("minecraft" to (if (newestGame) ">=$game" else listOf(game)), "fabricloader" to ">=0.14.0", "java" to ">=25")
+        "depends" to mapOf("minecraft" to (if (newestGame) ">=$game" else supportedGames), "fabricloader" to ">=0.14.0", "java" to ">=25")
     )))
 } else buildString {
     val neo = loader == "neoforge"
@@ -78,7 +81,7 @@ val metadata = if (loader == "fabric") {
         appendLine("iconFile=\"assets/erbium/proprietary/icon.png\"")
     }
     if (!neo) appendLine("displayTest=\"IGNORE_ALL_VERSION\"")
-    for ((dependency, range) in listOf("minecraft" to (if (newestGame) "[$game,)" else "[$game]"), loader to "[1.0,)")) {
+    for ((dependency, range) in listOf("minecraft" to (if (newestGame) "[$game,)" else gameRange), loader to "[1.0,)")) {
         appendLine("[[dependencies.erbium]]")
         appendLine("modId=\"$dependency\"")
         appendLine(if (neo) "type=\"required\"" else "mandatory=true")
@@ -128,7 +131,7 @@ val productJar = tasks.named<Jar>("jar") {
 }
 PublishProductJar.register(project, "publishProduct", "mod", "erbium", "$loader$game", productJar.flatMap { it.archiveFile })
 
-if (loader == "fabric" && game in listOf("26.1.2", "26.3")) {
+if (loader == "fabric" && game in listOf("26.1", "26.3")) {
     val acceptance = rootProject.layout.projectDirectory.dir("tests/server-bindings/fabric/src/main")
     val harnessClasses = layout.buildDirectory.dir("server-binding-acceptance/classes")
     val harnessJava = tasks.register<JavaCompile>("compileServerBindingAcceptance") {

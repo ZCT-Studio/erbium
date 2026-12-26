@@ -1,0 +1,15 @@
+{
+  "size": "9x6",
+  "palette": {
+    ".": null,
+    "X": "${accent}"
+  },
+  "pixels": [
+    "XXXXXXXXX",
+    "X.......X",
+    "X.X.X.X.X",
+    "X.......X",
+    "X..XXX..X",
+    "XXXXXXXXX"
+  ]
+}

@@ -118,24 +118,94 @@ final class ThirdPartyProfiles {
     }
 
     boolean differs(ClientErbium.Row row) {
+        if (row.ref().startsWith("emi:")) {
+            String ref = emiPrimary(row.ref());
+            if (row.ref().equals(ref)) {
+                try {
+                    return !EmiKeys.profileBindings(ref, false).equals(emiDefaults(ref));
+                } catch (RuntimeException ignored) {
+                }
+            }
+        }
+        if (row.ref().startsWith("ipn:")) {
+            try {
+                var adv = ipnSettings(row);
+                if (!adv.values().equals(adv.defaults())) return true;
+                Binding base = resetValues().get(row.ref());
+                List<Shortcut> baseAlts = base == null ? List.of() : decodeAlternatives(base.alternatives());
+                if (!adv.alternatives().equals(baseAlts)) return true;
+            } catch (RuntimeException ignored) {
+            }
+        }
+        if (row.malilib() != null && resetValues().containsKey(row.ref())) {
+            Binding base = resetValues().get(row.ref());
+            if (!Objects.equals(row.shortcut(), row.defaults())) return true;
+            if (!base.settings().isEmpty() && !encodeMaLiLib(row.malilib().settings()).equals(base.settings())) return true;
+            if (row.malilib().hasToggle() && !base.toggle().isEmpty()
+                && row.malilib().toggled() != Boolean.parseBoolean(base.toggle())) return true;
+            return false;
+        }
         return resetValues().containsKey(row.ref())
             ? !Objects.equals(row.shortcut(), row.defaults()) : row.differsFromDefaults(false);
     }
 
-    void edit(ClientErbium.Row row, Shortcut shortcut, boolean reset) throws IOException {
+    void resetShortcutOnly(ClientErbium.Row row) throws IOException {
         if (row.ref().startsWith("emi:")) {
             String ref = emiPrimary(row.ref());
             var values = new ArrayList<>(EmiKeys.profileBindings(ref, false));
             int index = Integer.parseInt(row.ref().substring(row.ref().lastIndexOf(':') + 1));
-            if (index < values.size()) values.set(index, reset ? row.defaults() : shortcut);
+            if (index < values.size()) values.set(index, row.defaults());
+            saveEmi(row, ref, values);
+            return;
+        }
+        Binding value = resetValues().get(row.ref());
+        Shortcut updated = value == null ? row.defaults() : value.shortcut();
+        if (row.malilib() != null) {
+            if (value == null) MaLiLibKeys.resetShortcutOnly(row.malilib());
+            else MaLiLibKeys.setShortcut(row.malilib(), updated);
+        } else {
+            apply(row, updated, value == null);
+        }
+        if (config.saveThirdParty()) remember(row, snapshot(row).withShortcut(updated));
+    }
+
+    void edit(ClientErbium.Row row, Shortcut shortcut, boolean reset) throws IOException {
+        edit(row, shortcut, reset, true);
+    }
+
+    void edit(ClientErbium.Row row, Shortcut shortcut, boolean reset, boolean includeSubs) throws IOException {
+        if (row.ref().startsWith("emi:")) {
+            String ref = emiPrimary(row.ref());
+            int index = Integer.parseInt(row.ref().substring(row.ref().lastIndexOf(':') + 1));
+            if (reset && index == 0 && includeSubs) {
+                saveEmi(row, ref, new ArrayList<>(emiDefaults(ref)));
+                return;
+            }
+            var values = new ArrayList<>(EmiKeys.profileBindings(ref, false));
+            Shortcut sanitized = shortcut != null && shortcut.keys().stream().anyMatch(ClientErbium.WHEEL_KEYS::contains) ? null : shortcut;
+            if (index < values.size()) values.set(index, reset ? row.defaults() : sanitized);
             saveEmi(row, ref, values);
             return;
         }
         Binding value = reset ? resetValues().get(row.ref()) : null;
         Shortcut updated = reset ? (value == null ? row.defaults() : value.shortcut()) : shortcut;
+        if ((row.rei() != null || row.kuma() != null || KumaKeys.isManaged(row.vanilla()))
+                && updated != null && updated.keys().stream().anyMatch(ClientErbium.WHEEL_KEYS::contains)) {
+            updated = null;
+        }
         apply(row, updated, reset && value == null);
-        if (reset && value != null) applyAdvanced(row, value);
-        if (config.saveThirdParty()) remember(row, value == null ? snapshot(row).withShortcut(updated) : value);
+        if (reset) {
+            if (row.ref().startsWith("ipn:")) {
+                if (includeSubs) {
+                    applyIpnAdvanced(row.ref(), value == null ? "" : value.settings(), value == null ? "" : value.alternatives());
+                } else {
+                    resetIpnSettings(row);
+                }
+            } else if (value != null) {
+                applyAdvanced(row, value);
+            }
+        }
+        if (config.saveThirdParty()) remember(row, value == null || !includeSubs ? snapshot(row).withShortcut(updated) : value);
     }
 
     private void remember(ClientErbium.Row row, Binding binding) throws IOException { remember(row.ref(), binding); }
@@ -207,10 +277,28 @@ final class ThirdPartyProfiles {
     }
 
     void changeIpnSetting(ClientErbium.Row row, int index, boolean reset) throws IOException {
+        changeIpnSetting(row, index, reset, 1);
+    }
+
+    void changeIpnSetting(ClientErbium.Row row, int index, boolean reset, int direction) throws IOException {
         var current = ipnSettings(row);
-        var next = IpnKeys.changedValues(current, index, reset);
+        var next = IpnKeys.changedValues(current, index, reset, direction);
         IpnKeys.setSettings(row.ref(), next);
         remember(row, snapshot(row).withSettings(encodeValues(next)));
+    }
+
+    void setIpnSettingValue(ClientErbium.Row row, int index, Object value) throws IOException {
+        var current = ipnSettings(row);
+        var next = new ArrayList<>(current.values());
+        next.set(index, value);
+        IpnKeys.setSettings(row.ref(), next);
+        remember(row, snapshot(row).withSettings(encodeValues(next)));
+    }
+
+    void resetIpnSettings(ClientErbium.Row row) throws IOException {
+        var current = ipnSettings(row);
+        IpnKeys.setSettings(row.ref(), current.defaults());
+        remember(row, snapshot(row).withSettings(encodeValues(current.defaults())));
     }
 
     void changeIpnAlternative(ClientErbium.Row row, int index, Shortcut shortcut) throws IOException {
@@ -287,6 +375,10 @@ final class ThirdPartyProfiles {
 
     void copyDefaultsToProfile(Path folder) throws IOException {
         write(folder, defaults);
+    }
+
+    void clearProfile(Path folder) throws IOException {
+        write(folder, Map.of());
     }
 
     void switchProfile(Path folder, List<ClientErbium.Row> rows) throws IOException {

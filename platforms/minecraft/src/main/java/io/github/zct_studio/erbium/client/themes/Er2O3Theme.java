@@ -15,21 +15,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 final class Er2O3Theme extends ErbiumTheme {
     // 12x12 conical Er2O3 pastel-pink powder pile (rendered at 2x2 per pixel = 24x24)
-    private static final String[] POWDER_LOGO = {
-        ".....23.....",
-        "....1342....",
-        "...145431...",
-        "..13554321..",
-        ".1245434210.",
-        "124543231210",
-        "134454212310",
-        "013432123200",
-        ".0123312100.",
-        "..00112110..",
-        "....0000....",
-        "............"
-    };
-
     Er2O3Theme() {
         super("er2o3", "theme.er2o3.name", "theme.er2o3.unlock", false);
     }
@@ -93,18 +78,6 @@ final class Er2O3Theme extends ErbiumTheme {
             case 0 -> Translations.label("theme.er2o3.search.0", name);
             case 1 -> Translations.label("theme.er2o3.search.1", name);
             default -> Translations.label("theme.er2o3.search.2");
-        };
-    }
-
-    private static int powderColor(char c) {
-        return switch (c) {
-            case '0' -> 0xff8c5a63; // muted mineral rose-brown outline
-            case '1' -> 0xffba7d87; // shaded warm rose
-            case '2' -> 0xffd99aa5; // dusty chalky rose
-            case '3' -> 0xfff0b8c2; // real Er2O3 soft rose-pink
-            case '4' -> 0xfff9d4db; // pale powdery blush
-            case '5' -> 0xfffff0f3; // creamy rose-white highlight
-            default -> 0;
         };
     }
 
@@ -248,27 +221,16 @@ final class Er2O3Theme extends ErbiumTheme {
         return true;
     }
 
-//? if mc >= 26
-    @Override public void drawCustomLogo(GuiGraphicsExtractor g, int logoX, int logoY) {
-//? else
-//?~     @Override public void drawCustomLogo(GuiGraphics g, int logoX, int logoY) {
-//? end
+    @Override public int logoOffsetY() { return 1; }
+
+    @Override public LogoEffect logoEffect() {
         double seconds = System.nanoTime() * 1.0e-9;
         double cycle = seconds % 4.6;
         int sheenDiag = cycle < 0.75 ? (int) Math.round((cycle / 0.75) * 26.0) - 3 : -100;
-        for (int row = 0; row < POWDER_LOGO.length; row++) {
-            String line = POWDER_LOGO[row];
-            for (int col = 0; col < line.length(); col++) {
-                int color = powderColor(line.charAt(col));
-                if (color == 0) continue;
-                int px = logoX + col * 2;
-                int py = logoY + 1 + row * 2;
-                g.fill(px, py, px + 2, py + 2, color);
-                int dist = Math.abs((col + row) - sheenDiag);
-                if (dist == 0) g.fill(px, py, px + 2, py + 2, 0x88fff8fc);
-                else if (dist == 1) g.fill(px, py, px + 2, py + 2, 0x40f8edf3);
-            }
-        }
+        return (col, row, symbol) -> {
+            int dist = Math.abs(col + row - sheenDiag);
+            return dist == 0 ? 0x88fff8fc : dist == 1 ? 0x40f8edf3 : 0;
+        };
     }
 
 //? if mc >= 26

@@ -159,6 +159,10 @@ public final class IpnKeys {
     }
 
     public static List<Object> changedValues(Advanced advanced, int index, boolean reset) {
+        return changedValues(advanced, index, reset, 1);
+    }
+
+    public static List<Object> changedValues(Advanced advanced, int index, boolean reset, int direction) {
         var values = new ArrayList<>(advanced.values());
         Object old = values.get(index);
         if (reset) values.set(index, advanced.defaults().get(index));
@@ -166,7 +170,7 @@ public final class IpnKeys {
         else {
             Enum<?> value = (Enum<?>) old;
             Object[] constants = value.getDeclaringClass().getEnumConstants();
-            values.set(index, constants[(value.ordinal() + 1) % constants.length]);
+            values.set(index, constants[Math.floorMod(value.ordinal() + direction, constants.length)]);
         }
         return values;
     }

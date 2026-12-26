@@ -17,6 +17,62 @@ class InputDispatcherTest {
     private final List<String> calls = new ArrayList<>();
     private final Shortcut manager = Shortcut.parse("ctrl+k");
 
+    @Test void wheelExcludesDebugKeyEvenInsideCombinations() {
+        assertFalse(InputDispatcher.supportsWheelShortcut(Shortcut.parse("F3")));
+        assertFalse(InputDispatcher.supportsWheelShortcut(Shortcut.parse("F3+A")));
+        assertFalse(InputDispatcher.supportsWheelShortcut(Shortcut.parse("Ctrl+F3")));
+        assertTrue(InputDispatcher.supportsWheelShortcut(Shortcut.parse("F4+A")));
+    }
+
+    @Test void customWheelThresholdDelaysInstantWheelAndOverridesGlobalTiming() {
+        String key = "key.keyboard.r";
+        Shortcut trigger = Shortcut.parse("R");
+        var first = new InputDispatcher.Binding("first", trigger, InputDispatcher.Gesture.WHEEL, () -> fail(), () -> {});
+        var second = new InputDispatcher.Binding("second", trigger, InputDispatcher.Gesture.WHEEL, () -> fail(), () -> {});
+        dispatcher.setHoldMs(200);
+        var bindings = List.of(first, second.withHoldMs(600));
+        dispatcher.press(key, Set.of(key), Set.of(), null, () -> fail(), bindings, 1000);
+        assertFalse(dispatcher.isWheelOpen());
+        dispatcher.tick(1599);
+        assertFalse(dispatcher.isWheelOpen());
+        dispatcher.release(key, Set.of(), Set.of(), 1599);
+        dispatcher.press(key, Set.of(key), Set.of(), null, () -> fail(), bindings, 2000);
+        dispatcher.tick(2600);
+        assertTrue(dispatcher.isWheelOpen());
+        dispatcher.release(key, Set.of(), Set.of(), 2601);
+        dispatcher.press(key, Set.of(key), Set.of(), null, () -> fail(), List.of(first, second), 3000);
+        assertTrue(dispatcher.isWheelOpen());
+    }
+
+    @Test void duplicateWheelDefaultsFireOnlyOnceAndKeepBothEntries() {
+        Shortcut shortcut = Shortcut.parse("R");
+        String key = "key.keyboard.r";
+        var profile = new InputDispatcher.Binding("profile", shortcut, InputDispatcher.Gesture.WHEEL_DEFAULT,
+            () -> calls.add("profile"), () -> {}, order -> {}, -1, 200);
+        var ordinary = new InputDispatcher.Binding("ordinary", shortcut, InputDispatcher.Gesture.WHEEL_DEFAULT,
+            () -> calls.add("ordinary"), () -> {});
+        List<InputDispatcher.Binding> bindings = List.of(profile, ordinary);
+        dispatcher.setHoldMs(400);
+        dispatcher.setWheelListener(new InputDispatcher.WheelListener() {
+            @Override public void open(Shortcut trigger, List<InputDispatcher.Binding> entries) {
+                assertEquals(List.of(InputDispatcher.Gesture.WHEEL_DEFAULT, InputDispatcher.Gesture.WHEEL),
+                    entries.stream().map(InputDispatcher.Binding::gesture).toList());
+                calls.add("open");
+            }
+            @Override public void commit(Shortcut trigger) { calls.add("commit"); }
+            @Override public void cancel() { fail(); }
+        });
+        dispatcher.press(key, Set.of(key), Set.of(), null, () -> fail(), bindings, 1000);
+        dispatcher.release(key, Set.of(), Set.of(), 1199);
+        assertEquals(List.of("profile"), calls);
+        dispatcher.press(key, Set.of(key), Set.of(), null, () -> fail(), bindings, 2000);
+        dispatcher.tick(2199);
+        assertEquals(List.of("profile"), calls);
+        dispatcher.tick(2200);
+        dispatcher.release(key, Set.of(), Set.of(), 2201);
+        assertEquals(List.of("profile", "open", "commit"), calls);
+    }
+
     @Test void managerWinsAndReservesRelease() {
         var custom = binding("custom", "Ctrl+Shift+K");
         assertTrue(dispatcher.press("key.keyboard.k", Set.of(Modifier.CTRL, Modifier.SHIFT), manager,
@@ -76,6 +132,41 @@ class InputDispatcherTest {
         first.binding().close();
         assertEquals(Erbium.Status.REGISTERED,
             registry.register("example", "open", "Open", "Example", null, new Action.KeyState()).status());
+    }
+
+    @Test void ordinaryPrefixDoesNotDelayChordWheel() {
+        var chord = Shortcut.parse("A+B");
+        var bindings = List.of(binding("prefix", "A"),
+            new InputDispatcher.Binding("chord", chord, InputDispatcher.Gesture.WHEEL, () -> fail(), () -> fail()));
+        String a = Shortcut.parse("A").key();
+        String b = chord.key();
+        dispatcher.press(a, Set.of(a), Set.of(), null, () -> fail(), bindings, 1000);
+        assertFalse(dispatcher.isWheelOpen());
+        dispatcher.press(b, Set.of(a, b), Set.of(), null, () -> fail(), bindings, 1030);
+        assertTrue(dispatcher.isWheelOpen());
+    }
+
+    @Test void chordWheelReplacesPrefixWheelOnSecondKey() {
+        var prefix = Shortcut.parse("A");
+        var chord = Shortcut.parse("A+B");
+        var bindings = List.of(
+            new InputDispatcher.Binding("prefix", prefix, InputDispatcher.Gesture.WHEEL, () -> fail(), () -> fail()),
+            new InputDispatcher.Binding("chord", chord, InputDispatcher.Gesture.WHEEL, () -> fail(), () -> fail()));
+        dispatcher.setWheelListener(new InputDispatcher.WheelListener() {
+            @Override public void open(Shortcut shortcut, List<InputDispatcher.Binding> items) {
+                calls.add("open:" + items.get(0).id());
+            }
+            @Override public void commit(Shortcut shortcut) { calls.add("commit"); }
+            @Override public void cancel() { calls.add("cancel"); }
+        });
+        String a = prefix.key();
+        String b = chord.key();
+        dispatcher.press(a, Set.of(a), Set.of(), null, () -> fail(), bindings, 1000);
+        dispatcher.press(b, Set.of(a, b), Set.of(), null, () -> fail(), bindings, 1030);
+        assertEquals(List.of("open:prefix", "cancel", "open:chord"), calls);
+        dispatcher.release(b, Set.of(a), Set.of(), 1050);
+        dispatcher.release(a, Set.of(), Set.of(), 1060);
+        assertEquals(List.of("open:prefix", "cancel", "open:chord", "commit"), calls);
     }
 
     @Test void wheelWithDefaultRespectsConfiguredHoldThresholdOnShortPress() {

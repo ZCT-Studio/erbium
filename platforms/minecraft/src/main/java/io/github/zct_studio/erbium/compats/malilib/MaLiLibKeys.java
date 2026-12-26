@@ -129,6 +129,7 @@ public final class MaLiLibKeys {
         Method hotkeyKeybind,
         Class<?> configBooleanInterface,
         Method boolGetValue,
+        Method boolGetDefault,
         Method boolSetValue,
         Method boolToggleValue,
         Method kbStringValue,
@@ -291,11 +292,13 @@ public final class MaLiLibKeys {
                             Settings parsedSettings = readSettings(api, rawSettings);
                             boolean settingsModified = api.kbAreSettingsModified() != null
                                 && Boolean.TRUE.equals(api.kbAreSettingsModified().invoke(keybind));
-                            boolean modified = Boolean.TRUE.equals(api.kbIsModified().invoke(keybind)) || settingsModified;
                             boolean hasToggle = api.configBooleanInterface() != null
                                 && api.configBooleanInterface().isInstance(hotkeyObj)
                                 && api.boolGetValue() != null;
                             boolean toggled = hasToggle && Boolean.TRUE.equals(api.boolGetValue().invoke(hotkeyObj));
+                            boolean toggleModified = hasToggle && api.boolGetDefault() != null
+                                && toggled != Boolean.TRUE.equals(api.boolGetDefault().invoke(hotkeyObj));
+                            boolean modified = Boolean.TRUE.equals(api.kbIsModified().invoke(keybind)) || settingsModified || toggleModified;
                             result.add(new Entry(ref, modName, modName, subCategory, displayName, current, defaults,
                                 parsedSettings, settingsModified, hasToggle, toggled, modified, hotkeyObj, keybind));
                         } catch (ReflectiveOperationException | RuntimeException e) {
@@ -420,12 +423,27 @@ public final class MaLiLibKeys {
         }
     }
 
+    public static void resetShortcutOnly(Entry entry) {
+        Bridge api = bridge();
+        if (api == null || entry == null || entry.keybind() == null) return;
+        try {
+            api.kbResetToDefault().invoke(entry.keybind());
+            syncMemoryAndMarkDirty(api, entry.modName());
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalArgumentException("Could not reset MaLiLib keybind: " + e.getMessage(), e);
+        }
+    }
+
     public static void reset(Entry entry) {
         Bridge api = bridge();
         if (api == null || entry == null || entry.keybind() == null) return;
         try {
             api.kbResetToDefault().invoke(entry.keybind());
             if (api.kbResetSettings() != null) api.kbResetSettings().invoke(entry.keybind());
+            if (entry.hasToggle() && api.boolGetDefault() != null && api.boolSetValue() != null) {
+                boolean def = Boolean.TRUE.equals(api.boolGetDefault().invoke(entry.hotkey()));
+                if (entry.toggled() != def) api.boolSetValue().invoke(entry.hotkey(), def);
+            }
             syncMemoryAndMarkDirty(api, entry.modName());
         } catch (ReflectiveOperationException e) {
             throw new IllegalArgumentException("Could not reset MaLiLib keybind: " + e.getMessage(), e);
@@ -630,10 +648,11 @@ public final class MaLiLibKeys {
                 Class<?> keyAction = loadClass("fi.dy.masa.malilib.hotkeys.KeyAction");
 
                 Class<?> configBoolean = null;
-                Method boolGet = null, boolSet = null, boolToggle = null;
+                Method boolGet = null, boolGetDefault = null, boolSet = null, boolToggle = null;
                 try {
                     configBoolean = loadClass("fi.dy.masa.malilib.config.IConfigBoolean");
                     boolGet = optionalMethod(configBoolean, "getBooleanValue");
+                    boolGetDefault = optionalMethod(configBoolean, "getDefaultBooleanValue");
                     boolSet = optionalMethod(configBoolean, "setBooleanValue", boolean.class);
                     boolToggle = optionalMethod(configBoolean, "toggleBooleanValue");
                 } catch (ClassNotFoundException ignored) {}
@@ -679,6 +698,7 @@ public final class MaLiLibKeys {
                     hotkey.getMethod("getKeybind"),
                     configBoolean,
                     boolGet,
+                    boolGetDefault,
                     boolSet,
                     boolToggle,
                     keybind.getMethod("getStringValue"),

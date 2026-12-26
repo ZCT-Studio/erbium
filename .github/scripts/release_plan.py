@@ -11,7 +11,7 @@ import re
 import subprocess
 import sys
 
-from package_mod import ARTIFACT_PREFIX, package_target, version_key
+from package_mod import BASE_GAME, ARTIFACT_PREFIX, package_target, version_key
 
 
 FML_LOADERS = ("forge", "neoforge")
@@ -253,7 +253,7 @@ def build_merge_units(catalog, declared):
 
 
 def build_unmerged_units(catalog):
-    units = []
+    units = {}
     for game in sorted(catalog["versions"], key=version_key):
         platforms = expand_loaders(catalog, catalog["versions"][game])
         grouped = {}
@@ -263,9 +263,13 @@ def build_unmerged_units(catalog):
         if "quilt" in grouped.get("fabric", []) and "fabric" not in grouped.get("fabric", []):
             raise ValueError(f"A Quilt target on {game} requires Fabric")
         for build_loader, member_platforms in grouped.items():
-            loader, target = package_target([game], [build_loader])
-            units.append(([game], member_platforms, [build_loader], loader, target))
-    return units
+            base = game if build_loader == "bukkit" else BASE_GAME.get(game, game)
+            loader, target = package_target([base], [build_loader])
+            unit = units.setdefault(target, ([], member_platforms, [build_loader], loader, target))
+            if unit[1] != member_platforms:
+                raise ValueError(f"Different platforms in compatibility series for {target}")
+            unit[0].append(game)
+    return list(units.values())
 
 
 def plan(current, catalog, previous, message, changed, markdown="", *, build_only=False, force_build=False):
@@ -309,7 +313,7 @@ def plan(current, catalog, previous, message, changed, markdown="", *, build_onl
             "platforms": platforms,
             "loader": loader,
             "build_loaders": ",".join(loaders),
-            "game_list": ",".join(games),
+            "game_list": games[0] if no_merge_jars else ",".join(games),
             "target": target,
             "versions": {"mod": version},
             "assets": [{

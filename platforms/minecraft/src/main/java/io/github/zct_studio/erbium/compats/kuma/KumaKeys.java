@@ -9,6 +9,7 @@ import io.github.zct_studio.erbium.api.Shortcut;
 import io.github.zct_studio.erbium.api.Shortcut.Modifier;
 import io.github.zct_studio.erbium.compats.Compats;
 import io.github.zct_studio.erbium.core.SyntheticInputState;
+import io.github.zct_studio.erbium.client.SyntheticInputBridge;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
@@ -71,6 +72,7 @@ public final class KumaKeys {
         Class<?> vanillaManagedClass,
         Field vanillaMappingField,
         MethodHandle worldEventCtor,
+        boolean requiresInput,
         MethodHandle isContextActive,
         MethodHandle handleWorldInput
     ) {}
@@ -109,8 +111,7 @@ public final class KumaKeys {
         if (managed == null) return SyntheticInputState.KumaDispatch.UNMATCHED;
         try {
             if (!(boolean) wb.isContextActive().invoke(managed)) return SyntheticInputState.KumaDispatch.INACTIVE;
-            Object event = wb.worldEventCtor().invoke(managed);
-            wb.handleWorldInput().invoke(managed, event);
+            invokeWorldInput(wb, managed, shortcut(mapping, false));
             return SyntheticInputState.KumaDispatch.DISPATCHED;
         } catch (Throwable failure) {
             ErbiumLog.warn("Failed to dispatch Kuma WorldInputEvent for " + mapping.getName(), failure);
@@ -118,9 +119,71 @@ public final class KumaKeys {
         }
     }
 
+    static boolean supportsWheel(Object managed) {
+        if (managed == null || worldInputBridge() == null || bridge() == null) return false;
+        return !KeyContext.GUI.equals(resolveManagedContext(bridge(), managed));
+    }
+
+    static void dispatchWheel(Object managed, Shortcut shortcut) {
+        var wb = worldInputBridge();
+        if (wb == null || managed == null) return;
+        try {
+            if ((boolean) wb.isContextActive().invoke(managed)) invokeWorldInput(wb, managed, shortcut);
+        } catch (Throwable failure) {
+            ErbiumLog.warn("Could not trigger Kuma wheel action", failure);
+        }
+    }
+
+    private static final int MOD_CONTROL_BIT = readInputModifier("MOD_CONTROL", 2);
+    private static final int MOD_SHIFT_BIT = readInputModifier("MOD_SHIFT", 1);
+    private static final int MOD_ALT_BIT = readInputModifier("MOD_ALT", 4);
+    private static final int MOD_SUPER_BIT = readInputModifier("MOD_SUPER", 8);
+
+    private static int readInputModifier(String field, int fallback) {
+        try {
+            return InputConstants.class.getField(field).getInt(null);
+        } catch (ReflectiveOperationException ignored) {
+            return fallback;
+        }
+    }
+
+    private static void invokeWorldInput(WorldInputBridge wb, Object managed, Shortcut shortcut) throws Throwable {
+        if (!wb.requiresInput()) {
+            wb.handleWorldInput().invoke(managed, wb.worldEventCtor().invoke(managed));
+            return;
+        }
+//? if mc >= 1.21.9
+        if (shortcut == null) return;
+        InputConstants.Key key;
+        if (io.github.zct_studio.erbium.client.ClientErbium.WHEEL_KEYS.contains(shortcut.key())) {
+            key = InputConstants.UNKNOWN;
+        } else {
+            try {
+                key = InputConstants.getKey(shortcut.key());
+            } catch (IllegalArgumentException ignored) {
+                key = InputConstants.UNKNOWN;
+            }
+        }
+        int modifiers = 0;
+        if (shortcut.modifiers().contains(Modifier.CTRL)) modifiers |= MOD_CONTROL_BIT;
+        if (shortcut.modifiers().contains(Modifier.SHIFT)) modifiers |= MOD_SHIFT_BIT;
+        if (shortcut.modifiers().contains(Modifier.ALT)) modifiers |= MOD_ALT_BIT;
+        if (shortcut.modifiers().contains(Modifier.SUPER)) modifiers |= MOD_SUPER_BIT;
+        net.minecraft.client.input.InputWithModifiers input = key.getType() == InputConstants.Type.MOUSE
+            ? new net.minecraft.client.input.MouseButtonInfo(key.getValue(), modifiers)
+//? if mc >= 26.4
+//?~             : new net.minecraft.client.input.KeyEvent(key.getValue(), SyntheticInputBridge.keyScanCode(key.getValue()), modifiers, false);
+//? else
+            : new net.minecraft.client.input.KeyEvent(key.getValue(), SyntheticInputBridge.keyScanCode(key.getValue()), modifiers);
+//? end
+        wb.handleWorldInput().invoke(managed, wb.worldEventCtor().invoke(input, managed));
+//? end
+    }
+
     private static Object findManaged(WorldInputBridge wb, KeyMapping mapping) throws Throwable {
         Bridge api = bridge();
-        if (api != null && isManaged(mapping)) {
+        if (api != null && api.kumaKeyMapping() != null && api.kumaKeyMapping().isInstance(mapping)
+                && Boolean.TRUE.equals(api.isManaged().invoke(mapping))) {
             Object managed = api.getManaged().invoke(mapping);
             if (managed != null) return managed;
         }
@@ -144,7 +207,15 @@ public final class KumaKeys {
             try {
                 Class<?> managedClass = loadClass("net.blay09.mods.kuma.api.ManagedKeyMapping");
                 Class<?> worldEventClass = loadClass("net.blay09.mods.kuma.api.WorldInputEvent");
-                Constructor<?> worldEventCtor = worldEventClass.getConstructor(managedClass);
+                Constructor<?> worldEventCtor;
+                boolean requiresInput;
+                try {
+                    worldEventCtor = worldEventClass.getConstructor(managedClass);
+                    requiresInput = false;
+                } catch (NoSuchMethodException modern) {
+                    worldEventCtor = worldEventClass.getConstructor(loadClass("net.minecraft.client.input.InputWithModifiers"), managedClass);
+                    requiresInput = true;
+                }
                 Method handleWorldInput = managedClass.getMethod("handleWorldInput", worldEventClass);
                 MethodHandles.Lookup lookup = MethodHandles.publicLookup();
 
@@ -154,7 +225,11 @@ public final class KumaKeys {
                 try {
                     Class<?> registry = loadClass("net.blay09.mods.kuma.ManagedKeyMappingRegistry");
                     registryGetAll = lookup.unreflect(registry.getMethod("getKeyMappings"));
-                    vanillaManagedClass = loadClass("net.blay09.mods.kuma.VanillaManagedKeyMapping");
+                    try {
+                        vanillaManagedClass = loadClass("net.blay09.mods.kuma.ManagedVanillaKeyMapping");
+                    } catch (ClassNotFoundException legacy) {
+                        vanillaManagedClass = loadClass("net.blay09.mods.kuma.VanillaManagedKeyMapping");
+                    }
                     vanillaMappingField = optionalField(vanillaManagedClass, "mapping");
                 } catch (Throwable failure) {
                     ErbiumLog.debug("Optional Kuma VanillaManagedKeyMapping lookup unavailable", failure);
@@ -165,6 +240,7 @@ public final class KumaKeys {
                     vanillaManagedClass,
                     vanillaMappingField,
                     lookup.unreflectConstructor(worldEventCtor),
+                    requiresInput,
                     lookup.unreflect(managedClass.getMethod("isContextActive")),
                     lookup.unreflect(handleWorldInput)
                 );
@@ -180,22 +256,38 @@ public final class KumaKeys {
         }
     }
 
-    public static boolean isManaged(KeyMapping mapping) {
+    static Object managed(KeyMapping mapping) {
+        if (mapping == null) return null;
         Bridge api = bridge();
-        if (api == null || mapping == null || !api.kumaKeyMapping().isInstance(mapping)) return false;
+        if (api == null) return null;
         try {
-            return Boolean.TRUE.equals(api.isManaged().invoke(mapping));
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            return false;
+            if (api.kumaKeyMapping() != null) {
+                return api.kumaKeyMapping().isInstance(mapping) && Boolean.TRUE.equals(api.isManaged().invoke(mapping))
+                    ? api.getManaged().invoke(mapping) : null;
+            }
+            var wb = worldInputBridge();
+            return wb == null ? null : findManaged(wb, mapping);
+        } catch (Throwable failure) {
+            ErbiumLog.debug("Could not resolve Kuma key mapping", failure);
+            return null;
         }
+    }
+
+    public static boolean isManaged(KeyMapping mapping) {
+        return managed(mapping) != null;
     }
 
     public static Shortcut shortcut(KeyMapping mapping, boolean defaults) {
         Bridge api = bridge();
-        if (api == null || !isManaged(mapping)) return null;
+        if (api == null) return null;
         try {
-            Object managed = api.getManaged().invoke(mapping);
+            Object managed = managed(mapping);
             if (managed == null) return null;
+            if (defaults && api.managedGetDefaultBinding() == null) {
+                var key = mapping.getDefaultKey();
+                return key.equals(InputConstants.UNKNOWN) || key.getName().equals(Shortcut.ESCAPE)
+                    ? null : new Shortcut(key.getName(), Set.of());
+            }
             Object binding = (defaults ? api.managedGetDefaultBinding() : api.managedGetBinding()).invoke(managed);
             return toShortcut(api, binding);
         } catch (ReflectiveOperationException | RuntimeException e) {
@@ -206,10 +298,19 @@ public final class KumaKeys {
 
     public static boolean setShortcut(KeyMapping mapping, Shortcut shortcut) {
         Bridge api = bridge();
-        if (api == null || !isManaged(mapping)) return false;
+        if (api == null) return false;
         try {
-            Object managed = api.getManaged().invoke(mapping);
+            Object managed = managed(mapping);
             if (managed == null) return false;
+            if (shortcut != null && shortcut.keys().stream().anyMatch(io.github.zct_studio.erbium.client.ClientErbium.WHEEL_KEYS::contains)) {
+                shortcut = null;
+            }
+            if (api.kumaKeyMapping() == null) {
+                if (shortcut != null && shortcut.size() != 1) return false;
+                mapping.setKey(shortcut == null ? InputConstants.UNKNOWN : InputConstants.getKey(shortcut.key()));
+                KeyMapping.resetMapping();
+                return true;
+            }
             Object binding = toInputBinding(api, shortcut);
             api.managedSetBinding().invoke(managed, binding);
             if (api.setModifiers() != null) {
@@ -228,10 +329,15 @@ public final class KumaKeys {
 
     public static boolean reset(KeyMapping mapping) {
         Bridge api = bridge();
-        if (api == null || !isManaged(mapping)) return false;
+        if (api == null) return false;
         try {
-            Object managed = api.getManaged().invoke(mapping);
+            Object managed = managed(mapping);
             if (managed == null) return false;
+            if (api.managedGetDefaultBinding() == null) {
+                mapping.setKey(mapping.getDefaultKey());
+                KeyMapping.resetMapping();
+                return true;
+            }
             Object defaults = api.managedGetDefaultBinding().invoke(managed);
             if (defaults != null) {
                 api.managedSetBinding().invoke(managed, defaults);
@@ -284,7 +390,8 @@ public final class KumaKeys {
 
     public static KeyContext context(KeyMapping mapping) {
         Bridge api = bridge();
-        if (api == null || api.getConflictContext() == null || !isManaged(mapping)) return null;
+        if (api == null || !isManaged(mapping)) return null;
+        if (api.getConflictContext() == null) return resolveManagedContext(api, managed(mapping));
         try {
             Object raw = api.getConflictContext().invoke(mapping);
             return toKeyContext(api, raw);
@@ -295,14 +402,12 @@ public final class KumaKeys {
 
     public static List<VirtualEntry> virtualEntries(Collection<KeyMapping> vanillaMappings) {
         Bridge api = bridge();
-        if (api == null || api.registryGetAll() == null) return List.of();
+        if (api == null || api.registryGetAll() == null || api.managedGetId() == null) return List.of();
         try {
             Set<Object> attached = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
             for (KeyMapping mapping : vanillaMappings) {
-                if (isManaged(mapping)) {
-                    Object managed = api.getManaged().invoke(mapping);
-                    if (managed != null) attached.add(managed);
-                }
+                Object managed = managed(mapping);
+                if (managed != null) attached.add(managed);
             }
             Object raw = api.registryGetAll().invoke(null);
             if (!(raw instanceof List<?> all)) return List.of();
@@ -377,6 +482,13 @@ public final class KumaKeys {
     }
 
     private static KeyContext toKeyContext(Bridge api, Object raw) throws ReflectiveOperationException {
+        if (raw instanceof Enum<?> context) {
+            return switch (context.name()) {
+                case "WORLD" -> KeyContext.IN_GAME;
+                case "SCREEN" -> KeyContext.GUI;
+                default -> KeyContext.UNIVERSAL;
+            };
+        }
         if (raw == null || api.contextIdentifier() == null) return null;
         Object idObj = api.contextIdentifier().invoke(raw);
         if (idObj == null) return KeyContext.UNIVERSAL;
@@ -426,9 +538,12 @@ public final class KumaKeys {
     }
 
     private static Object toInputBinding(Bridge api, Shortcut shortcut) throws ReflectiveOperationException {
-        if (shortcut == null) return api.bindingNone().invoke(null);
+        if (shortcut == null || shortcut.keys().stream().anyMatch(io.github.zct_studio.erbium.client.ClientErbium.WHEEL_KEYS::contains)) {
+            return api.bindingNone().invoke(null);
+        }
         Object km = api.modifiersNone().invoke(null);
-        Set<Modifier> stdMods = EnumSet.copyOf(shortcut.modifiers());
+        Set<Modifier> stdMods = EnumSet.noneOf(Modifier.class);
+        stdMods.addAll(shortcut.modifiers());
         List<String> keys = shortcut.keys();
         String mainKey = null;
         List<String> customKeys = new ArrayList<>();
@@ -456,8 +571,13 @@ public final class KumaKeys {
             }
         }
 
-        if (mainKey == null) return api.bindingNone().invoke(null);
-        InputConstants.Key mcMain = InputConstants.getKey(mainKey);
+        if (mainKey == null || io.github.zct_studio.erbium.client.ClientErbium.WHEEL_KEYS.contains(mainKey)) return api.bindingNone().invoke(null);
+        InputConstants.Key mcMain;
+        try {
+            mcMain = InputConstants.getKey(mainKey);
+        } catch (IllegalArgumentException ignored) {
+            return api.bindingNone().invoke(null);
+        }
         if (mcMain.equals(InputConstants.UNKNOWN)) return api.bindingNone().invoke(null);
 
         for (Modifier mod : stdMods) {
@@ -505,7 +625,12 @@ public final class KumaKeys {
         synchronized (KumaKeys.class) {
             if (initialized) return bridge;
             try {
-                Class<?> kumaKeyMapping = loadClass("net.blay09.mods.kuma.api.KumaKeyMapping");
+                Class<?> kumaKeyMapping;
+                try {
+                    kumaKeyMapping = loadClass("net.blay09.mods.kuma.api.KumaKeyMapping");
+                } catch (ClassNotFoundException legacy) {
+                    kumaKeyMapping = null;
+                }
                 Class<?> managed = loadClass("net.blay09.mods.kuma.api.ManagedKeyMapping");
                 Class<?> inputBinding = loadClass("net.blay09.mods.kuma.api.InputBinding");
                 Class<?> keyModifiers = loadClass("net.blay09.mods.kuma.api.KeyModifiers");
@@ -526,26 +651,26 @@ public final class KumaKeys {
 
                 bridge = new Bridge(
                     kumaKeyMapping,
-                    kumaKeyMapping.getMethod("kuma$isManaged"),
-                    kumaKeyMapping.getMethod("kuma$getManagedKeyMapping"),
+                    optionalMethod(kumaKeyMapping, "kuma$isManaged"),
+                    optionalMethod(kumaKeyMapping, "kuma$getManagedKeyMapping"),
                     optionalMethod(kumaKeyMapping, "kuma$getConflictContext"),
                     optionalMethod(kumaKeyMapping, "kuma$setModifiers", keyModifiers),
                     optionalMethod(kumaKeyMapping, "kuma$getDefaultModifiers"),
                     registryGetAll,
-                    managed.getMethod("getId"),
+                    optionalMethod(managed, "getId"),
                     managed.getMethod("getBinding"),
-                    managed.getMethod("getDefaultBinding"),
+                    optionalMethod(managed, "getDefaultBinding"),
                     managed.getMethod("setBinding", inputBinding),
                     managedGetStorage,
                     storageSave,
                     inputBinding.getMethod("key"),
                     inputBinding.getMethod("modifiers"),
-                    inputBinding.getMethod("of", InputConstants.Key.class, keyModifiers),
+                    optionalMethod(inputBinding, "of", InputConstants.Key.class, keyModifiers),
                     inputBinding.getMethod("none"),
                     keyModifiers.getMethod("none"),
                     keyModifiers.getMethod("asList"),
                     keyModifiers.getMethod("getCustomModifiers"),
-                    keyModifiers.getMethod("addModifier", keyModifier),
+                    optionalMethod(keyModifiers, "addModifier", keyModifier),
                     keyModifiers.getMethod("addCustomModifier", InputConstants.Key.class),
                     keyModifier,
                     optionalMethod(conflictContext, "identifier")
@@ -576,6 +701,7 @@ public final class KumaKeys {
     }
 
     private static Method optionalMethod(Class<?> owner, String name, Class<?>... params) {
+        if (owner == null) return null;
         try {
             return owner.getMethod(name, params);
         } catch (NoSuchMethodException e) {

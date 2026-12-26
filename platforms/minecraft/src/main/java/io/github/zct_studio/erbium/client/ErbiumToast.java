@@ -4,6 +4,7 @@
 package io.github.zct_studio.erbium.client;
 
 import io.github.zct_studio.erbium.client.themes.ErbiumTheme;
+import io.github.zct_studio.erbium.client.themes.ErbiumThemes;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -39,247 +40,13 @@ final class ErbiumToast implements Toast {
     private static final int TEXT_X = 30;
     private static final int DEFAULT_TOAST_W = 196;
 
-    private static final String[] ANDROID_ICON = {
-        "...G......G...",
-        "....G....G....",
-        "...GGGGGGGG...",
-        "..GGGGGGGGGG..",
-        ".GGGWGGGGWGGG.",
-        ".GGGGGGGGGGGG.",
-        "..............",
-        "G.GGGGGGGGGG.G",
-        "G.GGGGGGGGGG.G",
-        "G.GGGGGGGGGG.G",
-        "G.GGGGGGGGGG.G",
-        "..GGGGGGGGGG..",
-        "....GG..GG....",
-        "....GG..GG...."
-    };
-
-    private static final String[] PEACE_ICON = {
-        "....GGGGGG....",
-        "..GG......GG..",
-        ".G....GG....G.",
-        ".G....GG....G.",
-        "G.....GG.....G",
-        "G.....GG.....G",
-        "G.....GG.....G",
-        "G....GGGG....G",
-        "G...GG..GG...G",
-        ".G.GG.GG.GG.G.",
-        ".GG...GG...GG.",
-        "..GG..GG..GG..",
-        "....GGGGGG....",
-        ".............."
-    };
-
-    private static final String[] HANDS_ICON = {
-        ".PP..PP..PP...",
-        ".PP..PP..PP...",
-        ".PP..PP..PP.PP",
-        ".PPPPPPPPPP.PP",
-        ".PPPPPPPPPPPP.",
-        "..PPPPPPPPPP..",
-        "..PPWWPPWWPP..",
-        "..PPPPPPPPPP..",
-        "...PPPPPPPP...",
-        "...PPGGGGPP...",
-        "....PPPPPP....",
-        "....PPPPPP....",
-        "..............",
-        ".............."
-    };
-
-    private static final String[] MOUSE_ICON = {
-        "....WWWWWW....",
-        "...WBBBBBBW...",
-        "..WBBWBBWBBW..",
-        "..WBBWBBWBBW..",
-        "..WBBWWWWBBW..",
-        "..WBBBBBBBBW..",
-        "..WBBBBBBBBW..",
-        "..WBBBBBBBBW..",
-        "..WBBBBBBBBW..",
-        "..WBBBBBBBBW..",
-        "...WBBBBBBW...",
-        "....WWWWWW....",
-        "..............",
-        ".............."
-    };
-
-    private static final String[] CLOCK_ICON = {
-        "....YYYYYY....",
-        "..YYWWWWWWYY..",
-        ".YWWWWWWWWWWY.",
-        ".YWWWWBBWWWWY.",
-        "YWWWWWBBWWWWWY",
-        "YWWWWWBBWWWWWY",
-        "YWWWWWBBWWWWWY",
-        "YWWWWWBBBBBWY.",
-        "YWWWWWWWWWWWY.",
-        ".YWWWWWWWWWWY.",
-        ".YWWWWWWWWWWY.",
-        "..YYWWWWWWYY..",
-        "....YYYYYY....",
-        ".............."
-    };
-
-    private static final String[] SODIUM_ICON = {
-        ".LLLLGGGGGGGG.",
-        "LBBBBBBBBBBBBG",
-        "LBBLBLBBBBBBBG",
-        "LBBLBLBBBBBBBG",
-        "LBBBBBBBBBBBBG",
-        "LBWBBWBBBBBBBG",
-        "LBWWBWBBWWBBBG",
-        "LBWBWWBBBBWBBG",
-        "LBWBBWBBWWWBBG",
-        "LBWBBWBWBBWBBG",
-        "LBWBBWBBWWWBBG",
-        "LBBBBBBBBBBBBG",
-        "GBBBBBBBBBBBBG",
-        ".GGGGGGGGGGGG."
-    };
-
-    private static final String[] ERBIUM_ICON = {
-        "..PPPPPPPPPP..",
-        ".PPPPPPPPPPPP.",
-        ".PPP......PPP.",
-        ".PP.PPPPPP.PP.",
-        "....PPPPPP.PP.",
-        "......PPPP.PP.",
-        "......PPPP.PP.",
-        "......PPPP.PP.",
-        "......PPPP.PP.",
-        "......PPPP.PP.",
-        "......PPPPPPP.",
-        ".......PPPPP..",
-        "........PPP...",
-        ".............."
-    };
-
-    private static final String[] F24_ICON = {
-        ".DDDDDDDD.....",
-        "DBBBBBBBBD....",
-        "DBDDDBDBBD....",
-        "DBDBBBDBBD....",
-        "DBB.YYYYYYYYY.",
-        "DBBYBBBBBBBBBY",
-        "DBBYWWWBWBWWWY",
-        "DBBYWBBBWBBBWY",
-        ".DDYWWBBWBWWWY",
-        "...YWBBBWBWBBY",
-        "...YWBBBWBWWWY",
-        "...YBBBBBBBBBY",
-        "....YYYYYYYYY.",
-        ".............."
-    };
-
-    private static final String[] SPARKLE_ICON = {
-        "......YY......",
-        "......YY......",
-        "..W..YWWY.....",
-        ".WWW.YWWY.....",
-        "..W.YYWWYY....",
-        "...YYYWWYYY...",
-        ".YYYYWWWWYYYY.",
-        ".YYYYWWWWYYYY.",
-        "...YYYWWYYY...",
-        "....YYWWYY.W..",
-        ".....YWWY.WWW.",
-        ".....YWWY..W..",
-        "......YY......",
-        "......YY......"
-    };
-
-    private static final String[] SLASHED_KEYBOARD_ICON = {
-        "..............",
-        ".RR...........",
-        "..RR..........",
-        ".WWRRWWWWWWWW.",
-        "WBBBRRBBBBBBBW",
-        "WBWBBRRWBWBWBW",
-        "WBBBBBRRBBBBBW",
-        "WBWBWBBRRWBWBW",
-        "WBBBBBBBRRBBBW",
-        "WBBWWWWWWRRBBW",
-        ".WWWWWWWWWRRW.",
-        "...........RR.",
-        "............RR",
-        ".............."
-    };
-
-    private static final String[] HOURGLASS_ICON = {
-        "..YYYYYYYYYY..",
-        "..YBBBBBBBBY..",
-        "...YWWCCWWY...",
-        "...YWCCCCWY...",
-        "....YWCCWY....",
-        ".....YCCY.....",
-        "......CC......",
-        "......CC......",
-        ".....YPCY.....",
-        "....YPPCPY....",
-        "...YPPCCPPY...",
-        "...YPPPPPPY...",
-        "..YBBBBBBBBY..",
-        "..YYYYYYYYYY.."
-    };
-
-    private static final String[] PEARL_BLOCK_ICON = {
-        "......WW...W..",
-        "....WWLLWWWW..",
-        "..WWLLLLLLWW..",
-        ".WLLPPPPPPVLW.",
-        ".WPPWWWWWWVVW.",
-        ".WPPPW..WVVVW.",
-        ".WPPPPWWVVVVW.",
-        ".WPPPPWWVVVVW.",
-        ".WPPPPWWVVVVW.",
-        ".WPPPPWWVVVVW.",
-        "..WPPPWWVVVW..",
-        "....WPWWVW....",
-        "......WW......",
-        ".............."
-    };
-
-    private static final String[] OPTICAL_FIBER_ICON = {
-        ".........C.W..",
-        "......W.VCW...",
-        ".....CVVVV....",
-        "....VVV.VV.W..",
-        "...VVV.CV.CV..",
-        "...VV.CVVVV...",
-        "..VV.CVVVV....",
-        "..BVVVVVV.....",
-        ".BVVVVV.......",
-        ".BVVV.........",
-        "..BB..........",
-        "..............",
-        "..............",
-        ".............."
-    };
-
-    private static final String[] CHRISTMAS_TREE_ICON = {
-        "....G....",
-        "...GGG...",
-        "....P....",
-        "...PPP...",
-        "..PPBPP..",
-        "...PPP...",
-        "..PGPPP..",
-        ".PPPPBPP.",
-        "PPPBPPGPP",
-        "...TTT...",
-        "...TTT..."
-    };
-
     private final Component header;
     private final Component title;
     private final Component description;
     private final int titleColor;
     private final ErbiumAchievement.Icon achievementIcon;
     private final int[] themeSwatch;
+    private final ProfileLibrary.Card profileCard;
     private final ErbiumAchievement.Sound sound;
     private final int toastWidth;
     private final int toastHeight;
@@ -297,19 +64,26 @@ final class ErbiumToast implements Toast {
 
     private ErbiumToast(Component header, Component title, Component description, int titleColor,
                         ErbiumAchievement.Icon achievementIcon, int[] themeSwatch, ErbiumAchievement.Sound sound) {
+        this(header, title, description, titleColor, achievementIcon, themeSwatch, null, sound);
+    }
+
+    private ErbiumToast(Component header, Component title, Component description, int titleColor,
+                        ErbiumAchievement.Icon achievementIcon, int[] themeSwatch, ProfileLibrary.Card profileCard,
+                        ErbiumAchievement.Sound sound) {
         this.header = header;
         this.title = title;
         this.description = description;
         this.titleColor = titleColor;
         this.achievementIcon = achievementIcon;
         this.themeSwatch = themeSwatch;
+        this.profileCard = profileCard;
         this.sound = sound;
         Font font = Minecraft.getInstance().font;
         int needed = Math.max(font.width(header), Math.min(240, Math.max(font.width(title), font.width(description))));
         this.toastWidth = Math.max(DEFAULT_TOAST_W, Math.min(278, TEXT_X + needed + 10));
         int maxTextW = this.toastWidth - TEXT_X - 8;
-        this.titleLines = font.split(title, maxTextW);
-        this.descLines = font.split(description, maxTextW);
+        this.titleLines = title.getString().isEmpty() ? List.of() : font.split(title, maxTextW);
+        this.descLines = description.getString().isEmpty() ? List.of() : font.split(description, maxTextW);
         int extraLines = Math.max(0, this.titleLines.size() + this.descLines.size() - 2);
         this.toastHeight = extraLines == 0 ? 32 : 32 + extraLines * 9;
     }
@@ -327,6 +101,40 @@ final class ErbiumToast implements Toast {
             achievement.icon(),
             null,
             achievement.rarity().sound()
+        );
+    }
+
+    static ErbiumToast wheelCompatibility(Component title) {
+        return new ErbiumToast(Translations.label("unified.wheel_warning_title"), title,
+            Translations.label("unified.wheel_warning"), 0xFFFFC857, null, null, null);
+    }
+
+    static ErbiumToast profileSwitch(ProfileLibrary.Card card, Component status, boolean failed) {
+        Component desc = card.isUser() ? Translations.label("profiles.user_note")
+            : card.isDefault() ? Translations.label("profiles.default_note")
+            : Component.literal(card.note());
+        return new ErbiumToast(
+            status,
+            Component.literal(card.name()),
+            desc,
+            failed ? 0xFFFF7A7A : ErbiumAchievement.DEFAULT_TITLE_COLOR,
+            null,
+            null,
+            card,
+            ErbiumAchievement.Sound.COMMON
+        );
+    }
+
+    static ErbiumToast serverWarning(Component message) {
+        return new ErbiumToast(
+            Translations.label("server"),
+            message,
+            Component.empty(),
+            0xFFFFC857,
+            null,
+            null,
+            null,
+            ErbiumAchievement.Sound.COMMON
         );
     }
 
@@ -566,42 +374,70 @@ final class ErbiumToast implements Toast {
 //? end
         int w = toastWidth;
         int h = toastHeight;
-        g.fill(0, 0, w, h, BG_COLOR);
-        g.fill(0, 0, w, 1, ERBIUM_PINK);
-        g.fill(0, h - 1, w, h, ERBIUM_PINK);
-        g.fill(0, 1, 1, h - 1, ERBIUM_PINK);
-        g.fill(w - 1, 1, w, h - 1, ERBIUM_PINK);
-        g.fill(1, 1, 3, h - 1, ERBIUM_PINK);
-        g.fill(3, 1, w - 1, 2, BORDER_INNER);
+        ClientErbium iconClient = ClientErbium.existing();
+        ErbiumTheme theme = iconClient != null ? iconClient.activeTheme() : ErbiumThemes.defaultTheme();
+        int accent = theme.accent();
+        int bgColor = (theme.tooltipSurface() & 0x00ffffff) | 0xdc000000;
+        int borderInner = (theme.tooltipBorder() & 0x00ffffff) | 0x66000000;
+        int descColor = theme.muted();
+        int resolvedTitleColor = titleColor == ErbiumAchievement.DEFAULT_TITLE_COLOR ? theme.ink() : titleColor;
+        boolean shadow = theme.textShadow();
+
+        g.fill(0, 0, w, h, bgColor);
+        g.fill(0, 0, w, 1, accent);
+        g.fill(0, h - 1, w, h, accent);
+        g.fill(0, 1, 1, h - 1, accent);
+        g.fill(w - 1, 1, w, h - 1, accent);
+        g.fill(1, 1, 3, h - 1, accent);
+        g.fill(3, 1, w - 1, 2, borderInner);
 
         int iconX = 9;
         int iconY = (h - ICON_SIZE) / 2;
+        if (iconClient != null) iconClient.icons().refresh();
         if (achievementIcon != null) {
             drawAchievementIcon(g, achievementIcon, iconX, iconY, false);
         } else if (themeSwatch != null) {
             drawThemeSwatchIcon(g, themeSwatch, iconX, iconY);
+        } else if (profileCard != null) {
+            if (iconClient != null) {
+                ErbiumIcons.Icon chosen = profileCard.iconId() != null && !profileCard.iconId().isBlank()
+                    ? iconClient.icons().get(profileCard.iconId()) : null;
+                if (chosen != null) {
+                    ErbiumIcons.draw(g, chosen, theme, iconX, iconY, ICON_SIZE);
+                } else if (profileCard.isUser()) {
+                    iconClient.icons().drawPlayerHead(g, theme, iconX, iconY, ICON_SIZE, resolvedTitleColor);
+                } else if (profileCard.isDefault()) {
+                    iconClient.icons().drawGlyph(g, "erbium:profile/default", iconX, iconY, symbol -> resolvedTitleColor);
+                } else {
+                    iconClient.icons().drawGlyph(g, "erbium:settings/profiles", iconX, iconY, symbol -> accent);
+                }
+            }
+        } else {
+            if (iconClient != null) {
+                iconClient.icons().drawGlyph(g, "erbium:warning", iconX, iconY, symbol -> resolvedTitleColor);
+            }
         }
 
         int y = 3;
 //? if mc >= 26
-        g.text(font, header, TEXT_X, y, ERBIUM_PINK);
+        g.text(font, header, TEXT_X, y, accent, shadow);
 //? else
-//?~         g.drawString(font, header, TEXT_X, y, ERBIUM_PINK);
+//?~         g.drawString(font, header, TEXT_X, y, accent, shadow);
 //? end
         y += 9;
         for (FormattedCharSequence line : titleLines) {
 //? if mc >= 26
-            g.text(font, line, TEXT_X, y, titleColor);
+            g.text(font, line, TEXT_X, y, resolvedTitleColor, shadow);
 //? else
-//?~             g.drawString(font, line, TEXT_X, y, titleColor);
+//?~             g.drawString(font, line, TEXT_X, y, resolvedTitleColor, shadow);
 //? end
             y += 9;
         }
         for (FormattedCharSequence line : descLines) {
 //? if mc >= 26
-            g.text(font, line, TEXT_X, y, DESC_COLOR);
+            g.text(font, line, TEXT_X, y, descColor, shadow);
 //? else
-//?~             g.drawString(font, line, TEXT_X, y, DESC_COLOR);
+//?~             g.drawString(font, line, TEXT_X, y, descColor, shadow);
 //? end
             y += 9;
         }
@@ -612,18 +448,9 @@ final class ErbiumToast implements Toast {
 //? else
 //?~     static void drawChristmasTreeIcon(GuiGraphics g, int x, int y) {
 //? end
-        for (int row = 0; row < CHRISTMAS_TREE_ICON.length; row++) {
-            String line = CHRISTMAS_TREE_ICON[row];
-            for (int col = 0; col < line.length(); col++) {
-                int color = switch (line.charAt(col)) {
-                    case 'G' -> 0xffd9b66f;
-                    case 'P' -> 0xff123628;
-                    case 'B' -> 0xffb83e46;
-                    case 'T' -> 0xff6e4a2d;
-                    default -> 0;
-                };
-                if (color != 0) g.fill(x + col, y + row, x + col + 1, y + row + 1, color);
-            }
+        ClientErbium client = ClientErbium.existing();
+        if (client != null) {
+            ErbiumIcons.draw(g, client.icons().get("erbium:christmas_tree"), client.activeTheme(), x - 1, y, 11);
         }
     }
 
@@ -632,46 +459,21 @@ final class ErbiumToast implements Toast {
 //? else
 //?~     static void drawAchievementIcon(GuiGraphics g, ErbiumAchievement.Icon icon, int x, int y, boolean locked) {
 //? end
+        ClientErbium client = ClientErbium.existing();
+        if (client == null) return;
         if (icon == ErbiumAchievement.Icon.CHRISTMAS_TREE) {
-            if (locked) {
-                g.fill(x + 6, y + 2, x + 10, y + 4, 0xff6e6a60);
-                g.fill(x + 5, y + 4, x + 11, y + 7, 0xff5a6660);
-                g.fill(x + 4, y + 7, x + 12, y + 10, 0xff5a6660);
-                g.fill(x + 3, y + 10, x + 13, y + 12, 0xff5a6660);
-                g.fill(x + 7, y + 12, x + 9, y + 15, 0xff544c44);
-            } else {
-                drawChristmasTreeIcon(g, x + 3, y + 2);
-            }
+            drawChristmasTreeIcon(g, x + 3, y + 2);
             return;
         }
-        String[] bitmap = switch (icon) {
-            case ANDROID -> ANDROID_ICON;
-            case PEACE -> PEACE_ICON;
-            case HANDS -> HANDS_ICON;
-            case MOUSE -> MOUSE_ICON;
-            case CLOCK -> CLOCK_ICON;
-            case SODIUM -> SODIUM_ICON;
-            case ERBIUM -> ERBIUM_ICON;
-            case F24 -> F24_ICON;
-            case SPARKLE -> SPARKLE_ICON;
-            case SLASHED_KEYBOARD -> SLASHED_KEYBOARD_ICON;
-            case HOURGLASS -> HOURGLASS_ICON;
-            case PEARL_BLOCK -> PEARL_BLOCK_ICON;
-            case OPTICAL_FIBER -> OPTICAL_FIBER_ICON;
-            default -> ERBIUM_ICON;
-        };
-        for (int row = 0; row < bitmap.length; row++) {
-            String line = bitmap[row];
-            for (int col = 0; col < line.length(); col++) {
-                char c = line.charAt(col);
-                if (c == '.') continue;
-                int color = locked ? lockedPixelColor(c) : unlockedPixelColor(icon, c);
-                g.fill(x + 1 + col, y + 1 + row, x + 2 + col, y + 2 + row, color);
-            }
+        String id = "erbium:achievement/" + icon.name().toLowerCase(java.util.Locale.ROOT);
+        if (locked) {
+            client.icons().drawGlyph(g, id, x, y, ErbiumToast::lockedPixelColor);
+        } else {
+            ErbiumIcons.draw(g, client.icons().loaded(id), client.activeTheme(), x, y, 16);
         }
     }
 
-    private static int lockedPixelColor(char c) {
+    private static int lockedPixelColor(int c) {
         return switch (c) {
             case 'W' -> 0xff9a969c;
             case 'B' -> 0xff3d3840;
@@ -683,35 +485,14 @@ final class ErbiumToast implements Toast {
         };
     }
 
-    private static int unlockedPixelColor(ErbiumAchievement.Icon icon, char c) {
-        return switch (c) {
-            case 'G' -> icon == ErbiumAchievement.Icon.SODIUM ? 0xff3fd47e : ErbiumAchievements.ANDROID_GREEN;
-            case 'L' -> icon == ErbiumAchievement.Icon.PEARL_BLOCK ? 0xfff2eeff : 0xff9affc4;
-            case 'W' -> 0xffffffff;
-            case 'P' -> (icon == ErbiumAchievement.Icon.HANDS || icon == ErbiumAchievement.Icon.HOURGLASS)
-                ? 0xffb56cff : 0xffffadc9;
-            case 'V' -> icon == ErbiumAchievement.Icon.OPTICAL_FIBER ? 0xff787de8 : 0xffc8a2ff;
-            case 'Y' -> 0xfff2c14e;
-            case 'D' -> 0xffb88c2e;
-            case 'R' -> 0xffff5566;
-            case 'C' -> icon == ErbiumAchievement.Icon.OPTICAL_FIBER ? 0xff6ce6ff : 0xff4de8ff;
-            case 'B' -> icon == ErbiumAchievement.Icon.SODIUM ? 0xff182226
-                : icon == ErbiumAchievement.Icon.CLOCK ? 0xff2b384c
-                : icon == ErbiumAchievement.Icon.MOUSE ? 0xff3b4d5e : 0xff282032;
-            default -> 0xffffffff;
-        };
-    }
-
 //? if mc >= 26
     static void drawThemeSwatchIcon(GuiGraphicsExtractor g, int[] colors, int x, int y) {
 //? else
 //?~     static void drawThemeSwatchIcon(GuiGraphics g, int[] colors, int x, int y) {
 //? end
-        g.fill(x, y, x + ICON_SIZE, y + ICON_SIZE, 0xff2d202a);
-        if (colors == null || colors.length < 4) return;
-        g.fill(x + 1, y + 1, x + 8, y + 8, colors[0]);
-        g.fill(x + 8, y + 1, x + 15, y + 8, colors[1]);
-        g.fill(x + 1, y + 8, x + 8, y + 15, colors[2]);
-        g.fill(x + 8, y + 8, x + 15, y + 15, colors[3]);
+        ClientErbium client = ClientErbium.existing();
+        if (client == null) return;
+        client.icons().drawGlyph(g, "erbium:theme_swatch", x, y, symbol ->
+            colors == null || colors.length < 4 || symbol < '0' || symbol > '3' ? 0xff2d202a : colors[symbol - '0']);
     }
 }

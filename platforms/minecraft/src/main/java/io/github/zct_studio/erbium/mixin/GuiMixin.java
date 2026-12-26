@@ -9,7 +9,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 //? elif mc >= 26
 //?~ import net.minecraft.client.DeltaTracker;
-//?~ import net.minecraft.client.gui.Gui;
+//?~ import org.spongepowered.asm.mixin.Pseudo;
 //?~ import net.minecraft.client.gui.GuiGraphicsExtractor;
 //? elif mc >= 1.21
 //?~ import net.minecraft.client.DeltaTracker;
@@ -40,15 +40,16 @@ abstract class GuiMixin {
     }
 }
 //? elif mc >= 26
-//?~ @Mixin(Gui.class)
+//?~ @Pseudo
+//?~ @Mixin(targets = {"net.minecraft.client.gui.Gui", "net.minecraft.client.gui.Hud"})
 //?~ abstract class GuiMixin {
-//?~     @Inject(method = "extractCrosshair", at = @At("HEAD"), cancellable = true)
+//?~     @Inject(method = "extractCrosshair(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V", require = 0, at = @At("HEAD"), cancellable = true)
 //?~     private void erbium$hideCrosshair(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, CallbackInfo ci) {
 //?~         ClientErbium client = ClientErbium.existing();
 //?~         if (client != null && client.isWheelOpen()) ci.cancel();
 //?~     }
 //?~
-//?~     @Inject(method = "extractRenderState", at = @At("TAIL"))
+//?~     @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V", require = 0, at = @At("TAIL"))
 //?~     private void erbium$renderWheel(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, CallbackInfo ci) {
 //?~         ClientErbium client = ClientErbium.existing();
 //?~         if (client != null) client.renderWheelHud(graphics);

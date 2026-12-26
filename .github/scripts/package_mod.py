@@ -12,6 +12,11 @@ import tomllib
 from tempfile import NamedTemporaryFile
 import zipfile
 
+SERIES = dict(line.split("=") for line in
+              (Path(__file__).resolve().parents[2] / "gradle/mod-series.properties").read_text().splitlines()
+              if line.strip())
+BASE_GAME = {game: base for base, versions in SERIES.items() for game in versions.split(",")}
+
 DESCRIPTORS = {
     "fabric": "fabric.mod.json",
     "forge": "META-INF/mods.toml",
@@ -59,7 +64,7 @@ def dependency_range(document, key):
     return next(dep["versionRange"] for dep in deps if dep["modId"] == key)
 
 
-def merge_descriptors(loader, parts, games, version, open_ended):
+def merge_descriptors(loader, parts, games, version, open_ended, coverage):
     if loader == "bukkit":
         documents = [data.decode() for data in parts]
         for game, source in zip(games, documents, strict=True):
@@ -75,11 +80,12 @@ def merge_descriptors(loader, parts, games, version, open_ended):
     if loader == "fabric":
         documents = [json.loads(data) for data in parts]
         for game, document in zip(games, documents, strict=True):
-            if document["id"] != "erbium" or document["version"] != version or document["depends"]["minecraft"] not in ([game], game, f">={game}"):
+            series = SERIES.get(game, game).split(",")
+            if document["id"] != "erbium" or document["version"] != version or document["depends"]["minecraft"] not in ([game], game, series, f">={game}"):
                 raise ValueError(f"Incorrect Fabric descriptor for {game}")
         floors = [document["depends"].pop("fabricloader") for document in documents]
         for document in documents:
-            document["depends"]["minecraft"] = f">={games[0]}" if open_ended else games
+            document["depends"]["minecraft"] = f">={games[0]}" if open_ended else coverage
         if any(documents[0] != document for document in documents):
             raise ValueError("Fabric metadata differs outside supported games and loader floors")
         documents[0]["depends"]["fabricloader"] = max(floors, key=lambda value: version_key(value.removeprefix(">=")))
@@ -93,7 +99,8 @@ def merge_descriptors(loader, parts, games, version, open_ended):
         if document["mods"][0]["modId"] != "erbium" or document["mods"][0]["version"] != version:
             raise ValueError(f"Incorrect {loader} descriptor for {game}")
         game_range = dependency_range(document, "minecraft")
-        if game_range not in (f"[{game}]", f"[{game},)"):
+        series = ",".join(f"[{v}]" for v in SERIES.get(game, game).split(","))
+        if game_range not in (f"[{game}]", series, f"[{game},)"):
             raise ValueError(f"Incorrect Minecraft range for {loader}@{game}")
         floor_range = dependency_range(document, loader)
         floor = floor_range.removeprefix("[").removesuffix(",)")
@@ -112,7 +119,7 @@ def merge_descriptors(loader, parts, games, version, open_ended):
     if any(templates[0] != template for template in templates):
         raise ValueError(f"{loader} metadata differs outside supported games and loader floors")
     floor = min(floors, key=lambda value: version_key(value.split("-", 1)[0]))
-    game_range = f"[{games[0]},)" if open_ended else ",".join(f"[{game}]" for game in games)
+    game_range = f"[{games[0]},)" if open_ended else ",".join(f"[{game}]" for game in coverage)
     return templates[0].replace("@games@", game_range).replace("@loader@", f"[{floor},)").encode()
 
 
@@ -132,13 +139,14 @@ def package(directory, destination, games, loaders, latest=None):
         raise ValueError(f"Unsupported loader selection: {loaders}")
     if "bukkit" in loaders and len(loaders) > 1:
         raise ValueError(f"Cannot combine Bukkit plugin with mod loaders: {loaders}")
+    inputs = games if "bukkit" in loaders else sorted({BASE_GAME.get(g, g) for g in games}, key=version_key)
     merged = {}
     product_version = None
     for loader in loaders:
         shared = None
         metadata = []
         required_common = BUKKIT_COMMON if loader == "bukkit" else COMMON
-        for game in games:
+        for game in inputs:
             path, version = input_jar(directory, loader, game)
             if product_version is not None and product_version != version:
                 raise ValueError("Selected targets have different Erbium versions")
@@ -159,7 +167,7 @@ def package(directory, destination, games, loaders, latest=None):
             if name in merged and merged[name] != data:
                 raise ValueError(f"Loader implementations collide: {name}")
             merged[name] = data
-        merged[DESCRIPTORS[loader]] = merge_descriptors(loader, metadata, games, product_version, games[-1] == latest)
+        merged[DESCRIPTORS[loader]] = merge_descriptors(loader, metadata, inputs, product_version, inputs[-1] == latest, games)
 
     manifest = "Manifest-Version: 1.0\r\nAutomatic-Module-Name: io.github.zct_studio.erbium\r\n"
     if "forge" in loaders:

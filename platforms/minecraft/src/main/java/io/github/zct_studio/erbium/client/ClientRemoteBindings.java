@@ -23,7 +23,6 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.Executors;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.locale.Language;
 import net.minecraft.network.Connection;
@@ -32,11 +31,6 @@ import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 //? end
 
 public final class ClientRemoteBindings {
-//? if mc >= 1.20.3
-    private static final SystemToast.SystemToastId FAILURE_TOAST = new SystemToast.SystemToastId();
-//? else
-//?~     private static final SystemToast.SystemToastIds FAILURE_TOAST = SystemToast.SystemToastIds.PACK_LOAD_FAILURE;
-//? end
     private static final java.util.concurrent.Executor CACHE_IO = Executors.newSingleThreadExecutor(task -> {
         var thread = new Thread(task, "Erbium binding cache");
         thread.setDaemon(true);
@@ -484,6 +478,17 @@ public final class ClientRemoteBindings {
         }
     }
 
+    void addToWheel(List<ClientErbium.Row> rows) throws IOException {
+        if (confirming) return;
+        Properties next = copyChoices();
+        for (var row : rows) {
+            String key = row.ref().substring("remote:".length()) + ".gesture";
+            if (row.defaultGesture() == Gesture.WHEEL) next.remove(key);
+            else next.setProperty(key, Gesture.WHEEL.name());
+        }
+        saveEdit(next);
+    }
+
     void editGesture(String key, Gesture gesture, Gesture defaultGesture) throws IOException {
         if (confirming) return;
         Properties next = copyChoices();
@@ -502,6 +507,12 @@ public final class ClientRemoteBindings {
             next.setProperty(key + ".shortcut", shortcut == null ? "" : shortcut.toString());
         }
         saveEdit(next);
+    }
+
+    void resetShortcutOnly(String key) throws IOException {
+        if (confirming) return;
+        Properties next = copyChoices();
+        if (next.remove(key + ".shortcut") != null) saveEdit(next);
     }
 
     boolean selected(String key) {
@@ -594,7 +605,6 @@ public final class ClientRemoteBindings {
     }
 
     private void warn() {
-        var toasts = ClientGui.toasts(minecraft);
-        SystemToast.addOrUpdate(toasts, FAILURE_TOAST, Translations.label("server"), Translations.label("server_sync_failed"));
+        ErbiumToast.show(minecraft, ErbiumToast.serverWarning(Translations.label("server_sync_failed")));
     }
 }

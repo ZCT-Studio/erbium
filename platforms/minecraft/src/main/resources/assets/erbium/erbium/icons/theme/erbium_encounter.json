@@ -1,0 +1,27 @@
+{
+  "size": "12x12",
+  "palette": {
+    ".": null,
+    "O": "#a68a61",
+    "F": "#bca17c",
+    "P": "#fffaef",
+    "S": "#f3eadb",
+    "R": "#a36b77",
+    "E": "#c38c94",
+    "H": "#f0bfc7"
+  },
+  "pixels": [
+    "............",
+    "OOOOOOOOOOOO",
+    "OFPPPPPPPPFO",
+    "OPFPPEHPPFPO",
+    "OPPFREHRFPPO",
+    "OPPFREHRFPPO",
+    "OPFPPREPPFPO",
+    "OFPPSSSSPPFO",
+    "OSSSSSSSSSSO",
+    "OOOOOOOOOOOO",
+    "............",
+    "............"
+  ]
+}

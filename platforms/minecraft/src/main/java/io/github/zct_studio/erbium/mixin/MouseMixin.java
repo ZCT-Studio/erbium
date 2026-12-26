@@ -21,8 +21,8 @@ abstract class MouseMixin {
     @Shadow private double xpos;
     @Shadow private double ypos;
 
-    //? if mc >= 26.4
-    @Inject(method = "onMove", at = @At("HEAD"), cancellable = true)
+    //? if mc >= 26
+    @Inject(method = "onMove(JDDDD)V", require = 0, at = @At("HEAD"), cancellable = true)
     private void erbium$wheelMove(long window, double x, double y, double dx, double dy, CallbackInfo callback) {
         if (window != Minecraft.getInstance().getWindow().handle()) return;
         ClientErbium client = ClientErbium.existing();
@@ -33,8 +33,9 @@ abstract class MouseMixin {
             callback.cancel();
         }
     }
-    //? else
-//?~     @Inject(method = "onMove", at = @At("HEAD"), cancellable = true)
+    //? end
+    //? if mc < 26.4
+//?~     @Inject(method = "onMove(JDD)V", require = 0, at = @At("HEAD"), cancellable = true)
 //?~     private void erbium$wheelMove(long window, double x, double y, CallbackInfo callback) {
 //?~         //? if mc >= 1.21.9
 //?~         if (window != Minecraft.getInstance().getWindow().handle()) return;
@@ -69,7 +70,7 @@ abstract class MouseMixin {
         if (window != Minecraft.getInstance().getWindow().handle()) return;
         String key = InputConstants.Type.MOUSE.getOrCreate(event.button()).getName();
         ClientErbium client = ClientErbium.get();
-        if (client.wheelMouseButton(key, action) || client.input(key, action, event)) callback.cancel();
+        if (client.wheelMouseButton(key, action) || client.mouseInput(key, action, ClientErbium.modifiers(event), xpos, ypos)) callback.cancel();
     }
     //? else
 //?~     @Inject(method = "onPress", at = @At("HEAD"), cancellable = true)
@@ -77,7 +78,7 @@ abstract class MouseMixin {
 //?~         if (window != Minecraft.getInstance().getWindow().getWindow()) return;
 //?~         String key = InputConstants.Type.MOUSE.getOrCreate(button).getName();
 //?~         ClientErbium client = ClientErbium.get();
-//?~         if (client.wheelMouseButton(key, action) || client.input(key, action, modifiers)) callback.cancel();
+//?~         if (client.wheelMouseButton(key, action) || client.mouseInput(key, action, ClientErbium.modifiers(modifiers), xpos, ypos)) callback.cancel();
 //?~     }
     //? end
 }

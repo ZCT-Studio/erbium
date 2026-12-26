@@ -100,12 +100,13 @@ class PackageTests(unittest.TestCase):
 
     def test_single_loader_range_preserves_the_lowest_version_input(self):
         self.create("1.21.9", "forge")
-        self.create("1.21.10", "forge")
         original = self.root / "erbium-v1.0.0+forge1.21.9.jar"
         original_bytes = original.read_bytes()
         merged = package(self.root, self.root, ["1.21.10", "1.21.9"], ["forge"])
         self.assertEqual(merged.name, "erbium-v1.0.0+forgeMerged1.21.9.jar")
         self.assertEqual(original.read_bytes(), original_bytes)
+        forge = tomllib.loads(entries(merged)[DESCRIPTORS["forge"]].decode())
+        self.assertEqual(forge["dependencies"]["erbium"][0]["versionRange"], "[1.21.9],[1.21.10]")
 
     def test_conflicting_game_or_loader_bytes_are_rejected(self):
         self.create("26.2", "fabric")
@@ -184,6 +185,23 @@ class PackageTests(unittest.TestCase):
             self.assertEqual([t["tag"] for t in untargeted["tags"]["components"]], ["MOD/v1.4.2+christmas"])
             self.assertTrue(untargeted["github_release"])
             self.assertEqual(untargeted["storefronts"], [])
+
+    def test_unmerged_mod_series_uses_one_build_and_all_storefront_versions(self):
+        catalog = {
+            "platformGroups": {"mod": MOD_LOADERS},
+            "versions": {game: ["mod"] for game in ("26.1", "26.1.1", "26.1.2")},
+            "merges": [{"games": ["26.1", "26.1.1", "26.1.2"], "loaders": ["mod"]}],
+        }
+        versions = {"mod": {"version": "1.0.0", "overrides": {}}}
+        previous = {"mod": {"version": "0.9.0", "overrides": {}}}
+        result = plan(versions, catalog, previous, "[no-merge-jars]", [";lists/version.json5"],
+                      "## [1.0.0]\n\n- Release\n<br> 发布\n")
+        self.assertCountEqual([job["target"] for job in result["build_jobs"]],
+                              ["fabric26.1", "forge26.1", "neoforge26.1"])
+        for job in result["build_jobs"]:
+            self.assertEqual(job["game_list"], "26.1")
+            self.assertEqual(job["games"], ["26.1", "26.1.1", "26.1.2"])
+            storefront_loaders(job)
 
     def test_no_merge_jars_splits_release_into_individual_targets(self):
         catalog = RELEASE_CATALOG

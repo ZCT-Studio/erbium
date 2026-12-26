@@ -11,21 +11,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 //? end
 
 final class ErbiumEncounterTheme extends ErbiumTheme {
-    private static final String[] ENVELOPE_LOGO = {
-        "............",
-        "OOOOOOOOOOOO",
-        "OFPPPPPPPPFO",
-        "OPFPPEHPPFPO",
-        "OPPFREHRFPPO",
-        "OPPFREHRFPPO",
-        "OPFPPREPPFPO",
-        "OFPPSSSSPPFO",
-        "OSSSSSSSSSSO",
-        "OOOOOOOOOOOO",
-        "............",
-        "............"
-    };
-
     private static final int CONFETTI_COUNT = 24;
     private static final float[] CONFETTI_X = new float[CONFETTI_COUNT];
     private static final float[] CONFETTI_Y = new float[CONFETTI_COUNT];
@@ -103,19 +88,6 @@ final class ErbiumEncounterTheme extends ErbiumTheme {
 
     @Override public int[] previewColors() {
         return new int[] { 0xfffffaef, 0xffd5b47c, 0xffede2cf, 0xffc38c94 };
-    }
-
-    private static int envelopeColor(char c) {
-        return switch (c) {
-            case 'O' -> 0xffa68a61;
-            case 'F' -> 0xffbca17c;
-            case 'P' -> 0xfffffaef;
-            case 'S' -> 0xfff3eadb;
-            case 'R' -> 0xffa36b77;
-            case 'E' -> 0xffc38c94;
-            case 'H' -> 0xfff0bfc7;
-            default -> 0;
-        };
     }
 
     private static boolean isSealPixel(char c) {
@@ -220,30 +192,15 @@ final class ErbiumEncounterTheme extends ErbiumTheme {
         return true;
     }
 
-//? if mc >= 26
-    @Override public void drawCustomLogo(GuiGraphicsExtractor g, int logoX, int logoY) {
-//? else
-//?~     @Override public void drawCustomLogo(GuiGraphics g, int logoX, int logoY) {
-//? end
+    @Override public LogoEffect logoEffect() {
         double seconds = (System.nanoTime() - EPOCH_NANOS) * 1.0e-9;
         double cycle = seconds % 5.2;
         int sheenDiag = cycle < 0.7 ? (int) Math.round((cycle / 0.7) * 10.0) + 6 : -100;
-        for (int row = 0; row < ENVELOPE_LOGO.length; row++) {
-            String line = ENVELOPE_LOGO[row];
-            for (int col = 0; col < line.length(); col++) {
-                char c = line.charAt(col);
-                int color = envelopeColor(c);
-                if (color == 0) continue;
-                int px = logoX + col * 2;
-                int py = logoY + row * 2;
-                g.fill(px, py, px + 2, py + 2, color);
-                if (isSealPixel(c)) {
-                    int dist = Math.abs((col + row) - sheenDiag);
-                    if (dist == 0) g.fill(px, py, px + 2, py + 2, 0x80fff7f8);
-                    else if (dist == 1) g.fill(px, py, px + 2, py + 2, 0x38f0bfc7);
-                }
-            }
-        }
+        return (col, row, symbol) -> {
+            if (!isSealPixel(symbol)) return 0;
+            int dist = Math.abs(col + row - sheenDiag);
+            return dist == 0 ? 0x80fff7f8 : dist == 1 ? 0x38f0bfc7 : 0;
+        };
     }
 
 //? if mc >= 26

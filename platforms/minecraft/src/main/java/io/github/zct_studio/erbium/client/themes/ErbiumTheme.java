@@ -81,20 +81,24 @@ public abstract class ErbiumTheme {
         };
     }
 
+    @FunctionalInterface
+    public interface LogoEffect {
+        int color(int column, int row, char symbol);
+    }
+
+    public LogoEffect logoEffect() { return (column, row, symbol) -> 0; }
+    public int logoOffsetY() { return 0; }
+
     public boolean replacesLogo() { return false; }
 
     public Component searchPlaceholder(String contributorName, int seed) { return null; }
 
 //? if mc >= 26
-    public void drawCustomLogo(GuiGraphicsExtractor g, int logoX, int logoY) {}
-    public void drawLogoOverlay(GuiGraphicsExtractor g, int logoX, int logoY) {}
     public void renderBackgroundDecor(GuiGraphicsExtractor g, int width, int height) {}
     public boolean drawSelectedCardFill(GuiGraphicsExtractor g, int left, int top, int right, int bottom) { return false; }
     public boolean drawControlFill(GuiGraphicsExtractor g, int left, int top, int right, int bottom, boolean highlighted, boolean selected) { return false; }
     public boolean drawInputFill(GuiGraphicsExtractor g, int left, int top, int right, int bottom, boolean focused) { return false; }
 //? else
-//?~     public void drawCustomLogo(GuiGraphics g, int logoX, int logoY) {}
-//?~     public void drawLogoOverlay(GuiGraphics g, int logoX, int logoY) {}
 //?~     public void renderBackgroundDecor(GuiGraphics g, int width, int height) {}
 //?~     public boolean drawSelectedCardFill(GuiGraphics g, int left, int top, int right, int bottom) { return false; }
 //?~     public boolean drawControlFill(GuiGraphics g, int left, int top, int right, int bottom, boolean highlighted, boolean selected) { return false; }

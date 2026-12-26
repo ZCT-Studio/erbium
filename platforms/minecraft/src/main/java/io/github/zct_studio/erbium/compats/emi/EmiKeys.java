@@ -206,7 +206,9 @@ public final class EmiKeys {
     }
 
     private static Object encode(Shortcut shortcut) throws ReflectiveOperationException {
-        if (shortcut == null) return BRIDGE.constructor().newInstance(InputConstants.UNKNOWN, 0);
+        if (shortcut == null || shortcut.keys().stream().anyMatch(io.github.zct_studio.erbium.client.ClientErbium.WHEEL_KEYS::contains)) {
+            return BRIDGE.constructor().newInstance(InputConstants.UNKNOWN, 0);
+        }
         int mask = 0;
         for (Modifier modifier : shortcut.modifiers()) mask |= modifierBit(modifier);
         String main = null;
@@ -225,8 +227,13 @@ public final class EmiKeys {
         if (main.endsWith(".control")) mask &= ~1;
         if (main.endsWith(".alt")) mask &= ~2;
         if (main.endsWith(".shift")) mask &= ~4;
-        InputConstants.Key key = InputConstants.getKey(main);
-        if (key.equals(InputConstants.UNKNOWN)) throw new IllegalArgumentException("Unsupported EMI key: " + main);
+        InputConstants.Key key;
+        try {
+            key = InputConstants.getKey(main);
+        } catch (IllegalArgumentException ignored) {
+            return BRIDGE.constructor().newInstance(InputConstants.UNKNOWN, 0);
+        }
+        if (key.equals(InputConstants.UNKNOWN)) return BRIDGE.constructor().newInstance(InputConstants.UNKNOWN, 0);
         return BRIDGE.constructor().newInstance(key, mask);
     }
 

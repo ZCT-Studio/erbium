@@ -12,21 +12,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 public final class OpticalFiberTheme extends ErbiumTheme {
     // 12x12 optical fiber bundle (rendered at 2x2 per pixel = 24x24)
-    private static final String[] FIBER_LOGO = {
-        "........6.7.",
-        ".....7.436..",
-        "....64324...",
-        "...432.32.7.",
-        "..432.43.64.",
-        "..32.43243..",
-        ".32.43232...",
-        ".2133232....",
-        "0123322.....",
-        "012321......",
-        ".0110.......",
-        "............"
-    };
-
     private static final int[][] LOGO_PULSE_PATH = {
         {9, 1}, {8, 2}, {7, 3}, {6, 4}, {5, 5}, {4, 6}, {3, 7}, {2, 8}, {1, 10}, {0, 10}
     };
@@ -99,46 +84,19 @@ public final class OpticalFiberTheme extends ErbiumTheme {
         return (r << 16) | (g << 8) | b;
     }
 
-    private static int logoColor(char c) {
-        return switch (c) {
-            case '0' -> 0xff252b4a;
-            case '1' -> 0xff3e467a;
-            case '2' -> 0xff555c91;
-            case '3' -> 0xff787de8;
-            case '4' -> 0xffa5aaff;
-            case '5' -> 0xffc4c8ff;
-            case '6' -> 0xff6ce6ff;
-            case '7' -> 0xffebf9ff;
-            default -> 0;
-        };
-    }
-
-//? if mc >= 26
-    @Override public void drawCustomLogo(GuiGraphicsExtractor g, int logoX, int logoY) {
-//? else
-//?~     @Override public void drawCustomLogo(GuiGraphics g, int logoX, int logoY) {
-//? end
+    @Override public LogoEffect logoEffect() {
         double seconds = System.nanoTime() * 1.0e-9;
         int pulseIdx = (int) Math.floorMod((long) Math.floor(seconds * 5.0), LOGO_PULSE_PATH.length);
         int pr = LOGO_PULSE_PATH[pulseIdx][0];
         int pc = LOGO_PULSE_PATH[pulseIdx][1];
         int pulseHalo = 0xff000000 | fiberIridescentRgb(seconds * 0.45);
-        for (int row = 0; row < FIBER_LOGO.length; row++) {
-            String line = FIBER_LOGO[row];
-            for (int col = 0; col < line.length(); col++) {
-                char c = line.charAt(col);
-                if (c == '.') continue;
-                int argb = logoColor(c);
-                if (row == pr && col == pc) {
-                    argb = 0xffebf9ff;
-                } else if (Math.abs(row - pr) + Math.abs(col - pc) == 1 && (c == '3' || c == '4' || c == '6')) {
-                    argb = pulseHalo;
-                }
-                int px = logoX + col * 2;
-                int py = logoY + row * 2;
-                g.fill(px, py, px + 2, py + 2, argb);
+        return (col, row, symbol) -> {
+            if (row == pr && col == pc) return 0xffebf9ff;
+            if (Math.abs(row - pr) + Math.abs(col - pc) == 1 && (symbol == '3' || symbol == '4' || symbol == '6')) {
+                return pulseHalo;
             }
-        }
+            return 0;
+        };
     }
 
 //? if mc >= 26

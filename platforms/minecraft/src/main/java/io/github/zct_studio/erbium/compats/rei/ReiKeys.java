@@ -203,7 +203,9 @@ public final class ReiKeys {
     }
 
     private static Object toModifierKeyCode(Bridge api, Shortcut shortcut) throws ReflectiveOperationException {
-        if (shortcut == null) return api.mkcUnknown().invoke(null);
+        if (shortcut == null || shortcut.keys().stream().anyMatch(io.github.zct_studio.erbium.client.ClientErbium.WHEEL_KEYS::contains)) {
+            return api.mkcUnknown().invoke(null);
+        }
         boolean alt = shortcut.modifiers().contains(Modifier.ALT);
         boolean ctrl = shortcut.modifiers().contains(Modifier.CTRL);
         boolean shift = shortcut.modifiers().contains(Modifier.SHIFT);
@@ -223,7 +225,12 @@ public final class ReiKeys {
             if (mainKey == null && !keys.isEmpty()) mainKey = keys.get(keys.size() - 1);
         }
         if (mainKey == null) return api.mkcUnknown().invoke(null);
-        InputConstants.Key mcKey = InputConstants.getKey(mainKey);
+        InputConstants.Key mcKey;
+        try {
+            mcKey = InputConstants.getKey(mainKey);
+        } catch (IllegalArgumentException ignored) {
+            return api.mkcUnknown().invoke(null);
+        }
         if (mcKey.equals(InputConstants.UNKNOWN)) return api.mkcUnknown().invoke(null);
         Object mod = api.modOf().invoke(null, alt, ctrl, shift);
         return api.mkcOf().invoke(null, mcKey, mod);
