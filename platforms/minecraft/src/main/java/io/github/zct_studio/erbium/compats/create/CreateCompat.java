@@ -31,7 +31,12 @@ public final class CreateCompat {
         Shortcut current = client.effectiveVanillaShortcut(mapping);
         if (current == null) return -1;
         if (current.size() == 1 && current.modifiers().isEmpty()) {
-            return InputConstants.getKey(current.key()).getValue();
+            if (ClientErbium.WHEEL_KEYS.contains(current.key())) return -1;
+            try {
+                return InputConstants.getKey(current.key()).getValue();
+            } catch (IllegalArgumentException ignored) {
+                return -1;
+            }
         }
         if (lastKeyName != null && lastKeyCode >= 0) {
             if (lastKeyAction == InputConstants.RELEASE) {

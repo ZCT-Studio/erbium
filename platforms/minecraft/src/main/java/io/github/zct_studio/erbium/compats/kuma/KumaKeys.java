@@ -154,7 +154,16 @@ public final class KumaKeys {
         }
 //? if mc >= 1.21.9
         if (shortcut == null) return;
-        var key = InputConstants.getKey(shortcut.key());
+        InputConstants.Key key;
+        if (io.github.zct_studio.erbium.client.ClientErbium.WHEEL_KEYS.contains(shortcut.key())) {
+            key = InputConstants.UNKNOWN;
+        } else {
+            try {
+                key = InputConstants.getKey(shortcut.key());
+            } catch (IllegalArgumentException ignored) {
+                key = InputConstants.UNKNOWN;
+            }
+        }
         int modifiers = 0;
         if (shortcut.modifiers().contains(Modifier.CTRL)) modifiers |= MOD_CONTROL_BIT;
         if (shortcut.modifiers().contains(Modifier.SHIFT)) modifiers |= MOD_SHIFT_BIT;
@@ -293,6 +302,9 @@ public final class KumaKeys {
         try {
             Object managed = managed(mapping);
             if (managed == null) return false;
+            if (shortcut != null && shortcut.keys().stream().anyMatch(io.github.zct_studio.erbium.client.ClientErbium.WHEEL_KEYS::contains)) {
+                shortcut = null;
+            }
             if (api.kumaKeyMapping() == null) {
                 if (shortcut != null && shortcut.size() != 1) return false;
                 mapping.setKey(shortcut == null ? InputConstants.UNKNOWN : InputConstants.getKey(shortcut.key()));
@@ -526,7 +538,9 @@ public final class KumaKeys {
     }
 
     private static Object toInputBinding(Bridge api, Shortcut shortcut) throws ReflectiveOperationException {
-        if (shortcut == null) return api.bindingNone().invoke(null);
+        if (shortcut == null || shortcut.keys().stream().anyMatch(io.github.zct_studio.erbium.client.ClientErbium.WHEEL_KEYS::contains)) {
+            return api.bindingNone().invoke(null);
+        }
         Object km = api.modifiersNone().invoke(null);
         Set<Modifier> stdMods = EnumSet.noneOf(Modifier.class);
         stdMods.addAll(shortcut.modifiers());
@@ -557,8 +571,13 @@ public final class KumaKeys {
             }
         }
 
-        if (mainKey == null) return api.bindingNone().invoke(null);
-        InputConstants.Key mcMain = InputConstants.getKey(mainKey);
+        if (mainKey == null || io.github.zct_studio.erbium.client.ClientErbium.WHEEL_KEYS.contains(mainKey)) return api.bindingNone().invoke(null);
+        InputConstants.Key mcMain;
+        try {
+            mcMain = InputConstants.getKey(mainKey);
+        } catch (IllegalArgumentException ignored) {
+            return api.bindingNone().invoke(null);
+        }
         if (mcMain.equals(InputConstants.UNKNOWN)) return api.bindingNone().invoke(null);
 
         for (Modifier mod : stdMods) {

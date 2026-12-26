@@ -145,12 +145,17 @@ final class ThirdPartyProfiles {
             String ref = emiPrimary(row.ref());
             var values = new ArrayList<>(EmiKeys.profileBindings(ref, false));
             int index = Integer.parseInt(row.ref().substring(row.ref().lastIndexOf(':') + 1));
-            if (index < values.size()) values.set(index, reset ? row.defaults() : shortcut);
+            Shortcut sanitized = shortcut != null && shortcut.keys().stream().anyMatch(ClientErbium.WHEEL_KEYS::contains) ? null : shortcut;
+            if (index < values.size()) values.set(index, reset ? row.defaults() : sanitized);
             saveEmi(row, ref, values);
             return;
         }
         Binding value = reset ? resetValues().get(row.ref()) : null;
         Shortcut updated = reset ? (value == null ? row.defaults() : value.shortcut()) : shortcut;
+        if ((row.rei() != null || row.kuma() != null || KumaKeys.isManaged(row.vanilla()))
+                && updated != null && updated.keys().stream().anyMatch(ClientErbium.WHEEL_KEYS::contains)) {
+            updated = null;
+        }
         apply(row, updated, reset && value == null);
         if (reset) {
             if (value != null) applyAdvanced(row, value);

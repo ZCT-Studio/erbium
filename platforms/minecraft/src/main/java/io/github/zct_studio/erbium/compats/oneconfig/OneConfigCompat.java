@@ -183,7 +183,15 @@ public final class OneConfigCompat {
             });
         }
         for (String name : shortcut.keys()) {
-            InputConstants.Key key = InputConstants.getKey(name);
+            if (io.github.zct_studio.erbium.client.ClientErbium.WHEEL_KEYS.contains(name)) {
+                return (boolean) unbind.invoke(bridge, mapping);
+            }
+            InputConstants.Key key;
+            try {
+                key = InputConstants.getKey(name);
+            } catch (IllegalArgumentException ignored) {
+                return false;
+            }
             if (key.getType() == InputConstants.Type.MOUSE) buttons.add(key.getValue());
             else if (name.startsWith("key.keyboard.")) keys.add(key.getValue());
             else return false;
