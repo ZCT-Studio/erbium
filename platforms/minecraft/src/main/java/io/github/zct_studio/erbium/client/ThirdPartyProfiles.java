@@ -207,8 +207,12 @@ final class ThirdPartyProfiles {
     }
 
     void changeIpnSetting(ClientErbium.Row row, int index, boolean reset) throws IOException {
+        changeIpnSetting(row, index, reset, 1);
+    }
+
+    void changeIpnSetting(ClientErbium.Row row, int index, boolean reset, int direction) throws IOException {
         var current = ipnSettings(row);
-        var next = IpnKeys.changedValues(current, index, reset);
+        var next = IpnKeys.changedValues(current, index, reset, direction);
         IpnKeys.setSettings(row.ref(), next);
         remember(row, snapshot(row).withSettings(encodeValues(next)));
     }

@@ -3385,8 +3385,9 @@ final class ErbiumScreen extends Screen {
                 if (isEmiPrimary(row)) {
                     List<ClientErbium.Row> emiAlts = emiAlternatives.getOrDefault(row.ref(), List.of());
                     if (visible(y)) {
-                        if (emiAlts.isEmpty()) addEmiQuickAddButton(row, left, y);
-                        else addSubBindingFoldButton(row, left, y, emiAlts.size());
+                        if (emiAlts.isEmpty()) {
+                            if (row.shortcut() != null) addEmiQuickAddButton(row, left, y);
+                        } else addSubBindingFoldButton(row, left, y, emiAlts.size());
                         buildRow(row, y);
                     }
                     y += ROW;
@@ -3395,8 +3396,10 @@ final class ErbiumScreen extends Screen {
                             if (visible(y)) buildEmiAltRow(row, altRow, y, left, right);
                             y += ROW;
                         }
-                        if (visible(y)) buildEmiAltAddRow(row, y, left, right);
-                        y += ROW;
+                        if (row.shortcut() != null) {
+                            if (visible(y)) buildEmiAltAddRow(row, y, left, right);
+                            y += ROW;
+                        }
                     }
                     continue;
                 }
@@ -3671,6 +3674,7 @@ final class ErbiumScreen extends Screen {
 
     private boolean supportsNativeSubBindings(ClientErbium.Row row) {
         return row != null
+            && row.shortcut() != null
             && !row.isReadOnly()
             && !row.hasFixedTrigger()
             && row.malilib() == null
@@ -3685,7 +3689,7 @@ final class ErbiumScreen extends Screen {
         if (row == null || !expandedSubBindings.contains(row.ref())) return 0;
         if (isEmiPrimary(row)) {
             List<ClientErbium.Row> alts = emiAlternatives.getOrDefault(row.ref(), List.of());
-            return alts.isEmpty() ? 0 : alts.size() + 1;
+            return alts.isEmpty() ? 0 : alts.size() + (row.shortcut() != null ? 1 : 0);
         }
         if (isIpnPrimary(row)) {
             List<Shortcut> alts = ipnAlternatives.getOrDefault(row.ref(), List.of());
@@ -3771,6 +3775,17 @@ final class ErbiumScreen extends Screen {
         });
         if (isRec) recordingButton = keyBtn;
         applyBindingConflict(keyBtn, recRef);
+        var adv = new AdvancedSettingsButton(advX, y, false, BindingConflict.NONE, null);
+        adv.active = false;
+        Component modeLabel = label("gesture.single");
+        try {
+            var ipnAdv = client.thirdParty.ipnSettings(parent);
+            if (!ipnAdv.values().isEmpty() && ipnAdv.values().get(0) instanceof Enum<?> act) {
+                modeLabel = label("ipn.action." + act.name().toLowerCase(Locale.ROOT));
+            }
+        } catch (RuntimeException ignored) {
+        }
+        setThemedTooltip(adv, List.of(label("unified.mode_current", modeLabel)));
         var delBtn = new PopupCloseButton(right - 16, y, 16, false, () -> {
             if (ipnAlternatives.getOrDefault(parent.ref(), List.of()).size() <= 1) {
                 expandedSubBindings.remove(parent.ref());
@@ -3780,6 +3795,8 @@ final class ErbiumScreen extends Screen {
         setThemedTooltip(delBtn, label("delete"));
         addWidget(keyBtn);
         paneWidgets.add(keyBtn);
+        addWidget(adv);
+        paneWidgets.add(adv);
         addWidget(delBtn);
         paneWidgets.add(delBtn);
     }
@@ -3843,11 +3860,7 @@ final class ErbiumScreen extends Screen {
         int keyWidth = standardKeyWidth(rowLeft, right, 0);
         int keyX = advX - 4 - keyWidth;
         bindingButton(altRow, keyX, y, keyWidth);
-        var adv = new AdvancedSettingsButton(advX, y, false, BindingConflict.NONE, () -> openPopup(altRow.ref()));
-        adv.active = altRow.shortcut() != null;
-        setThemedTooltip(adv, altRow.shortcut() == null ? label("unified.unbind_disabled") : label("unified.open_options"));
-        addWidget(adv);
-        paneWidgets.add(adv);
+        addBindingOptionsButton(altRow, advX, y, false);
         var delBtn = new PopupCloseButton(right - 16, y, 16, false, () -> {
             if (emiAlternatives.getOrDefault(parent.ref(), List.of()).size() <= 1) {
                 expandedSubBindings.remove(parent.ref());
@@ -4067,10 +4080,25 @@ final class ErbiumScreen extends Screen {
         }
         if (row.ref().startsWith("ipn:")) {
             boolean hasAlts = !ipnAlternatives.getOrDefault(row.ref(), List.of()).isEmpty();
-            var advanced = new AdvancedSettingsButton(advX, y, hasAlts,
-                subConflicts.getOrDefault(row.ref(), BindingConflict.NONE), () -> openPopup(row.ref()));
+            boolean settingsModified = false;
+            try {
+                var ipnAdv = client.thirdParty.ipnSettings(row);
+                settingsModified = !ipnAdv.values().equals(ipnAdv.defaults());
+            } catch (RuntimeException ignored) {
+            }
+            var advanced = new AdvancedSettingsButton(advX, y, hasAlts || settingsModified,
+                subConflicts.getOrDefault(row.ref(), BindingConflict.NONE),
+                () -> openPopup(row.ref()),
+                direction -> cycleIpnTrigger(row, direction));
             advanced.active = row.shortcut() != null;
-            setThemedTooltip(advanced, row.shortcut() == null ? List.of(label("unified.unbind_disabled")) : IpnKeys.tooltip(row.ref()));
+            List<Component> tip = new ArrayList<>();
+            if (row.shortcut() == null) {
+                tip.add(label("unified.unbind_disabled"));
+            } else {
+                tip.addAll(IpnKeys.tooltip(row.ref()));
+                tip.add(label("unified.options_hint"));
+            }
+            setThemedTooltip(advanced, tip);
             addWidget(advanced);
             paneWidgets.add(advanced);
             int keyWidth = standardKeyWidth(left, right, 0);
@@ -4082,16 +4110,10 @@ final class ErbiumScreen extends Screen {
             return;
         }
         if (row.ref().startsWith("emi:")) {
-            boolean hasAlts = isEmiPrimary(row) && !emiAlternatives.getOrDefault(row.ref(), List.of()).isEmpty();
-            var adv = new AdvancedSettingsButton(advX, y, hasAlts,
-                subConflicts.getOrDefault(row.ref(), BindingConflict.NONE), () -> openPopup(row.ref()));
-            adv.active = row.shortcut() != null;
-            setThemedTooltip(adv, row.shortcut() == null ? label("unified.unbind_disabled") : label("unified.open_options"));
-            addWidget(adv);
-            paneWidgets.add(adv);
             int keyWidth = standardKeyWidth(left, right, 0);
             int keyX = advX - 4 - keyWidth;
             bindingButton(row, keyX, y, keyWidth);
+            addBindingOptionsButton(row, advX, y, false);
             if (client.differsFromDefaults(row)) {
                 addReset(label("reset_binding"), right - 16, y, 16, () ->
                     update(() -> save(row, row.defaults(), false, true)));
@@ -4101,6 +4123,7 @@ final class ErbiumScreen extends Screen {
         if (row.rei() != null || ClientErbium.isProfileShortcut(row.ref())) {
             int keyWidth = standardKeyWidth(left, right, 0);
             bindingButton(row, advX - 4 - keyWidth, y, keyWidth);
+            addBindingOptionsButton(row, advX, y, false);
             if (client.differsFromDefaults(row)) {
                 addReset(label("reset_binding"), right - 16, y, 16, () ->
                     update(() -> save(row, row.defaults(), false, true)));
@@ -4116,6 +4139,13 @@ final class ErbiumScreen extends Screen {
             addReset(label("reset_binding"), right - 16, y, 16, () ->
                 update(() -> save(row, row.defaults(), false, true)));
         }
+    }
+
+    private void cycleIpnTrigger(ClientErbium.Row row, int direction) {
+        if (!commitDrafts()) return;
+        triggerDropdownOpen = false;
+        contextDropdownOpen = false;
+        update(() -> client.thirdParty.changeIpnSetting(row, 0, false, direction));
     }
 
     private void cycleTrigger(ClientErbium.Row row, int direction) {
@@ -6901,14 +6931,16 @@ final class ErbiumScreen extends Screen {
                     if (!emiAlts.isEmpty() && expandedSubBindings.contains(row.ref())) {
                         int treeX = left + 5;
                         int lineCol = (ACCENT & 0x00ffffff) | 0x88000000;
+                        boolean hasAddRow = row.shortcut() != null;
                         for (int ai = 0; ai < emiAlts.size(); ai++) {
                             var altRow = emiAlts.get(ai);
+                            boolean isLast = !hasAddRow && ai == emiAlts.size() - 1;
                             if (visible(rowY)) {
                                 if (flashActive && altRow.ref().equals(flashRowRef)) {
                                     g.fill(left - 4, rowY - 1, right + 4, rowY + 21, 0x38ffadc9);
                                 }
                                 int topConnect = ai == 0 ? rowY - 6 : rowY - 2;
-                                int botConnect = rowY + ROW;
+                                int botConnect = isLast ? rowY + 11 : rowY + ROW;
                                 g.fill(treeX, topConnect, treeX + 1, botConnect, lineCol);
                                 g.fill(treeX + 1, rowY + 10, treeX + 13, rowY + 11, lineCol);
                                 g.fill(treeX + 13, rowY + 9, treeX + 15, rowY + 11, ACCENT);
@@ -6922,16 +6954,18 @@ final class ErbiumScreen extends Screen {
                             }
                             rowY += ROW;
                         }
-                        if (visible(rowY)) {
-                            int topConnect = rowY - 2;
-                            int botConnect = rowY + 11;
-                            int btnX = subParentKeyX(row, left, right);
-                            int lineEnd = Math.max(treeX + 13, btnX - 2);
-                            g.fill(treeX, topConnect, treeX + 1, botConnect, lineCol);
-                            g.fill(treeX + 1, rowY + 10, lineEnd, rowY + 11, lineCol);
-                            g.fill(lineEnd, rowY + 9, lineEnd + 2, rowY + 11, ACCENT);
+                        if (hasAddRow) {
+                            if (visible(rowY)) {
+                                int topConnect = rowY - 2;
+                                int botConnect = rowY + 11;
+                                int btnX = subParentKeyX(row, left, right);
+                                int lineEnd = Math.max(treeX + 13, btnX - 2);
+                                g.fill(treeX, topConnect, treeX + 1, botConnect, lineCol);
+                                g.fill(treeX + 1, rowY + 10, lineEnd, rowY + 11, lineCol);
+                                g.fill(lineEnd, rowY + 9, lineEnd + 2, rowY + 11, ACCENT);
+                            }
+                            rowY += ROW;
                         }
-                        rowY += ROW;
                     }
                     continue;
                 }
