@@ -4,6 +4,7 @@
 package io.github.zct_studio.erbium.client;
 
 import io.github.zct_studio.erbium.client.themes.ErbiumTheme;
+import io.github.zct_studio.erbium.client.themes.ErbiumThemes;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -373,17 +374,25 @@ final class ErbiumToast implements Toast {
 //? end
         int w = toastWidth;
         int h = toastHeight;
-        g.fill(0, 0, w, h, BG_COLOR);
-        g.fill(0, 0, w, 1, ERBIUM_PINK);
-        g.fill(0, h - 1, w, h, ERBIUM_PINK);
-        g.fill(0, 1, 1, h - 1, ERBIUM_PINK);
-        g.fill(w - 1, 1, w, h - 1, ERBIUM_PINK);
-        g.fill(1, 1, 3, h - 1, ERBIUM_PINK);
-        g.fill(3, 1, w - 1, 2, BORDER_INNER);
+        ClientErbium iconClient = ClientErbium.existing();
+        ErbiumTheme theme = iconClient != null ? iconClient.activeTheme() : ErbiumThemes.defaultTheme();
+        int accent = theme.accent();
+        int bgColor = (theme.tooltipSurface() & 0x00ffffff) | 0xdc000000;
+        int borderInner = (theme.tooltipBorder() & 0x00ffffff) | 0x66000000;
+        int descColor = theme.muted();
+        int resolvedTitleColor = titleColor == ErbiumAchievement.DEFAULT_TITLE_COLOR ? theme.ink() : titleColor;
+        boolean shadow = theme.textShadow();
+
+        g.fill(0, 0, w, h, bgColor);
+        g.fill(0, 0, w, 1, accent);
+        g.fill(0, h - 1, w, h, accent);
+        g.fill(0, 1, 1, h - 1, accent);
+        g.fill(w - 1, 1, w, h - 1, accent);
+        g.fill(1, 1, 3, h - 1, accent);
+        g.fill(3, 1, w - 1, 2, borderInner);
 
         int iconX = 9;
         int iconY = (h - ICON_SIZE) / 2;
-        ClientErbium iconClient = ClientErbium.existing();
         if (iconClient != null) iconClient.icons().refresh();
         if (achievementIcon != null) {
             drawAchievementIcon(g, achievementIcon, iconX, iconY, false);
@@ -394,42 +403,41 @@ final class ErbiumToast implements Toast {
                 ErbiumIcons.Icon chosen = profileCard.iconId() != null && !profileCard.iconId().isBlank()
                     ? iconClient.icons().get(profileCard.iconId()) : null;
                 if (chosen != null) {
-                    ErbiumIcons.draw(g, chosen, iconClient.activeTheme(), iconX, iconY, ICON_SIZE);
+                    ErbiumIcons.draw(g, chosen, theme, iconX, iconY, ICON_SIZE);
                 } else if (profileCard.isUser()) {
-                    iconClient.icons().drawPlayerHead(g, iconClient.activeTheme(), iconX, iconY, ICON_SIZE, titleColor);
+                    iconClient.icons().drawPlayerHead(g, theme, iconX, iconY, ICON_SIZE, resolvedTitleColor);
                 } else if (profileCard.isDefault()) {
-                    iconClient.icons().drawGlyph(g, "erbium:profile/default", iconX, iconY, symbol -> titleColor);
+                    iconClient.icons().drawGlyph(g, "erbium:profile/default", iconX, iconY, symbol -> resolvedTitleColor);
                 } else {
-                    iconClient.icons().drawGlyph(g, "erbium:settings/profiles", iconX, iconY, symbol -> ERBIUM_PINK);
+                    iconClient.icons().drawGlyph(g, "erbium:settings/profiles", iconX, iconY, symbol -> accent);
                 }
             }
         } else {
-            ClientErbium client = ClientErbium.existing();
-            if (client != null) {
-                client.icons().drawGlyph(g, "erbium:warning", iconX, iconY, symbol -> titleColor);
+            if (iconClient != null) {
+                iconClient.icons().drawGlyph(g, "erbium:warning", iconX, iconY, symbol -> resolvedTitleColor);
             }
         }
 
         int y = 3;
 //? if mc >= 26
-        g.text(font, header, TEXT_X, y, ERBIUM_PINK);
+        g.text(font, header, TEXT_X, y, accent, shadow);
 //? else
-//?~         g.drawString(font, header, TEXT_X, y, ERBIUM_PINK);
+//?~         g.drawString(font, header, TEXT_X, y, accent, shadow);
 //? end
         y += 9;
         for (FormattedCharSequence line : titleLines) {
 //? if mc >= 26
-            g.text(font, line, TEXT_X, y, titleColor);
+            g.text(font, line, TEXT_X, y, resolvedTitleColor, shadow);
 //? else
-//?~             g.drawString(font, line, TEXT_X, y, titleColor);
+//?~             g.drawString(font, line, TEXT_X, y, resolvedTitleColor, shadow);
 //? end
             y += 9;
         }
         for (FormattedCharSequence line : descLines) {
 //? if mc >= 26
-            g.text(font, line, TEXT_X, y, DESC_COLOR);
+            g.text(font, line, TEXT_X, y, descColor, shadow);
 //? else
-//?~             g.drawString(font, line, TEXT_X, y, DESC_COLOR);
+//?~             g.drawString(font, line, TEXT_X, y, descColor, shadow);
 //? end
             y += 9;
         }
