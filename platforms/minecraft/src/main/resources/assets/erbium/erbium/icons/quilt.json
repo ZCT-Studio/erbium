@@ -1,0 +1,28 @@
+{
+  "size": "16x16",
+  "palette": {
+    "P": "#ff9722ff",
+    "M": "#ffdc29dd",
+    "C": "#ff27a2fd",
+    "B": "#ff3344ff",
+    ".": null
+  },
+  "pixels": [
+    "................",
+    ".PPPP.MMMM.CCCC.",
+    ".PPPP.MMMM.CCCC.",
+    ".PPPP.MMMM.CCCC.",
+    ".PPPP.MMMM.CCCC.",
+    "................",
+    ".MMMM.CCCC.BBBB.",
+    ".MMMM.CCCC.BBBB.",
+    ".MMMM.CCCC.BBBB.",
+    ".MMMM.CCCC.BBBB.",
+    "................",
+    ".PPPP.BBBB...P..",
+    ".PPPP.BBBB..PPP.",
+    ".PPPP.BBBB.PPPPP",
+    ".PPPP.BBBB..PPP.",
+    ".............P.."
+  ]
+}

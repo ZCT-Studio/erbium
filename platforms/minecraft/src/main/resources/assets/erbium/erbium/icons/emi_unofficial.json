@@ -1,0 +1,32 @@
+{
+  "size": "16x16",
+  "palette": {
+    "d": "#ff241731",
+    "p": "#ff352347",
+    "l": "#ff47315c",
+    "E": "#fff58cff",
+    "e": "#ff5a2863",
+    "M": "#ff7dff9e",
+    "m": "#ff1e4d2d",
+    "I": "#ff75f0ff",
+    "i": "#ff1c4752"
+  },
+  "pixels": [
+    "ddppppppppppppdd",
+    "dpppppplpppppppd",
+    "pEEEEpMMpMMpIIIp",
+    "pEepppMMMMMpiIip",
+    "pEEEppMpMpMppIpp",
+    "pEEEEpMpppMpIIIp",
+    "peeeepmpppmpiiip",
+    "pppppppppppppppp",
+    "pppppppppppppppp",
+    "pppppppppppppppp",
+    "pEpEEpMpMMpIpIIp",
+    "pEpEEpMpMMpIpIIp",
+    "pepeepmpmmpipiip",
+    "dppppppppppppppd",
+    "dppppppppppppppd",
+    "ddppppppppppppdd"
+  ]
+}

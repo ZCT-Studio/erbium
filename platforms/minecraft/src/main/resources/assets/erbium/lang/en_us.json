@@ -317,7 +317,20 @@
   "erbium.unified.icon_search_hint": "Search icons...",
   "erbium.unified.item_in_world_only": "Full preview available in-world",
   "erbium.unified.item_2d_preview": "2D flat preview; in-game icon may differ",
-  "erbium.icon.erbium:compass": "Compass",
-  "erbium.icon.erbium:gear": "Gear",
-  "erbium.icon.erbium:star": "Star"
+  "erbium.icon.erbium:fabric": "Fabric",
+  "erbium.icon.erbium:neoforge": "NeoForge",
+  "erbium.icon.erbium:quilt": "Quilt",
+  "erbium.icon.erbium:forge": "Forge",
+  "erbium.icon.erbium:minecraft": "Minecraft",
+  "erbium.icon.erbium:erbium": "Erbium",
+  "erbium.icon.erbium:erbium_api": "Erbium API",
+  "erbium.icon.erbium:rei": "REI",
+  "erbium.icon.erbium:mafglib": "MaFgLib",
+  "erbium.icon.erbium:emi": "EMI",
+  "erbium.icon.erbium:emi_unofficial": "EMI Unofficial",
+  "erbium.icon.erbium:libipn": "libIPN",
+  "erbium.icon.erbium:malilib": "MaLiLib",
+  "erbium.icon.erbium:sapi_on": "SAPI enabled",
+  "erbium.icon.erbium:sapi_off": "SAPI disabled",
+  "erbium.icon.erbium:sapi_off_hover": "SAPI disabled (hover)"
 }

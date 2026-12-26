@@ -317,7 +317,20 @@
   "erbium.unified.icon_search_hint": "搜索图标名称或 ID...",
   "erbium.unified.item_in_world_only": "该物品在局内才能完全显示",
   "erbium.unified.item_2d_preview": "该图标为2D平面图，以游戏内为准",
-  "erbium.icon.erbium:compass": "指南针",
-  "erbium.icon.erbium:gear": "齿轮",
-  "erbium.icon.erbium:star": "星标"
+  "erbium.icon.erbium:fabric": "Fabric",
+  "erbium.icon.erbium:neoforge": "NeoForge",
+  "erbium.icon.erbium:quilt": "Quilt",
+  "erbium.icon.erbium:forge": "Forge",
+  "erbium.icon.erbium:minecraft": "Minecraft",
+  "erbium.icon.erbium:erbium": "Erbium",
+  "erbium.icon.erbium:erbium_api": "Erbium API",
+  "erbium.icon.erbium:rei": "REI",
+  "erbium.icon.erbium:mafglib": "MaFgLib",
+  "erbium.icon.erbium:emi": "EMI",
+  "erbium.icon.erbium:emi_unofficial": "EMI Unofficial",
+  "erbium.icon.erbium:libipn": "libIPN",
+  "erbium.icon.erbium:malilib": "MaLiLib",
+  "erbium.icon.erbium:sapi_on": "SAPI 已启用",
+  "erbium.icon.erbium:sapi_off": "SAPI 已禁用",
+  "erbium.icon.erbium:sapi_off_hover": "SAPI 已禁用（悬停）"
 }

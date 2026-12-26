@@ -222,7 +222,7 @@ public final class ClientErbium {
     private final Map<String, ProfileShortcut> profileShortcuts = new LinkedHashMap<>();
     private final ClientRemoteBindings remote;
     private final KeyContexts keyContexts;
-    private final WheelIcons wheelIcons;
+    private final ErbiumIcons icons;
     private final WheelOverlay wheelOverlay = new WheelOverlay();
     private final MaLiLibWheel maLiLibWheel = new MaLiLibWheel();
     private final KumaWheel kumaWheel = new KumaWheel();
@@ -265,7 +265,7 @@ public final class ClientErbium {
         remote = new ClientRemoteBindings(minecraft, this);
         external = new ExternalBindings(() -> minecraft.player == null ? null : minecraft.player.getUUID());
         keyContexts = new KeyContexts(minecraft);
-        wheelIcons = new WheelIcons(minecraft);
+        icons = new ErbiumIcons(minecraft);
         config = new ClientConfig(minecraft.gameDirectory.toPath());
         dispatcher.setWheelListener(new InputDispatcher.WheelListener() {
             @Override public void open(Shortcut shortcut, List<InputDispatcher.Binding> bindings) {
@@ -2251,7 +2251,7 @@ public final class ClientErbium {
     void setThemeDecorations(boolean value) throws IOException { config.setThemeDecorations(value); }
     boolean tooltipShowBindings() { return config.tooltipShowBindings(); }
     void setTooltipShowBindings(boolean value) throws IOException { config.setTooltipShowBindings(value); }
-    WheelIcons wheelIcons() { return wheelIcons; }
+    ErbiumIcons icons() { return icons; }
     String wheelIcon(String ref) { return config.wheelIcon(ref); }
     void setWheelIcon(String ref, String iconId) throws IOException { config.setWheelIcon(ref, iconId); }
     String wheelName(String ref) { return config.wheelName(ref); }

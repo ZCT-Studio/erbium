@@ -471,17 +471,17 @@ final class ErbiumScreen extends Screen {
                 int iconHitLeft = right - 20;
                 boolean iconHovered = mouseX >= iconHitLeft && mouseX < right && mouseY >= top && mouseY < top + 20;
                 if ("Erbium".equals(section.externalProvider())) {
-                    SPRITE_ERBIUM.draw(g, right - 18, top + 2);
+                    drawBuiltinIcon(g, "erbium:erbium", right - 18, top + 2);
                 } else if ("REI".equals(section.externalProvider())) {
-                    SPRITE_REI.draw(g, right - 18, top + 2);
+                    drawBuiltinIcon(g, "erbium:rei", right - 18, top + 2);
                 } else if ("MaFgLib".equals(section.externalProvider())) {
-                    SPRITE_MAFGLIB.draw(g, right - 18, top + 2);
+                    drawBuiltinIcon(g, "erbium:mafglib", right - 18, top + 2);
                 } else if ("libIPN".equals(section.externalProvider())) {
-                    SPRITE_LIBIPN.draw(g, right - 18, top + 2);
+                    drawBuiltinIcon(g, "erbium:libipn", right - 18, top + 2);
                 } else if (EmiKeys.providerName().equals(section.externalProvider())) {
-                    (EmiKeys.isUnofficial() ? SPRITE_EMI_UNOFFICIAL : SPRITE_EMI).draw(g, right - 18, top + 2);
+                    drawBuiltinIcon(g, EmiKeys.isUnofficial() ? "erbium:emi_unofficial" : "erbium:emi", right - 18, top + 2);
                 } else if ("MaLiLib".equals(section.externalProvider())) {
-                    SPRITE_MALILIB.draw(g, right - 18, top + 2);
+                    drawBuiltinIcon(g, "erbium:malilib", right - 18, top + 2);
                 } else {
                     SidebarButton.drawShareIcon(g, right - 18, top + 2, iconHovered ? INK : selected ? ACCENT : MUTED);
                 }
@@ -3802,374 +3802,13 @@ final class ErbiumScreen extends Screen {
         update(() -> remote.select(section.remoteKeys(), !enabled));
     }
 
-    private record PixelSprite(String[] rows, int[] palette) {
-        static PixelSprite of(String[] rows, Object... entries) {
-            int[] pal = new int[128];
-            for (int i = 0; i < entries.length; i += 2) {
-                pal[(Character) entries[i]] = (Integer) entries[i + 1];
-            }
-            return new PixelSprite(rows, pal);
-        }
-
 //? if mc >= 26
-        void draw(GuiGraphicsExtractor g, int x, int y) {
+    private void drawBuiltinIcon(GuiGraphicsExtractor g, String id, int x, int y) {
 //? else
-//?~         void draw(GuiGraphics g, int x, int y) {
+//?~     private void drawBuiltinIcon(GuiGraphics g, String id, int x, int y) {
 //? end
-            for (int r = 0; r < rows.length; r++) {
-                String row = rows[r];
-                int len = row.length();
-                int c = 0;
-                while (c < len) {
-                    char ch = row.charAt(c);
-                    int color = ch < 128 ? palette[ch] : 0;
-                    if (color == 0) { c++; continue; }
-                    int end = c + 1;
-                    while (end < len && row.charAt(end) == ch) end++;
-                    g.fill(x + c, y + r, x + end, y + r + 1, color);
-                    c = end;
-                }
-            }
-        }
-
-//? if mc >= 26
-        void drawScaled(GuiGraphicsExtractor g, int x, int y, int scale) {
-//? else
-//?~         void drawScaled(GuiGraphics g, int x, int y, int scale) {
-//? end
-            for (int r = 0; r < rows.length; r++) {
-                String row = rows[r];
-                int len = row.length();
-                int c = 0;
-                while (c < len) {
-                    char ch = row.charAt(c);
-                    int color = ch < 128 ? palette[ch] : 0;
-                    if (color == 0) { c++; continue; }
-                    int end = c + 1;
-                    while (end < len && row.charAt(end) == ch) end++;
-                    g.fill(x + c * scale, y + r * scale, x + end * scale, y + (r + 1) * scale, color);
-                    c = end;
-                }
-            }
-        }
+        ErbiumIcons.draw(g, client.icons().loaded(id), ACTIVE_THEME, x, y, 16);
     }
-
-    private static final PixelSprite SPRITE_FABRIC = PixelSprite.of(new String[] {
-        "................",
-        ".........o......",
-        "........olo.....",
-        "........owlo....",
-        ".......olohlo...",
-        "......owllohlo..",
-        ".....ollwllohoo.",
-        "....ollllwwhodo.",
-        "...ollwlllhhoo..",
-        "..omlllwwlho....",
-        "..osmlllhho.....",
-        "...osmllho......",
-        "....osmho.......",
-        ".....osoo.......",
-        "......oo........",
-        "................"
-    }, 'o', 0xff38342a, 'd', 0xff807a6d, 's', 0xff9a927e, 'm', 0xffaea694,
-       'h', 0xffbcb29c, 'w', 0xffc6bca5, 'l', 0xffdbd0b4);
-
-    private static final PixelSprite SPRITE_NEOFORGE = PixelSprite.of(new String[] {
-        "................",
-        "................",
-        ".....ee..ee.....",
-        "....eke..eke....",
-        "...ekieddeike...",
-        "...depdccdped...",
-        "...dccmllmccd...",
-        "...cmmmllmmmc...",
-        "..cmwsmlmmswmc..",
-        "...cwnmmmmnwc...",
-        "..dmsnmccmnsmd..",
-        "...dmmmmmmmmd...",
-        "...dccwnnwccd...",
-        "....ddwsswdd....",
-        "......dddd......",
-        "................"
-    }, 'e', 0xff66534d, 'k', 0xff8d7168, 'i', 0xffe7d9d3, 'p', 0xffc7a3b9, 'd', 0xffa44e37,
-       'c', 0xffbf6134, 'm', 0xffd7742f, 'l', 0xffe68c37, 'w', 0xffe6f2f1, 's', 0xffe7d9d3, 'n', 0xff18191e);
-
-    private static final PixelSprite SPRITE_QUILT = PixelSprite.of(new String[] {
-        "................",
-        ".PPPP.MMMM.CCCC.",
-        ".PPPP.MMMM.CCCC.",
-        ".PPPP.MMMM.CCCC.",
-        ".PPPP.MMMM.CCCC.",
-        "................",
-        ".MMMM.CCCC.BBBB.",
-        ".MMMM.CCCC.BBBB.",
-        ".MMMM.CCCC.BBBB.",
-        ".MMMM.CCCC.BBBB.",
-        "................",
-        ".PPPP.BBBB...P..",
-        ".PPPP.BBBB..PPP.",
-        ".PPPP.BBBB.PPPPP",
-        ".PPPP.BBBB..PPP.",
-        ".............P.."
-    }, 'P', 0xff9722ff, 'M', 0xffdc29dd, 'C', 0xff27a2fd, 'B', 0xff3344ff);
-
-    private static final PixelSprite SPRITE_FORGE = PixelSprite.of(new String[] {
-        "................",
-        "................",
-        "................",
-        "wwwwww.wwwwwwwww",
-        ".wwwwwwwwwwwww..",
-        "..wwwwwwwwww....",
-        "...wwwwwwww.....",
-        ".......wwww.....",
-        ".......wwww.....",
-        "......wwwwww....",
-        ".....wwwwwwww...",
-        ".....ww....ww...",
-        "................",
-        "................",
-        "................",
-        "................"
-    }, 'w', 0xffffffff);
-
-    private static final PixelSprite SPRITE_MINECRAFT = PixelSprite.of(new String[] {
-        "aabbccaaccbbccbb",
-        "aabbccaaccbbccbb",
-        "bbdebbffbbcceecc",
-        "bbdebbffbbcceecc",
-        "eegheeeecceeiibb",
-        "djkhejeelcmmnobb",
-        "ppoippqqeeiipree",
-        "ppiippqqeeiippee",
-        "iieeeeppiiqqedee",
-        "iieeeeppiiqqeeee",
-        "sstieeeeuhiivpii",
-        "qqiieeeehhiipvii",
-        "iivpeeqqppqqiipp",
-        "iivpeeqqppqqiipp",
-        "eeiihhiiiippejqq",
-        "eeiihhiiiippejqq"
-    }, 'a', 0xff91da6e, 'b', 0xff5bae3c, 'c', 0xff76c953, 'd', 0xff714b34,
-       'e', 0xff714c32, 'f', 0xff44912b, 'g', 0xffa39b98, 'h', 0xffa39c96,
-       'i', 0xff8c6043, 'j', 0xff704c32, 'k', 0xffa59a94, 'l', 0xff76c955,
-       'm', 0xff734b32, 'n', 0xff8c6141, 'o', 0xff8a6145, 'p', 0xffa27150,
-       'q', 0xffb6855d, 'r', 0xffa2724e, 's', 0xffb6845f, 't', 0xff8d5f45,
-       'u', 0xffa49b96, 'v', 0xffa37150);
-
-    private static final PixelSprite SPRITE_ERBIUM = PixelSprite.of(new String[] {
-        "..tttttttttttt..",
-        ".lttttttttttttr.",
-        "llttccccccccctrr",
-        "llcccccccccccrrr",
-        "llccccccccfffrrr",
-        ".lcccccffffffrrr",
-        "..ooooofffffarrr",
-        "......offfffarrr",
-        "......offfafarrr",
-        "......offaaafrrr",
-        "......offfaffrrr",
-        "......offffffrrr",
-        "......offffffrrr",
-        ".......bbbbbbbr.",
-        "........bbbbbb..",
-        "................"
-    }, 't', 0xfffff3fa, 'l', 0xfff3b1d4, 'c', 0xffffcde5, 'f', 0xffffebf6,
-       'r', 0xffdc75ad, 'b', 0xffed98c4, 'a', 0xffd55f9c, 'o', 0xff9d386d);
-
-    private static final PixelSprite SPRITE_ERBIUM_API = PixelSprite.of(new String[] {
-        ".ttttttttt......",
-        "ltttttttttr.....",
-        "lccccccccrr.....",
-        "lcccccfffrr.....",
-        ".oooooffarr.....",
-        ".....offarr.....",
-        ".....ofafar.....",
-        ".....ofaaar.....",
-        ".....offafr.y...",
-        ".....obbby.yuy.y",
-        "......bbb.yu.uy.",
-        ".........yy.v.yy",
-        "..........yu.uy.",
-        ".........y.yuy.y",
-        "............y...",
-        "................"
-    }, 't', 0xfffff3fa, 'l', 0xfff3b1d4, 'c', 0xffffcde5, 'f', 0xffffebf6,
-       'r', 0xffdc75ad, 'b', 0xffed98c4, 'a', 0xffd55f9c, 'o', 0xff9d386d,
-       'y', 0xffffe28a, 'u', 0xffd9a54c, 'v', 0xff8c5e22);
-
-    private static final PixelSprite SPRITE_REI = PixelSprite.of(new String[] {
-        "tttttttttttttttt",
-        "tttttttttttttttt",
-        "tttttttttttttttt",
-        "tttttttttttttttt",
-        "dddddddddddddddd",
-        "ddwwwddwwwwdwwdd",
-        "ddwddwdwddddwwdd",
-        "ddmmmddmmmddmmdd",
-        "ddmdmddmddddmmdd",
-        "ddsddsdssssdssdd",
-        "dddddddddddddddd",
-        "kkkkkkkkkkkkkkkk",
-        "kkkkkkkkkkkkkkkk",
-        "kkkkkkkkkkkkkkkk",
-        "kkkkkkkkkkkkkkkk",
-        "kkkkkkkkkkkkkkkk"
-    }, 't', 0xff323235, 'd', 0xff2b2b2e, 'k', 0xff242427,
-       'w', 0xfff2f2f4, 'm', 0xffdcdce0, 's', 0xffc2c2c8);
-
-    private static final PixelSprite SPRITE_MAFGLIB = PixelSprite.of(new String[] {
-        "................",
-        "...PP.GG........",
-        "...pp.gg........",
-        "...PP.GGRRBB....",
-        "...PP.GGrrbb....",
-        "...PP.GGRR.BB...",
-        "...PP.GGRR.BB...",
-        "...pp.ggrr..bb..",
-        "...PP.GGRR..BB..",
-        ".YYYYYYYYYYYYY..",
-        ".YYYYYYYYAAAAAA.",
-        "...L....aAAAAA..",
-        "...L......aaa...",
-        "...L......AAA...",
-        ".........AA.AA..",
-        "................"
-    }, 'P', 0xff7b1fa2, 'p', 0xff9f4cc9, 'G', 0xff0b6e35, 'g', 0xff249454,
-       'R', 0xffb71c29, 'r', 0xffd94854, 'B', 0xff0077d4, 'b', 0xff35a8f5,
-       'Y', 0xffffcf54, 'L', 0xffd18a00, 'A', 0xff98a2ad, 'a', 0xff626c77);
-
-    private static final PixelSprite SPRITE_EMI = PixelSprite.of(new String[] {
-        "ddppppppppppppdd",
-        "dpppppplpppppppd",
-        "ppplppplppplpppp",
-        "pppppppppppppppp",
-        "pppppppppppppppp",
-        "pEEEEpMMpMMpIIIp",
-        "pEepppMMMMMpiIip",
-        "pEEEppMpMpMppIpp",
-        "pEepppMpmpMppIpp",
-        "pEEEEpMpppMpIIIp",
-        "peeeepmpppmpiiip",
-        "pppppppppppppppp",
-        "ppplppplppplpppp",
-        "dppppplllppppppd",
-        "dppppppppppppppd",
-        "ddppppppppppppdd"
-    }, 'd', 0xff241731, 'p', 0xff352347, 'l', 0xff47315c,
-       'E', 0xfff58cff, 'e', 0xff5a2863,
-       'M', 0xff7dff9e, 'm', 0xff1e4d2d,
-       'I', 0xff75f0ff, 'i', 0xff1c4752);
-
-    private static final PixelSprite SPRITE_EMI_UNOFFICIAL = PixelSprite.of(new String[] {
-        "ddppppppppppppdd",
-        "dpppppplpppppppd",
-        "pEEEEpMMpMMpIIIp",
-        "pEepppMMMMMpiIip",
-        "pEEEppMpMpMppIpp",
-        "pEEEEpMpppMpIIIp",
-        "peeeepmpppmpiiip",
-        "pppppppppppppppp",
-        "pppppppppppppppp",
-        "pppppppppppppppp",
-        "pEpEEpMpMMpIpIIp",
-        "pEpEEpMpMMpIpIIp",
-        "pepeepmpmmpipiip",
-        "dppppppppppppppd",
-        "dppppppppppppppd",
-        "ddppppppppppppdd"
-    }, 'd', 0xff241731, 'p', 0xff352347, 'l', 0xff47315c,
-       'E', 0xfff58cff, 'e', 0xff5a2863,
-       'M', 0xff7dff9e, 'm', 0xff1e4d2d,
-       'I', 0xff75f0ff, 'i', 0xff1c4752);
-
-    private static final PixelSprite SPRITE_LIBIPN = PixelSprite.of(new String[] {
-        "0bbbbbbbbbbbbbb0",
-        "bwwwwwwwwwwwwwwb",
-        "bwwlwwlwlwwwwwwb",
-        "bwwlwwwwlwwwwwwb",
-        "bwwlwwlwlblwwwwb",
-        "bwwlwwlwllwwwwwb",
-        "bwwwwwwwwwwwwwwb",
-        "bwTwwTTTwwTwwTwb",
-        "bwTwwTwwTwTTwTwb",
-        "bwTwwTwwTwTTwTwb",
-        "bwTwwTTTwwTwTTwb",
-        "bwTwwTwwwwTwTTwb",
-        "bwTwwTwwwwTwwTwb",
-        "bwwwwwwwwwwwwwwb",
-        "bwwwwwwwwwwwwwwb",
-        "0bbbbbbbbbbbbbb0"
-    }, 'b', 0xffb7bed0, 'w', 0xfff4f5fa, 'l', 0xff817db3, 'T', 0xff328e99, '0', 0x00000000);
-
-    private static final PixelSprite SPRITE_MALILIB = PixelSprite.of(new String[] {
-        "uwwuwuwwuuwuwuwu",
-        "dsssssssssssbBsu",
-        "dsssrrssssyybBsu",
-        "drnnrrssgghhbBtu",
-        "drnnrrbsggyybBtu",
-        "0000000000000000",
-        "dRnnRRBsGGYYBBTu",
-        "uw0w0w0w0w0w0wwu",
-        "du000u000u0u00dd",
-        "drRsbBbgGrrsggsu",
-        "0000000000000000",
-        "dhhTbBbgGrrsggtu",
-        "drRTbBBgGRRsgghu",
-        "drRTbBBGGrrsggtu",
-        "dRRTBBBGGRRsGGTu",
-        "dudduududduududd"
-    }, 'w', 0xffb8935e, 'u', 0xff9c7949, 'd', 0xff826238, 's', 0xff241b12,
-       'r', 0xffa62420, 'R', 0xff7c1916, 'n', 0xff6e4224, 'b', 0xff2e60a4,
-       'B', 0xff204478, 'g', 0xff628226, 'G', 0xff48621b, 'y', 0xff9e8e26,
-       'Y', 0xff7e701c, 't', 0xff1e7468, 'T', 0xff16544c, 'h', 0xffc4c2c8,
-       '0', 0xff0c0906);
-
-    private static final PixelSprite SPRITE_SAPI_ON = PixelSprite.of(new String[] {
-        ".ttttttttt......",
-        "ltttttttttr.....",
-        "lccccccccrr.....",
-        "lcccccfffrr.....",
-        ".oooooffarr.....",
-        ".....offarr.ww..",
-        ".....ofafarwwww.",
-        ".....ofaaarwwww.",
-        ".....offafrwwwww",
-        ".....obbbgggggwg",
-        "....wwgggwwwwggg",
-        "...wwwwggggggggg",
-        "..wwwwgggggggggg",
-        "..ssssssssssssss",
-        "...ssssssssssss.",
-        "................"
-    }, 't', 0xfffff3fa, 'l', 0xfff3b1d4, 'c', 0xffffcde5, 'f', 0xffffebf6,
-       'r', 0xffdc75ad, 'b', 0xffed98c4, 'a', 0xffd55f9c, 'o', 0xff9d386d,
-       'w', 0xfff8f2f6, 'g', 0xffe0d3dd, 's', 0xffbba9b8);
-
-    private static final PixelSprite SPRITE_SAPI_OFF = PixelSprite.of(new String[] {
-        ".ttttttttt......",
-        "ltttttttttr.....",
-        "lccccccccrr.....",
-        "lcccccfffrr.....",
-        ".oooooffarr.....",
-        ".....offarr.ww..",
-        ".....ofafarwwww.",
-        ".....ofaaarwwww.",
-        ".....off00ww00ww",
-        ".....obb0100010g",
-        "....wwgg0010100g",
-        "...wwwwg0001000g",
-        "..wwwwgg0010100g",
-        "..ssssss0100010s",
-        "...sssss00sss00.",
-        "................"
-    }, 't', 0xffcfc6cd, 'l', 0xffb3aab1, 'c', 0xff9d949b, 'f', 0xffb8afb6,
-       'r', 0xff80777e, 'b', 0xff8c828a, 'a', 0xff6b636a, 'o', 0xff5a5259,
-       'w', 0xffa69ca4, 'g', 0xff8a8088, 's', 0xff6e656c, '0', 0xff160f15, '1', ACCENT);
-
-    private static final PixelSprite SPRITE_SAPI_OFF_HOVER = PixelSprite.of(SPRITE_SAPI_OFF.rows(),
-       't', 0xffcfc6cd, 'l', 0xffb3aab1, 'c', 0xff9d949b, 'f', 0xffb8afb6,
-       'r', 0xff80777e, 'b', 0xff8c828a, 'a', 0xff6b636a, 'o', 0xff5a5259,
-       'w', 0xffa69ca4, 'g', 0xff8a8088, 's', 0xff6e656c, '0', 0xff160f15, '1', INK);
 
     private SourceBadge sourceBadgeFor(ClientErbium.Row row) {
         if (row.ref().startsWith("external:")) return SourceBadge.ERBIUM;
@@ -4179,17 +3818,17 @@ final class ErbiumScreen extends Screen {
     }
 
 //? if mc >= 26
-    private static void drawSourceBadgeIcon(GuiGraphicsExtractor g, int x, int y, SourceBadge badge) {
+    private void drawSourceBadgeIcon(GuiGraphicsExtractor g, int x, int y, SourceBadge badge) {
 //? else
-//?~     private static void drawSourceBadgeIcon(GuiGraphics g, int x, int y, SourceBadge badge) {
+//?~     private void drawSourceBadgeIcon(GuiGraphics g, int x, int y, SourceBadge badge) {
 //? end
         switch (badge) {
-            case MINECRAFT -> SPRITE_MINECRAFT.draw(g, x, y);
-            case NEOFORGE -> SPRITE_NEOFORGE.draw(g, x, y);
-            case FORGE -> SPRITE_FORGE.draw(g, x, y);
-            case FABRIC -> SPRITE_FABRIC.draw(g, x, y);
-            case QUILT -> SPRITE_QUILT.draw(g, x, y);
-            case ERBIUM -> SPRITE_ERBIUM_API.draw(g, x, y);
+            case MINECRAFT -> drawBuiltinIcon(g, "erbium:minecraft", x, y);
+            case NEOFORGE -> drawBuiltinIcon(g, "erbium:neoforge", x, y);
+            case FORGE -> drawBuiltinIcon(g, "erbium:forge", x, y);
+            case FABRIC -> drawBuiltinIcon(g, "erbium:fabric", x, y);
+            case QUILT -> drawBuiltinIcon(g, "erbium:quilt", x, y);
+            case ERBIUM -> drawBuiltinIcon(g, "erbium:erbium_api", x, y);
         }
     }
 
@@ -4199,8 +3838,8 @@ final class ErbiumScreen extends Screen {
 //?~     private void drawRemoteIcon(GuiGraphics g, int x, int y, Section section, boolean hovered) {
 //? end
         boolean enabled = section.remoteKeys().stream().anyMatch(client.remote()::selected);
-        if (enabled) SPRITE_SAPI_ON.draw(g, x, y);
-        else (hovered ? SPRITE_SAPI_OFF_HOVER : SPRITE_SAPI_OFF).draw(g, x, y);
+        if (enabled) drawBuiltinIcon(g, "erbium:sapi_on", x, y);
+        else drawBuiltinIcon(g, hovered ? "erbium:sapi_off_hover" : "erbium:sapi_off", x, y);
     }
 
     private Button toolbarIcon(String message, int x, boolean check, Runnable click) {
@@ -4736,9 +4375,7 @@ final class ErbiumScreen extends Screen {
             if (row.shortcut() == null) {
                 tip.add(label("unified.unbind_disabled"));
             } else {
-                if (row.gesture().isWheel()) tip.add(label(row.gesture() == Gesture.WHEEL_DEFAULT
-                    ? "unified.mode_wheel_default" : "gesture.wheel"));
-                tip.addAll(malilibPreviewTooltip(entry));
+                tip.addAll(malilibPreviewTooltip(entry, row.gesture()));
                 if (client.conflictOptions().triggers().showHints()) {
                     tip.add(label("gesture.hint." + (row.gesture().isWheel() ? "wheel" : entry.trigger().name().toLowerCase(Locale.ROOT))));
                 }
@@ -6124,6 +5761,7 @@ final class ErbiumScreen extends Screen {
 //?~         super.renderBackground(graphics);
 //? end
 //? end
+        client.icons().refresh();
         if (!popupOpen() && !isCapturing()) {
             long now = System.nanoTime();
             double panePosition = paneWheel.advance(scroll, maxScroll(), now);
@@ -6227,12 +5865,15 @@ final class ErbiumScreen extends Screen {
         else tooltips.put(widget, List.copyOf(lines));
     }
 
-    private List<Component> malilibPreviewTooltip(MaLiLibKeys.Entry entry) {
+    private List<Component> malilibPreviewTooltip(MaLiLibKeys.Entry entry, Gesture gesture) {
         var s = entry.settings();
         List<Component> lines = new ArrayList<>();
         lines.add(label("malilib.advanced_title").copy().withStyle(st -> st.withColor(ACCENT & 0xffffff)));
         lines.add(previewLine("malilib.opt.context", label("malilib.context." + s.context().name().toLowerCase(Locale.ROOT))));
-        lines.add(previewLine("malilib.opt.activate_on", label("malilib.trigger." + s.activateOn().name().toLowerCase(Locale.ROOT))));
+        Component activation = gesture.isWheel()
+            ? label(gesture == Gesture.WHEEL_DEFAULT ? "unified.mode_wheel_default" : "gesture.wheel")
+            : label("malilib.trigger." + s.activateOn().name().toLowerCase(Locale.ROOT));
+        lines.add(previewLine("malilib.opt.activate_on", activation));
         lines.add(previewLine("malilib.opt.allow_extra", label(s.allowExtraKeys() ? "enabled" : "disabled")));
         lines.add(previewLine("malilib.opt.order_sensitive", label(s.orderSensitive() ? "enabled" : "disabled")));
         lines.add(previewLine("malilib.opt.exclusive", label(s.exclusive() ? "enabled" : "disabled")));
@@ -6879,7 +6520,7 @@ final class ErbiumScreen extends Screen {
         boolean compact = rh < 156;
 
         String iconId = client.wheelIcon(selRow.ref());
-        WheelIcons.Icon curIcon = client.wheelIcons().get(iconId);
+        ErbiumIcons.Icon curIcon = client.icons().get(iconId);
         String curName = client.wheelName(selRow.ref());
         String displayName = curName.isEmpty() ? selRow.name() : curName;
 
@@ -6909,7 +6550,7 @@ final class ErbiumScreen extends Screen {
                 if (curIcon != null) {
                     int iconDraw = Math.min(18, getWidth() - 6);
                     int pad = (getWidth() - iconDraw) / 2;
-                    WheelIcons.draw(g, curIcon, ACTIVE_THEME, bx + pad, by + pad, iconDraw);
+                    ErbiumIcons.draw(g, curIcon, ACTIVE_THEME, bx + pad, by + pad, iconDraw);
                 } else {
 //? if mc >= 26
                     g.text(font, "+", bx + (getWidth() - font.width("+")) / 2, by + (getHeight() - font.lineHeight) / 2, MUTED, TEXT_SHADOW);
@@ -6927,7 +6568,7 @@ final class ErbiumScreen extends Screen {
         } else {
             iconBoxTip.add(label("wheel.icon.none"));
         }
-        if (curIcon instanceof WheelIcons.ItemIcon ii) {
+        if (curIcon instanceof ErbiumIcons.ItemIcon ii) {
             if (ii.needsInWorldPreview()) iconBoxTip.add(label("unified.item_in_world_only"));
             else if (ii.is2dFallback()) iconBoxTip.add(label("unified.item_2d_preview"));
         }
@@ -8647,14 +8288,14 @@ final class ErbiumScreen extends Screen {
         popupWidgets.add(close);
 
         // merge all icos
-        List<WheelIcons.Icon> merged = new ArrayList<>(client.wheelIcons().all());
-        merged.addAll(client.wheelIcons().allItems());
+        List<ErbiumIcons.Icon> merged = new ArrayList<>(client.icons().all());
+        merged.addAll(client.icons().allItems());
 
         // build ns list: erbium, minecraft... others
         LinkedHashSet<String> nsSet = new LinkedHashSet<>();
         boolean hasErbium = false, hasMinecraft = false;
         List<String> otherNs = new ArrayList<>();
-        for (WheelIcons.Icon ic : merged) {
+        for (ErbiumIcons.Icon ic : merged) {
             String ns = ic.namespace();
             if ("erbium".equals(ns)) hasErbium = true;
             else if ("minecraft".equals(ns)) hasMinecraft = true;
@@ -8670,7 +8311,7 @@ final class ErbiumScreen extends Screen {
         String q = rawQ.toLowerCase(Locale.ROOT);
         boolean searching = !q.isEmpty();
 
-        List<WheelIcons.Icon> filtered;
+        List<ErbiumIcons.Icon> filtered;
         int gridTop;
         if (searching) {
             wheelIconNsOverflow = false;
@@ -8679,7 +8320,7 @@ final class ErbiumScreen extends Screen {
                 if (ic.id().toLowerCase(Locale.ROOT).contains(q)) return true;
                 String disp = ic.displayName();
                 if (disp.toLowerCase(Locale.ROOT).contains(q) || JechSearch.contains(disp, rawQ)) return true;
-                if (ic instanceof WheelIcons.ItemIcon ii) {
+                if (ic instanceof ErbiumIcons.ItemIcon ii) {
                     return ii.itemKey().toLowerCase(Locale.ROOT).contains(q);
                 }
                 return JechSearch.contains(ic.id(), rawQ);
@@ -8795,7 +8436,7 @@ final class ErbiumScreen extends Screen {
             int local = idx - start;
             int c = local % cols;
             int r = local / cols;
-            WheelIcons.Icon icon = filtered.get(idx);
+            ErbiumIcons.Icon icon = filtered.get(idx);
             String iconId = icon.id();
             boolean selected = iconId.equals(current);
             int gx = gridX0 + c * cell;
@@ -8819,14 +8460,14 @@ final class ErbiumScreen extends Screen {
                     g.fill(bx, bb - 1, br, bb, bc);
                     g.fill(bx, by + 1, bx + 1, bb - 1, bc);
                     g.fill(br - 1, by + 1, br, bb - 1, bc);
-                    WheelIcons.draw(g, icon, ACTIVE_THEME, bx + 3, by + 3, 16);
+                    ErbiumIcons.draw(g, icon, ACTIVE_THEME, bx + 3, by + 3, 16);
                 }
             };
             List<Component> slotTip = new ArrayList<>();
             String iconDisplay = icon.displayName();
             if (!iconDisplay.equals(iconId)) slotTip.add(Component.literal(iconDisplay));
             slotTip.add(Component.literal(iconId));
-            if (icon instanceof WheelIcons.ItemIcon itemIcon) {
+            if (icon instanceof ErbiumIcons.ItemIcon itemIcon) {
                 if (itemIcon.needsInWorldPreview()) {
                     slotTip.add(label("unified.item_in_world_only"));
                 } else if (itemIcon.is2dFallback()) {
@@ -8885,17 +8526,17 @@ final class ErbiumScreen extends Screen {
             }
             if (sec.external()) {
                 if ("Erbium".equals(sec.externalProvider())) {
-                    SPRITE_ERBIUM.draw(g, x, y);
+                    drawBuiltinIcon(g, "erbium:erbium", x, y);
                 } else if ("REI".equals(sec.externalProvider())) {
-                    SPRITE_REI.draw(g, x, y);
+                    drawBuiltinIcon(g, "erbium:rei", x, y);
                 } else if ("MaFgLib".equals(sec.externalProvider())) {
-                    SPRITE_MAFGLIB.draw(g, x, y);
+                    drawBuiltinIcon(g, "erbium:mafglib", x, y);
                 } else if ("libIPN".equals(sec.externalProvider())) {
-                    SPRITE_LIBIPN.draw(g, x, y);
+                    drawBuiltinIcon(g, "erbium:libipn", x, y);
                 } else if (EmiKeys.providerName().equals(sec.externalProvider())) {
-                    (EmiKeys.isUnofficial() ? SPRITE_EMI_UNOFFICIAL : SPRITE_EMI).draw(g, x, y);
+                    drawBuiltinIcon(g, EmiKeys.isUnofficial() ? "erbium:emi_unofficial" : "erbium:emi", x, y);
                 } else if ("MaLiLib".equals(sec.externalProvider())) {
-                    SPRITE_MALILIB.draw(g, x, y);
+                    drawBuiltinIcon(g, "erbium:malilib", x, y);
                 } else {
                     SidebarButton.drawShareIcon(g, x, y, ACCENT);
                 }
@@ -8906,10 +8547,13 @@ final class ErbiumScreen extends Screen {
                 return true;
             }
         }
-        if (row.malilib() != null) { SPRITE_MALILIB.draw(g, x, y); return true; }
-        if (row.ref().startsWith("emi:")) { (EmiKeys.isUnofficial() ? SPRITE_EMI_UNOFFICIAL : SPRITE_EMI).draw(g, x, y); return true; }
-        if (row.ref().startsWith("ipn:")) { SPRITE_LIBIPN.draw(g, x, y); return true; }
-        if (row.ref().startsWith("external:") || row.ref().startsWith("user:")) { SPRITE_ERBIUM.draw(g, x, y); return true; }
+        if (row.malilib() != null) { drawBuiltinIcon(g, "erbium:malilib", x, y); return true; }
+        if (row.ref().startsWith("emi:")) {
+            drawBuiltinIcon(g, EmiKeys.isUnofficial() ? "erbium:emi_unofficial" : "erbium:emi", x, y);
+            return true;
+        }
+        if (row.ref().startsWith("ipn:")) { drawBuiltinIcon(g, "erbium:libipn", x, y); return true; }
+        if (row.ref().startsWith("external:") || row.ref().startsWith("user:")) { drawBuiltinIcon(g, "erbium:erbium", x, y); return true; }
         drawSourceBadgeIcon(g, x, y, SourceBadge.MINECRAFT);
         return true;
     }
@@ -9078,12 +8722,12 @@ final class ErbiumScreen extends Screen {
                 double theta = -Math.PI / 2.0 + i * span;
                 int sx = cx + (int) Math.round(Math.cos(theta) * midR);
                 int sy = cy + (int) Math.round(Math.sin(theta) * midR);
-                WheelIcons.Icon icon = client.wheelIcons().get(client.wheelIcon(rItem.ref()));
+                ErbiumIcons.Icon icon = client.icons().get(client.wheelIcon(rItem.ref()));
                 String custom = client.wheelName(rItem.ref());
                 String text = custom.isEmpty() ? rItem.name() : custom;
                 String shortText = fitText(Component.literal(text), Math.max(26, outerR / 2));
                 if (icon != null) {
-                    WheelIcons.draw(g, icon, ACTIVE_THEME, sx - 7, sy - 7, 14);
+                    ErbiumIcons.draw(g, icon, ACTIVE_THEME, sx - 7, sy - 7, 14);
                 } else {
 //? if mc >= 26
                     g.text(font, shortText, sx - font.width(shortText) / 2, sy - font.lineHeight / 2, 0xfff5f0eb, true);
@@ -9117,10 +8761,10 @@ final class ErbiumScreen extends Screen {
     }
 
     private final class WheelIconOptionButton extends ThemedButton {
-        private final WheelIcons.Icon icon;
+        private final ErbiumIcons.Icon icon;
         private final boolean selected;
 
-        WheelIconOptionButton(WheelIcons.Icon icon, Component text, int x, int y, int width, int height,
+        WheelIconOptionButton(ErbiumIcons.Icon icon, Component text, int x, int y, int width, int height,
                               boolean selected, Runnable click) {
             super(x, y, width, height, text, ignored -> click.run(), DEFAULT_NARRATION);
             this.icon = icon;
@@ -9144,7 +8788,7 @@ final class ErbiumScreen extends Screen {
             if (selected) g.fill(left + 1, top + 1, left + 3, bottom - 1, ACCENT);
             int textX = left + 8;
             if (icon != null) {
-                WheelIcons.draw(g, icon, ACTIVE_THEME, left + 6, top + (getHeight() - 16) / 2, 16);
+                ErbiumIcons.draw(g, icon, ACTIVE_THEME, left + 6, top + (getHeight() - 16) / 2, 16);
                 textX = left + 26;
             }
             int avail = Math.max(12, right - textX - 6);

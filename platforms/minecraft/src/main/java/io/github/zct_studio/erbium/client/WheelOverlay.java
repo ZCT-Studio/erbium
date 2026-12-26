@@ -252,13 +252,13 @@ final class WheelOverlay {
             int sy = cy + (int) Math.round(Math.sin(theta) * midR);
             boolean isSelected = i == selected;
             int textColor = isSelected ? textSelected : textNormal;
-            WheelIcons.Icon icon = client.wheelIcons().get(entry.iconId());
+            ErbiumIcons.Icon icon = client.icons().get(entry.iconId());
             List<String> lines = entry.name().isEmpty() ? List.of() : wrapLines(font, entry.name(), maxLabelW, 2);
             int textBlockH = lines.isEmpty() ? 0 : lines.size() * font.lineHeight + Math.max(0, lines.size() - 1) * 2;
             if (icon != null) {
                 int totalH = 16 + (lines.isEmpty() ? 0 : 3 + textBlockH);
                 int topY = sy - totalH / 2;
-                WheelIcons.draw(g, icon, theme, sx - 8, topY, 16);
+                ErbiumIcons.draw(g, icon, theme, sx - 8, topY, 16);
                 int ty = topY + 19;
                 for (String line : lines) {
                     drawText(g, font, line, sx - font.width(line) / 2, ty, textColor, shadow);

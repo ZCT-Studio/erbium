@@ -38,7 +38,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
-final class WheelIcons {
+final class ErbiumIcons {
 //? if mc >= 1.20.3
     private static final SystemToast.SystemToastId DUPLICATE_TOAST = new SystemToast.SystemToastId();
 //? else
@@ -97,8 +97,10 @@ final class WheelIcons {
         }
     }
 
+    private record Run(int x, int y, int end, PaletteEntry color) {}
+
     private record JsonIcon(String id, String namespace, int width, int height,
-                            List<String> rows, Map<Character, PaletteEntry> palette) implements Icon {
+                            List<String> rows, Map<Character, PaletteEntry> palette, List<Run> runs) implements Icon {
         @Override public int pixelColor(int x, int y, ErbiumTheme theme) {
             char c = rows.get(y).charAt(x);
             PaletteEntry entry = palette.get(c);
@@ -122,7 +124,7 @@ final class WheelIcons {
     private boolean itemsHaveStacks;
     private final Map<String, FallbackTex> fallbackItemTextures = new java.util.HashMap<>();
 
-    WheelIcons(Minecraft minecraft) {
+    ErbiumIcons(Minecraft minecraft) {
         this.minecraft = minecraft;
     }
 
@@ -143,6 +145,10 @@ final class WheelIcons {
             return itemIcons == null ? null : itemIcons.get(id);
         }
         refresh();
+        return loaded(id);
+    }
+
+    Icon loaded(String id) {
         return icons.get(id);
     }
 
@@ -407,7 +413,20 @@ final class WheelIcons {
             }
             rows.add(row);
         }
-        return new JsonIcon(id, namespace, width, height, List.copyOf(rows), Map.copyOf(palette));
+        List<Run> runs = new ArrayList<>();
+        for (int y = 0; y < height; y++) {
+            String row = rows.get(y);
+            int x = 0;
+            while (x < width) {
+                char symbol = row.charAt(x);
+                int end = x + 1;
+                while (end < width && row.charAt(end) == symbol) end++;
+                PaletteEntry color = palette.get(symbol);
+                if (!color.transparent()) runs.add(new Run(x, y, end, color));
+                x = end;
+            }
+        }
+        return new JsonIcon(id, namespace, width, height, List.copyOf(rows), Map.copyOf(palette), List.copyOf(runs));
     }
 
     private static PaletteEntry parsePaletteValue(String value) {
@@ -537,6 +556,15 @@ final class WheelIcons {
             int drawH = h * pixelSize;
             int ox = x + (boxSize - drawW) / 2;
             int oy = y + (boxSize - drawH) / 2;
+            if (icon instanceof JsonIcon json) {
+                for (Run run : json.runs()) {
+                    int argb = run.color().resolve(theme);
+                    if ((argb >>> 24) == 0) continue;
+                    int top = oy + run.y() * pixelSize;
+                    g.fill(ox + run.x() * pixelSize, top, ox + run.end() * pixelSize, top + pixelSize, argb);
+                }
+                return;
+            }
             for (int py = 0; py < h; py++) {
                 for (int px = 0; px < w; px++) {
                     int argb = icon.pixelColor(px, py, theme);
