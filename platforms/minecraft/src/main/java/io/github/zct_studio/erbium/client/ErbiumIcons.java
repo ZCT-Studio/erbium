@@ -640,6 +640,7 @@ final class ErbiumIcons {
             if (live != null) return live;
         }
         try {
+            // The profile belongs to the authenticated User, not the Minecraft client instance.
             Object profile = minecraft.getUser() != null ? minecraft.getUser().getGameProfile() : null;
             if (profile == null) return null;
             String key = profile.toString();
