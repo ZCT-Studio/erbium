@@ -1716,6 +1716,12 @@ public final class ClientErbium {
         return InputConstants.UNKNOWN;
     }
 
+    public InputConstants.Key vanillaPollingKey(KeyMapping mapping) {
+        Shortcut current = vanillaOverrideShortcut(mapping);
+        if (current == null || current.keys().isEmpty()) return InputConstants.UNKNOWN;
+        return InputConstants.getKey(current.key());
+    }
+
     public static InputConstants.Key resolveGetKey(KeyMapping self, InputConstants.Key actual) {
         ClientErbium client = existing();
         if (client == null) return actual;
@@ -1724,7 +1730,7 @@ public final class ClientErbium {
             if (eventKey != null) return eventKey;
         }
         if (client.hasVanillaOverride(self)) {
-            return client.scopedSyntheticKey(self, client.vanillaOverrideKey(self));
+            return client.scopedSyntheticKey(self, client.vanillaPollingKey(self));
         }
         if (client.dispatchingSynthetic() != null) {
             return client.scopedSyntheticKey(self, actual);

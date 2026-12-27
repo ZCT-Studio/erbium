@@ -258,7 +258,7 @@ abstract class MinecraftInputMixin implements ExplicitKeyContext {
             }
         }
         if (client.hasVanillaOverride(self)) {
-            callback.setReturnValue(client.scopedSyntheticKey(self, client.vanillaOverrideKey(self)));
+            callback.setReturnValue(client.scopedSyntheticKey(self, client.vanillaPollingKey(self)));
         }
     }
 
