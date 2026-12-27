@@ -19,6 +19,11 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 - Added four sidebar icon visibility options under Personalization. Links stay visible by default.
 <br> 个性化设置新增四档侧边栏图标显示选项，默认常驻跳转图标。
 
+### Changed / 变更
+
+- Erbium toasts now stay 32 pixels tall and grow from 160 pixels wide in 32-pixel increments to fit the text.
+<br> Erbium 的所有提示框（Toast）高度固定为 32 像素，宽度从 160 像素起，文字放不下时每次加宽 32 像素。
+
 ### Fixed / 修复
 
 - Fixed the clear button in search and text fields ignoring left-clicks.

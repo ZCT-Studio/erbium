@@ -324,7 +324,7 @@
   "erbium.unified.conflicts": "冲突列表（%s）",
   "erbium.unified.no_conflicts": "无按键冲突",
   "erbium.unified.wheel_warning_title": "轮盘兼容提示",
-  "erbium.unified.wheel_warning": "此模组尚未针对轮盘做专门适配，按键能否使用取决于模组的输入处理方式。",
+  "erbium.unified.wheel_warning": "尚未专门适配轮盘，按键可能无效。",
   "erbium.unified.wheel_warning_count": "%s 个模组按键",
   "erbium.unified.wheel_all": "全部加入轮盘（%s）",
   "erbium.unified.wheel_all_hint": "将使用同一快捷键且支持轮盘的主按键全部加入轮盘，保留现有的短按默认项。",

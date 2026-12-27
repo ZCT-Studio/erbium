@@ -28,7 +28,6 @@ import net.minecraft.client.gui.components.toasts.ToastManager;
 //?~ import net.minecraft.client.gui.components.toasts.ToastComponent;
 //? end
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.FormattedCharSequence;
 
 final class ErbiumToast implements Toast {
     private static final int ERBIUM_PINK = 0xffffadc9;
@@ -38,23 +37,26 @@ final class ErbiumToast implements Toast {
     private static final long DISPLAY_TIME_MS = 5000L;
     private static final int ICON_SIZE = 16;
     private static final int TEXT_X = 30;
-    private static final int DEFAULT_TOAST_W = 196;
+    private static final int RIGHT_PADDING = 10;
+    private static final int MIN_WIDTH = 160;
+    private static final int WIDTH_STEP = 32;
+    private static final int HEIGHT = 32;
+    private static final Object DUPLICATE_ICON = new Object();
 
-    private final Component header;
-    private final Component title;
-    private final Component description;
+    private record Layout(int width, Component header, Component title, Component description) {}
+
+    private Layout layout;
+    private Object token = Toast.NO_TOKEN;
+    private long visibleMs;
+    private long refreshedAtMs;
     private final int titleColor;
     private final ErbiumAchievement.Icon achievementIcon;
     private final int[] themeSwatch;
     private final ProfileLibrary.Card profileCard;
     private final ErbiumAchievement.Sound sound;
-    private final int toastWidth;
-    private final int toastHeight;
-    private final List<FormattedCharSequence> titleLines;
-    private final List<FormattedCharSequence> descLines;
 
 //? if mc >= 1.21.2
-    private static final java.util.List<ErbiumToast> ACTIVE_TOASTS = new java.util.ArrayList<>();
+    private static final List<ErbiumToast> ACTIVE_TOASTS = new java.util.ArrayList<>();
     private Toast.Visibility wantedVisibility = Toast.Visibility.SHOW;
     private int virtualSlot = -1;
     private float animatedY = Float.NaN;
@@ -70,22 +72,38 @@ final class ErbiumToast implements Toast {
     private ErbiumToast(Component header, Component title, Component description, int titleColor,
                         ErbiumAchievement.Icon achievementIcon, int[] themeSwatch, ProfileLibrary.Card profileCard,
                         ErbiumAchievement.Sound sound) {
-        this.header = header;
-        this.title = title;
-        this.description = description;
+        this.layout = layout(header, title, description);
         this.titleColor = titleColor;
         this.achievementIcon = achievementIcon;
         this.themeSwatch = themeSwatch;
         this.profileCard = profileCard;
         this.sound = sound;
-        Font font = Minecraft.getInstance().font;
-        int needed = Math.max(font.width(header), Math.min(240, Math.max(font.width(title), font.width(description))));
-        this.toastWidth = Math.max(DEFAULT_TOAST_W, Math.min(278, TEXT_X + needed + 10));
-        int maxTextW = this.toastWidth - TEXT_X - 8;
-        this.titleLines = title.getString().isEmpty() ? List.of() : font.split(title, maxTextW);
-        this.descLines = description.getString().isEmpty() ? List.of() : font.split(description, maxTextW);
-        int extraLines = Math.max(0, this.titleLines.size() + this.descLines.size() - 2);
-        this.toastHeight = extraLines == 0 ? 32 : 32 + extraLines * 9;
+    }
+
+    private static Layout layout(Component header, Component title, Component description) {
+        Minecraft minecraft = Minecraft.getInstance();
+        Font font = minecraft.font;
+        header = singleLine(header);
+        title = singleLine(title);
+        description = singleLine(description);
+        int longest = Math.max(font.width(header), Math.max(font.width(title), font.width(description)));
+        int required = TEXT_X + longest + RIGHT_PADDING;
+        int steps = (required + WIDTH_STEP - 1) / WIDTH_STEP;
+        int screenSteps = minecraft.getWindow().getGuiScaledWidth() / WIDTH_STEP;
+        int width = Math.max(MIN_WIDTH, Math.min(steps, screenSteps) * WIDTH_STEP);
+        int available = width - TEXT_X - RIGHT_PADDING;
+        return new Layout(width, fit(font, header, available), fit(font, title, available), fit(font, description, available));
+    }
+
+    private static Component singleLine(Component text) {
+        String value = text.getString();
+        if (value.indexOf('\n') < 0 && value.indexOf('\r') < 0) return text;
+        return Component.literal(value.replace("\r\n", " ").replace('\n', ' ').replace('\r', ' '));
+    }
+
+    private static Component fit(Font font, Component text, int available) {
+        if (font.width(text) <= available) return text;
+        return Component.literal(font.plainSubstrByWidth(text.getString(), available - font.width("...")) + "...");
     }
 
     static ErbiumToast achievement(ErbiumAchievement achievement) {
@@ -107,6 +125,21 @@ final class ErbiumToast implements Toast {
     static ErbiumToast wheelCompatibility(Component title) {
         return new ErbiumToast(Translations.label("unified.wheel_warning_title"), title,
             Translations.label("unified.wheel_warning"), 0xFFFFC857, null, null, null);
+    }
+
+    static void showDuplicateIcon(Minecraft minecraft, String summary) {
+        var manager = ClientGui.toasts(minecraft);
+        Component header = Translations.label("wheel.icon.duplicate.title");
+        Component message = Translations.label("wheel.icon.duplicate.desc", summary);
+        ErbiumToast existing = manager.getToast(ErbiumToast.class, DUPLICATE_ICON);
+        if (existing != null) {
+            existing.layout = layout(header, message, Component.empty());
+            existing.refreshedAtMs = existing.visibleMs;
+            return;
+        }
+        ErbiumToast toast = new ErbiumToast(header, message, Component.empty(), 0xFFFFC857, null, null, null);
+        toast.token = DUPLICATE_ICON;
+        manager.addToast(toast);
     }
 
     static ErbiumToast profileSwitch(ProfileLibrary.Card card, Component status, boolean failed) {
@@ -257,8 +290,14 @@ final class ErbiumToast implements Toast {
 //? end
     }
 
-    @Override public int width() { return toastWidth; }
-    @Override public int height() { return toastHeight; }
+    @Override public Object getToken() { return token; }
+    @Override public int width() { return layout.width(); }
+    @Override public int height() { return HEIGHT; }
+
+    private Toast.Visibility visibility(long fullyVisibleForMs, double multiplier) {
+        visibleMs = fullyVisibleForMs;
+        return visibleMs - refreshedAtMs >= DISPLAY_TIME_MS * multiplier ? Toast.Visibility.HIDE : Toast.Visibility.SHOW;
+    }
 
 //? if mc >= 26.4
 //?~     @Override public Holder<SoundEvent> getSoundEvent() { return null; }
@@ -272,20 +311,12 @@ final class ErbiumToast implements Toast {
     @Override public void update(ToastManager manager, long fullyVisibleForMs) {
         lastSeenNs = System.nanoTime();
         double mult = manager.getNotificationDisplayTimeMultiplier();
-        wantedVisibility = fullyVisibleForMs >= DISPLAY_TIME_MS * mult
-            ? Toast.Visibility.HIDE : Toast.Visibility.SHOW;
+        wantedVisibility = visibility(fullyVisibleForMs, mult);
     }
 
-    private int slotSpan() {
-        return Math.max(1, (toastHeight + 31) / 32);
-    }
-
-    private static boolean overlapsActive(int start, int span) {
-        int end = start + span;
+    private static boolean occupied(int slot) {
         for (ErbiumToast other : ACTIVE_TOASTS) {
-            int oStart = other.virtualSlot;
-            int oEnd = oStart + other.slotSpan();
-            if (start < oEnd && oStart < end) return true;
+            if (other.virtualSlot == slot) return true;
         }
         return false;
     }
@@ -295,9 +326,8 @@ final class ErbiumToast implements Toast {
         lastSeenNs = now;
         ACTIVE_TOASTS.removeIf(t -> t != this && now - t.lastSeenNs > 1_000_000_000L);
         if (virtualSlot < 0) {
-            int span = slotSpan();
             int slot = firstSlotIndex;
-            while (overlapsActive(slot, span)) {
+            while (occupied(slot)) {
                 slot++;
             }
             virtualSlot = slot;
@@ -309,13 +339,13 @@ final class ErbiumToast implements Toast {
         for (ErbiumToast other : ACTIVE_TOASTS) {
             float y = (prevEndSlot >= 0 && other.virtualSlot == prevEndSlot)
                 ? targetY
-                : other.virtualSlot * 32f;
+                : other.virtualSlot * HEIGHT;
             if (other == this) {
                 targetY = y;
                 break;
             }
-            targetY = y + other.toastHeight + 2;
-            prevEndSlot = other.virtualSlot + other.slotSpan();
+            targetY = y + HEIGHT + 2;
+            prevEndSlot = other.virtualSlot + 1;
         }
         if (Float.isNaN(animatedY)) {
             animatedY = targetY;
@@ -331,18 +361,16 @@ final class ErbiumToast implements Toast {
 
     @Override public void onFinishedRendering() {
         int freedStart = virtualSlot;
-        int freedSpan = slotSpan();
         ACTIVE_TOASTS.remove(this);
         virtualSlot = -1;
         if (freedStart < 0) return;
         ACTIVE_TOASTS.sort(java.util.Comparator.comparingInt(t -> t.virtualSlot));
-        int cursor = freedStart + freedSpan;
+        int cursor = freedStart + 1;
         for (ErbiumToast other : ACTIVE_TOASTS) {
             if (other.virtualSlot < cursor) continue;
             if (other.virtualSlot == cursor) {
-                int span = other.slotSpan();
-                other.virtualSlot -= freedSpan;
-                cursor += span;
+                other.virtualSlot--;
+                cursor++;
             } else {
                 break;
             }
@@ -362,8 +390,7 @@ final class ErbiumToast implements Toast {
 //?~     @Override public Toast.Visibility render(GuiGraphics g, ToastComponent component, long fullyVisibleForMs) {
 //?~         drawToast(g, component.getMinecraft().font);
 //?~         double mult = component.getNotificationDisplayTimeMultiplier();
-//?~         return fullyVisibleForMs >= DISPLAY_TIME_MS * mult
-//?~             ? Toast.Visibility.HIDE : Toast.Visibility.SHOW;
+//?~         return visibility(fullyVisibleForMs, mult);
 //?~     }
 //? end
 
@@ -372,8 +399,8 @@ final class ErbiumToast implements Toast {
 //? else
 //?~     private void drawToast(GuiGraphics g, Font font) {
 //? end
-        int w = toastWidth;
-        int h = toastHeight;
+        int w = width();
+        int h = height();
         ClientErbium iconClient = ClientErbium.existing();
         ErbiumTheme theme = iconClient != null ? iconClient.activeTheme() : ErbiumThemes.defaultTheme();
         int accent = theme.accent();
@@ -418,29 +445,15 @@ final class ErbiumToast implements Toast {
             }
         }
 
-        int y = 3;
 //? if mc >= 26
-        g.text(font, header, TEXT_X, y, accent, shadow);
+        g.text(font, layout.header(), TEXT_X, 3, accent, shadow);
+        g.text(font, layout.title(), TEXT_X, 12, resolvedTitleColor, shadow);
+        g.text(font, layout.description(), TEXT_X, 21, descColor, shadow);
 //? else
-//?~         g.drawString(font, header, TEXT_X, y, accent, shadow);
+//?~         g.drawString(font, layout.header(), TEXT_X, 3, accent, shadow);
+//?~         g.drawString(font, layout.title(), TEXT_X, 12, resolvedTitleColor, shadow);
+//?~         g.drawString(font, layout.description(), TEXT_X, 21, descColor, shadow);
 //? end
-        y += 9;
-        for (FormattedCharSequence line : titleLines) {
-//? if mc >= 26
-            g.text(font, line, TEXT_X, y, resolvedTitleColor, shadow);
-//? else
-//?~             g.drawString(font, line, TEXT_X, y, resolvedTitleColor, shadow);
-//? end
-            y += 9;
-        }
-        for (FormattedCharSequence line : descLines) {
-//? if mc >= 26
-            g.text(font, line, TEXT_X, y, descColor, shadow);
-//? else
-//?~             g.drawString(font, line, TEXT_X, y, descColor, shadow);
-//? end
-            y += 9;
-        }
     }
 
 //? if mc >= 26
