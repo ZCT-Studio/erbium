@@ -4888,6 +4888,9 @@ final class ErbiumScreen extends Screen {
         Component modeLabel = row.gesture() == Gesture.WHEEL_DEFAULT
             ? label("unified.mode_wheel_default")
             : label("gesture." + gestureDisplayKey(row.gesture()));
+        if (client.needsWheelWarning(row)) {
+            modeLabel = label("unified.mode_with_warning", modeLabel, label("unified.wheel_warning"));
+        }
         List<Component> tip = new ArrayList<>();
         tip.add(label("unified.mode_current", modeLabel));
         if (client.conflictOptions().triggers().showHints()) {
@@ -7479,7 +7482,8 @@ final class ErbiumScreen extends Screen {
         int ew = Math.max(64, rx + rw - ex);
         int ey = ry;
         boolean compact = rh < 184;
-        boolean narrowHeight = rh < 138;
+        boolean warn = client.needsWheelWarning(selRow);
+        boolean narrowHeight = rh < (warn ? 154 : 138);
 
         String iconId = client.wheelIcon(selRow.ref());
         ErbiumIcons.Icon curIcon = client.icons().get(iconId);
@@ -7696,6 +7700,17 @@ final class ErbiumScreen extends Screen {
         popupWidgets.add(swapBtn);
 
         int resetY = popupY + popupH - 28;
+        if (warn) {
+            Component warning = label("unified.wheel_warning");
+            int warningY = ey + swapBtn.getHeight() + 3;
+            if (warningY + 12 <= resetY - 24) {
+                addPopupLabel(warning, ex, warningY, ew);
+            } else if (canReorder) {
+                setThemedTooltip(swapBtn, label(swapping ? "unified.wheel_swap_cancel" : "unified.wheel_swap"), warning);
+            } else {
+                setThemedTooltip(defBtn, warning);
+            }
+        }
         var resetAdvBtn = new OutlineButton(label("malilib.reset_advanced"), rx, resetY, rw, ButtonStyle.STANDARD, () -> {
             contextDropdownOpen = false;
             triggerDropdownOpen = false;

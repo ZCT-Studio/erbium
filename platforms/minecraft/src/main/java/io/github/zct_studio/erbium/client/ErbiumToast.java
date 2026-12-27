@@ -122,11 +122,6 @@ final class ErbiumToast implements Toast {
         );
     }
 
-    static ErbiumToast wheelCompatibility(Component title) {
-        return new ErbiumToast(Translations.label("unified.wheel_warning_title"), title,
-            Translations.label("unified.wheel_warning"), 0xFFFFC857, null, null, null);
-    }
-
     static void showDuplicateIcon(Minecraft minecraft, String summary) {
         var manager = ClientGui.toasts(minecraft);
         Component header = Translations.label("wheel.icon.duplicate.title");

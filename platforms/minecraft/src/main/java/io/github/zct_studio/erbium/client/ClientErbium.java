@@ -2121,28 +2121,23 @@ public final class ClientErbium {
             .toList();
     }
 
-    private boolean needsWheelWarning(Row row) {
-        return row.vanilla() != null && !KumaKeys.isManaged(row.vanilla())
-            && !isVanillaMinecraftMapping(row.vanilla()) && !row.gesture().isWheel();
+    boolean needsWheelWarning(Row row) {
+        return row.gesture().isWheel() && row.vanilla() != null
+            && !KumaKeys.isManaged(row.vanilla()) && !isVanillaMinecraftMapping(row.vanilla());
     }
 
     void groupInWheel(Shortcut shortcut) throws IOException {
         var current = config.values();
         var gestures = new LinkedHashMap<>(current.gestures());
         var serverRows = new ArrayList<Row>();
-        int warnings = 0;
         for (var row : wheelCandidates(shortcut)) {
             if (row.gesture().isWheel()) continue;
-            if (needsWheelWarning(row)) warnings++;
             if (row.ref().startsWith("remote:")) serverRows.add(row);
             else putGesture(gestures, row, Gesture.WHEEL);
         }
         boolean localChanged = !gestures.equals(current.gestures());
         if (localChanged) {
             config.save(new ClientConfig.Values(current.manager(), current.users(), current.overrides(), gestures, current.conflicts(), current.extras()));
-        }
-        if (localChanged && warnings > 0) {
-            ErbiumToast.show(minecraft, ErbiumToast.wheelCompatibility(Translations.label("unified.wheel_warning_count", warnings)));
         }
         try {
             if (!serverRows.isEmpty()) remote.addToWheel(serverRows);
@@ -2172,9 +2167,6 @@ public final class ClientErbium {
         putGesture(gestures, row, target);
         config.save(new ClientConfig.Values(current.manager(), current.users(), current.overrides(), gestures, current.conflicts(), current.extras()));
         resetBindings();
-        if (target.isWheel() && needsWheelWarning(row)) {
-            ErbiumToast.show(minecraft, ErbiumToast.wheelCompatibility(Component.literal(row.name())));
-        }
     }
 
     void setWheelDefault(Row row, List<Row> sameShortcutWheelRows, boolean makeDefault) throws IOException {
