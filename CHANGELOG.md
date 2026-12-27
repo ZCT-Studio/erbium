@@ -30,6 +30,10 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 - Fixed the shortcut wheel HUD not rendering on Forge 1.20 / 1.20.1 (`ForgeGui` overriding `Gui.render` without calling `super.render`) by rendering through `RenderGuiEvent.Post`.
 <br> 修复 Forge 1.20 / 1.20.1 上因 `ForgeGui` 覆写 `Gui.render` 未调用 `super.render` 导致轮盘 HUD 无法显示（能选但看不到）的问题。
 
+- Fixed incompatibility with Balm's `KeyMappingAccessor` (`@Accessor("key") getKey()`) overwriting Erbium's `KeyMapping.getKey()` injection, which caused mods polling `getKey()` via GLFW (such as Mekanism's radial wheel) to immediately close after opening.
+<br> 修复与 Balm 的 `KeyMappingAccessor`（`@Accessor("key") getKey()`）冲突导致 Erbium 对 `KeyMapping.getKey()` 的注入失效、从而使依赖 `getKey()` 物理轮询的模组（如通用机械 Mekanism 轮盘）呼出后立刻关闭的问题。
+  - [Issue#86]
+
 ## [1.5.2-alpha.2] - 2026-12-26
 
 ### Added / 新增
@@ -210,4 +214,3 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 [Issue#60]: https://github.com/ZCT-Studio/erbium/issues/60
 [Issue#70]: https://github.com/ZCT-Studio/erbium/issues/70
 [PR#73]: https://github.com/ZCT-Studio/erbium/pull/73
-

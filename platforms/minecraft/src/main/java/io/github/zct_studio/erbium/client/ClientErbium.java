@@ -1716,6 +1716,22 @@ public final class ClientErbium {
         return InputConstants.UNKNOWN;
     }
 
+    public static InputConstants.Key resolveGetKey(KeyMapping self, InputConstants.Key actual) {
+        ClientErbium client = existing();
+        if (client == null) return actual;
+        if (client.dispatchingSynthetic() == self) {
+            InputConstants.Key eventKey = client.syntheticEventKey();
+            if (eventKey != null) return eventKey;
+        }
+        if (client.hasVanillaOverride(self)) {
+            return client.scopedSyntheticKey(self, client.vanillaOverrideKey(self));
+        }
+        if (client.dispatchingSynthetic() != null) {
+            return client.scopedSyntheticKey(self, actual);
+        }
+        return actual;
+    }
+
     public Component vanillaTranslatedKeyMessage(KeyMapping mapping) {
         Shortcut current = vanillaOverrideShortcut(mapping);
         if (current == null) return InputConstants.UNKNOWN.getDisplayName();
