@@ -8,8 +8,8 @@
   "description": "Make Minecraft adapt to your keyboard, not the other way around.",
   "icon": "assets/erbium/proprietary/icon.png",
   "license": "MPL-2.0",
-  "contact": {"homepage": "https://github.com/ZCT-Studio/erbium", "sources": "https://github.com/ZCT-Studio/erbium", "issues": "https://github.com/ZCT-Studio/erbium/issues"},
-  "custom": {"modmenu": {"links": {"erbium.modmenu.releases": "https://github.com/ZCT-Studio/erbium/releases", "erbium.modmenu.modrinth": "https://modrinth.com/project/erbium-ukm"}}},
+  "contact": {"homepage": "https://er.zct-studio.cn", "sources": "https://github.com/ZCT-Studio/erbium", "issues": "https://github.com/ZCT-Studio/erbium/issues"},
+  "custom": {"modmenu": {"links": {"modmenu.wiki": "https://wiki.er.zct-studio.cn", "modmenu.github_releases": "https://github.com/ZCT-Studio/erbium/releases", "modmenu.curseforge": "https://www.curseforge.com/minecraft/mc-mods/erbium-ukm", "erbium.modmenu.modrinth": "https://modrinth.com/project/erbium-ukm"}}},
   "entrypoints": {"client": ["io.github.zct_studio.erbium.fabric.FabricEntrypoint"]},
   "mixins": ["erbium.mixins.json"],
   "depends": {"minecraft": [${minecraftVersion}], "fabricloader": ">=${fabricLoaderVersion}", "java": ">=${javaVersion}"}

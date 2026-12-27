@@ -97,7 +97,6 @@
   "erbium.ipn.action.release": "释放",
   "erbium.ipn.action.repeat": "重复",
   "erbium.ipn.action.both": "按下 / 释放",
-  "erbium.modmenu.releases": "GitHub 发行版",
   "erbium.modmenu.modrinth": "Modrinth",
   "erbium.server_leave":"退出服务器","erbium.server_left":"已退出服务器",
   "erbium.server_sync_failed": "无法同步服务器按键，仍可继续进服。",

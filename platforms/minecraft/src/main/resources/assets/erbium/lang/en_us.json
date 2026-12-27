@@ -97,7 +97,6 @@
   "erbium.ipn.action.release": "Release",
   "erbium.ipn.action.repeat": "Repeat",
   "erbium.ipn.action.both": "Press / release",
-  "erbium.modmenu.releases": "GitHub Releases",
   "erbium.modmenu.modrinth": "Modrinth",
   "erbium.server_leave":"Leave server", "erbium.server_left":"Left the server",
   "erbium.server_sync_failed": "Could not sync server bindings. You can still join.",
