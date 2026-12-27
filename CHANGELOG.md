@@ -5,6 +5,31 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ## [Unreleased / 未发布]
 
+### Added / 新增
+
+- Added per-profile Native Management mode for Minecraft and mod keybind categories: Shift+left-click or right-click a category's connection icon in the sidebar or header to hand that category's input handling directly back to Minecraft or the mod loader (useful when a mod relies on special native input behavior or conflicts with Erbium's dispatcher). In Native mode, Erbium gestures, wheels, sub-bindings, and multi-key combos are bypassed (loader-supported single modifiers such as Ctrl/Alt/Shift on Forge/NeoForge still work), while bindings remain isolated per profile without polluting `options.txt` and stay synced with edits made in the vanilla Controls screen.
+<br> 新增按档案生效的「原生管理模式」：用 Shift+左键或右键点击侧边栏或分类标题中的连接图标，可将对应 Minecraft 或模组按键分类切回原版 / 加载器原生输入处理（适用于依赖特殊原生输入逻辑或与 Erbium 调度存在兼容冲突的模组）。切换为原生管理后，该分类将绕过 Erbium 的手势、轮盘、子按键与多键组合（Forge / NeoForge 原生单修饰键如 Ctrl / Alt / Shift 仍可用），但按键配置依然按档案独立保存、不会污染 `options.txt`，且在原版按键界面中的修改也会同步归入当前档案。
+
+- Added an optional thick scrollbar style under Personalization.
+<br> 个性化设置新增粗滚动条选项。
+
+- Added an "Auto-hide scrollbars" option under Personalization (enabled by default).
+<br> 个性化设置新增「自动隐藏滚动条」选项（默认开启）。
+
+- Added four sidebar icon visibility options under Personalization. Links stay visible by default.
+<br> 个性化设置新增四档侧边栏图标显示选项，默认常驻跳转图标。
+
+### Fixed / 修复
+
+- Fixed the clear button in search and text fields ignoring left-clicks.
+<br> 修复搜索框和文本框右侧的清空按钮左键点击无效的问题。
+
+- Removed unused bottom edge padding in the Erbium settings screen so both the main content pane (with its scrollbar) and the sidebar use the full height cleanly.
+<br> 消除 Erbium 界面底部无用空隙，使主内容区（含滚动条）与侧边栏底部空间充分利用。
+
+- Fixed the shortcut wheel HUD not rendering on Forge 1.20 / 1.20.1 (`ForgeGui` overriding `Gui.render` without calling `super.render`) by rendering through `RenderGuiEvent.Post`.
+<br> 修复 Forge 1.20 / 1.20.1 上因 `ForgeGui` 覆写 `Gui.render` 未调用 `super.render` 导致轮盘 HUD 无法显示（能选但看不到）的问题。
+
 ## [1.5.2-alpha.2] - 2026-12-26
 
 ### Added / 新增

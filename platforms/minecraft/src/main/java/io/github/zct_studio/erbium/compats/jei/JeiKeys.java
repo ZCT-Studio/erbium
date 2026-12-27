@@ -67,7 +67,7 @@ public final class JeiKeys {
         }
     }
 
-    private static Modifier modifier(Enum<?> key) {
+    public static Modifier modifier(Enum<?> key) {
         return switch (key.name()) {
             case "CONTROL" -> Modifier.CTRL;
 //? if mc >= 1.21.9
