@@ -108,24 +108,29 @@ final class NativeBindings {
     void sync(Map<KeyMapping, String> selected) {
         boolean dirty = !changes.isEmpty();
         changes.forEach((mapping, change) -> {
-            if (!selected.containsKey(mapping) || !change.original().equals(change.active())) mapping.setDown(false);
-            if (!change.original().equals(change.active())) set(mapping, change.original());
+            if (!selected.containsKey(mapping)) {
+                mapping.setDown(false);
+                set(mapping, change.original());
+            }
         });
-        changes.clear();
+        changes.keySet().retainAll(selected.keySet());
         for (var entry : selected.entrySet()) {
             KeyMapping mapping = entry.getKey();
             String override = entry.getValue();
             try {
-                var original = read(mapping);
+                Change previous = changes.get(mapping);
+                Key original = previous == null ? read(mapping) : previous.original();
                 Key active = original;
                 if (override != null) {
                     Shortcut shortcut = override.isEmpty() ? null : normalize(Shortcut.parse(override));
                     if (override.isEmpty()) active = new Key(InputConstants.UNKNOWN, modifier(null));
-                    else if (shortcut != null) active = new Key(InputConstants.getKey(shortcut.key()),
+                    else if (shortcut != null) active = new Key(ClientErbium.physicalKey(shortcut.key()),
                         modifier(shortcut.modifiers().stream().findFirst().orElse(null)));
                 }
+                if (previous != null && !previous.active().equals(active)) mapping.setDown(false);
                 changes.put(mapping, new Change(original, active));
-                if (!active.equals(original) && saveDepth == 0) set(mapping, active);
+                Key target = saveDepth == 0 ? active : original;
+                if (!target.equals(read(mapping))) set(mapping, target);
                 dirty = true;
             } catch (ReflectiveOperationException | IllegalArgumentException ignored) {
                 // Unknown inputs cannot be projected onto a native key.

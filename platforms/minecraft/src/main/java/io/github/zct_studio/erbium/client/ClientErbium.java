@@ -1708,10 +1708,14 @@ public final class ClientErbium {
             config.liveValues().conflicts().triggers().strictOrder());
     }
 
+    static InputConstants.Key physicalKey(String key) {
+        return WHEEL_KEYS.contains(key) ? InputConstants.UNKNOWN : InputConstants.getKey(key);
+    }
+
     public InputConstants.Key vanillaOverrideKey(KeyMapping mapping) {
         Shortcut current = vanillaOverrideShortcut(mapping);
         if (current != null && current.size() == 1 && current.modifiers().isEmpty()) {
-            return InputConstants.getKey(current.key());
+            return physicalKey(current.key());
         }
         return InputConstants.UNKNOWN;
     }
@@ -1719,7 +1723,7 @@ public final class ClientErbium {
     public InputConstants.Key vanillaPollingKey(KeyMapping mapping) {
         Shortcut current = vanillaOverrideShortcut(mapping);
         if (current == null || current.keys().isEmpty()) return InputConstants.UNKNOWN;
-        return InputConstants.getKey(current.key());
+        return physicalKey(current.key());
     }
 
     public static InputConstants.Key resolveGetKey(KeyMapping self, InputConstants.Key actual) {
@@ -2717,7 +2721,7 @@ public final class ClientErbium {
         nativeBindings.optionsSave(entering);
     }
 
-    boolean nativeOnly(KeyMapping mapping) {
+    public boolean nativeOnly(KeyMapping mapping) {
         return mapping != null && nativeBindings.contains(mapping);
     }
 
