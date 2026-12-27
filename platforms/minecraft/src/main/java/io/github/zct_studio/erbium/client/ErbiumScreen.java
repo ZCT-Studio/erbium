@@ -968,7 +968,7 @@ final class ErbiumScreen extends Screen {
         g.fill(right - 1, top + 1, right, bottom - 1, stroke);
     }
 
-    private enum ButtonStyle { STANDARD, ADD, LINK, PROFILE_SHORTCUT }
+    private enum ButtonStyle { STANDARD, ADD, LINK, PROFILE_SHORTCUT, DROPDOWN }
 
     private class OutlineButton extends ThemedButton {
         private final ButtonStyle style;
@@ -996,6 +996,9 @@ final class ErbiumScreen extends Screen {
             int top = getY();
             int right = left + getWidth();
             int bottom = top + getHeight();
+            if (style == ButtonStyle.DROPDOWN) {
+                g.fill(left, top, right, bottom, TOOLTIP_SURFACE | 0xff000000);
+            }
             fillControl(g, left, top, right, bottom, highlighted, false, highlighted ? BUTTON_HOVER : BUTTON_SURFACE);
             int stroke = opacity | rgb;
             g.fill(left, top, right, top + 1, stroke);
@@ -6915,7 +6918,7 @@ final class ErbiumScreen extends Screen {
         Component dropCaption = canChangeTrigger
             ? Component.literal(trigText.getString() + (triggerDropdownOpen ? " ▲" : " ▼"))
             : trigText;
-        var dropBtn = new OutlineButton(dropCaption, dropX, trigY, dropW, ButtonStyle.STANDARD, () -> {
+        var dropBtn = new OutlineButton(dropCaption, dropX, trigY, dropW, canChangeTrigger ? ButtonStyle.DROPDOWN : ButtonStyle.STANDARD, () -> {
             if (!canChangeTrigger) return;
             triggerDropdownOpen = !triggerDropdownOpen;
             contextDropdownOpen = false;
@@ -7027,6 +7030,17 @@ final class ErbiumScreen extends Screen {
         var backdrop = new AbstractWidget(x, y, w, h, Component.empty()) {
 //? if mc >= 26.4
             @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
+//? elif mc >= 26
+//?~             @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+//? else
+//?~             @Override public void renderWidget(GuiGraphics g, int mx, int my, float delta) {
+//? end
+                // Keep the backdrop and all following options above the wheel editor and its text field.
+//? if mc >= 1.21.6
+                g.nextStratum();
+//? else
+//?~                 g.pose().translate(0, 0, 100); // renderPopup restores the pose after the options.
+//? end
                 int bx = getX(), by = getY(), br = bx + getWidth(), bb = by + getHeight();
                 g.fill(bx, by, br, bb, TOOLTIP_SURFACE | 0xff000000);
                 g.fill(bx, by, br, by + 1, TOOLTIP_BORDER | 0xff000000);
@@ -7035,27 +7049,6 @@ final class ErbiumScreen extends Screen {
                 g.fill(br - 1, by + 1, br, bb - 1, TOOLTIP_BORDER | 0xff000000);
                 if (sepY > 0) g.fill(bx + 5, sepY, br - 5, sepY + 1, BORDER | 0xff000000);
             }
-//? elif mc >= 26
-//?~             @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
-//?~                 int bx = getX(), by = getY(), br = bx + getWidth(), bb = by + getHeight();
-//?~                 g.fill(bx, by, br, bb, TOOLTIP_SURFACE | 0xff000000);
-//?~                 g.fill(bx, by, br, by + 1, TOOLTIP_BORDER | 0xff000000);
-//?~                 g.fill(bx, bb - 1, br, bb, TOOLTIP_BORDER | 0xff000000);
-//?~                 g.fill(bx, by + 1, bx + 1, bb - 1, TOOLTIP_BORDER | 0xff000000);
-//?~                 g.fill(br - 1, by + 1, br, bb - 1, TOOLTIP_BORDER | 0xff000000);
-//?~                 if (sepY > 0) g.fill(bx + 5, sepY, br - 5, sepY + 1, BORDER | 0xff000000);
-//?~             }
-//? else
-//?~             @Override public void renderWidget(GuiGraphics g, int mx, int my, float delta) {
-//?~                 int bx = getX(), by = getY(), br = bx + getWidth(), bb = by + getHeight();
-//?~                 g.fill(bx, by, br, bb, TOOLTIP_SURFACE | 0xff000000);
-//?~                 g.fill(bx, by, br, by + 1, TOOLTIP_BORDER | 0xff000000);
-//?~                 g.fill(bx, bb - 1, br, bb, TOOLTIP_BORDER | 0xff000000);
-//?~                 g.fill(bx, by + 1, bx + 1, bb - 1, TOOLTIP_BORDER | 0xff000000);
-//?~                 g.fill(br - 1, by + 1, br, bb - 1, TOOLTIP_BORDER | 0xff000000);
-//?~                 if (sepY > 0) g.fill(bx + 5, sepY, br - 5, sepY + 1, BORDER | 0xff000000);
-//?~             }
-//? end
             @Override protected void updateWidgetNarration(NarrationElementOutput narration) {}
 //? if mc >= 1.21.9
             @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) { return false; }
@@ -7949,6 +7942,8 @@ final class ErbiumScreen extends Screen {
 
     private List<Component> hoveredTooltip(int mouseX, int mouseY) {
         if (!client.conflictOptions().showTooltips()) return null;
+        if (triggerDropdownOpen && mouseX >= triggerMenuX && mouseX < triggerMenuX + triggerMenuW
+                && mouseY >= triggerMenuY + 20 && mouseY < triggerMenuY + triggerMenuH) return null;
         if (!popupOpen() && page == Page.SETTINGS && mouseY >= contentTop() && mouseY < paneTop()) {
             for (var tab : settingsTabWidgets) {
                 if (mouseX >= tab.getX() && mouseX < tab.getX() + tab.getWidth()

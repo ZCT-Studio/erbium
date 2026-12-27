@@ -26,6 +26,9 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ### Fixed / 修复
 
+- Fixed the trigger dropdown appearing transparent after selecting the wheel.
+<br> 修复了选择轮盘后，触发方式下拉框背景变透明的问题。
+
 - Fixed the clear button in search and text fields ignoring left-clicks.
 <br> 修复搜索框和文本框右侧的清空按钮左键点击无效的问题。
 
