@@ -2,6 +2,15 @@
 
 Erbium is a keyboard and mouse binding manager and keybinding API for Minecraft Java Edition. It supports local bindings and optional shortcuts offered by servers.
 
+## Sites & repositories
+
+| Project | Website / Downloads | Repository | License |
+| --- | --- | --- | --- |
+| **Erbium** (this repo) | [CurseForge](https://www.curseforge.com/minecraft/mc-mods/erbium-ukm) | [ZCT-Studio/erbium](https://github.com/ZCT-Studio/erbium) | MPL-2.0 |
+| **Erbium-Web** | [er.zct-studio.cn](https://er.zct-studio.cn) | [ZCT-Studio/erbium-web](https://github.com/ZCT-Studio/erbium-web) | Source-Available · All Rights Reserved |
+| **Erbium-Wiki** | [wiki.er.zct-studio.cn](https://wiki.er.zct-studio.cn) | [ZCT-Studio/erbium-wiki](https://github.com/ZCT-Studio/erbium-wiki) | CC-BY-SA 4.0 |
+| **Erbium-Studio** | [studio.er.zct-studio.cn](https://studio.er.zct-studio.cn) | [ZCT-Studio/erbium-studio](https://github.com/ZCT-Studio/erbium-studio) | GNU AGPL-3.0 |
+
 ## Supported versions
 
 Release targets cover Minecraft 1.20, 1.20.1, 1.21, 1.21.1, 1.21.9–1.21.11, and 26.1–26.4 (including 26.1.1 and 26.1.2). Fabric/Quilt and Forge are targeted across these versions; NeoForge targets start at 1.21. The Bukkit-compatible plugin targets the same game versions. Choose a release file by its version and platform labels; the exact release files may cover multiple versions or loaders.
