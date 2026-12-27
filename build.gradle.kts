@@ -135,7 +135,10 @@ val selectedLoaders = buildLoaders.get().split(',').map(String::trim).filter(Str
     }
 
 val mergeInputs = gradle.startParameter.taskNames.any { it.substringAfterLast(':') == "mergeJars" }
-val productRoot = if (mergeInputs) "build/merge-inputs" else "build_product"
+val productRoot = if (mergeInputs) {
+    val component = if (selectedLoaders == listOf("bukkit")) "plugin" else "mod"
+    "build/merge-inputs/${componentVersion(component)}"
+} else "build_product"
 extra["productRoot"] = productRoot
 
 val buildProducts = tasks.register("buildProducts") {
