@@ -1722,7 +1722,7 @@ public final class ClientErbium {
 
     public InputConstants.Key vanillaPollingKey(KeyMapping mapping) {
         Shortcut current = vanillaOverrideShortcut(mapping);
-        if (current == null || current.keys().isEmpty()) return InputConstants.UNKNOWN;
+        if (current == null || (current.size() > 1 && !isPhysicallyHeld(current))) return InputConstants.UNKNOWN;
         return physicalKey(current.key());
     }
 
@@ -2749,8 +2749,14 @@ public final class ClientErbium {
     }
 
     String nativeCategoryId(Row row) {
-        KeyMapping mapping = row.vanilla();
-        return mapping != null && eligibleForNative(mapping) ? KeyContexts.categoryId(mapping) : null;
+        return row.vanilla() == null ? null : nativeCategoryId(row.vanilla());
+    }
+
+    private String nativeCategoryId(KeyMapping mapping) {
+        if (!eligibleForNative(mapping)) return null;
+        String id = KeyContexts.categoryId(mapping);
+        // The UI separates mod bindings registered under a Minecraft category.
+        return id.startsWith("minecraft:") && !isVanillaMinecraftMapping(mapping) ? "mod/" + id : id;
     }
 
     private void saveNativeKey(Row row, Shortcut shortcut) throws IOException {
@@ -2780,7 +2786,8 @@ public final class ClientErbium {
         nativeRefs.clear();
         if (!categories.isEmpty()) {
             for (var mapping : mappings) {
-                if (!categories.contains(KeyContexts.categoryId(mapping)) || !eligibleForNative(mapping)) continue;
+                String id = nativeCategoryId(mapping);
+                if (id == null || !categories.contains(id)) continue;
                 selected.put(mapping, values.overrides().get("minecraft:" + mapping.getName()));
             }
         }
@@ -2851,9 +2858,18 @@ public final class ClientErbium {
     void resetKeybindingsOnly() throws IOException {
         var current = config.values();
         var defaults = config.defaults();
+        var overrides = new LinkedHashMap<>(defaults.overrides());
         boolean changed = false;
         for (KeyMapping mapping : KeyMappingMixin.erbium$all().values()) {
-            if (nativeOnly(mapping) || KumaKeys.isManaged(mapping) || !isVanillaMinecraftMapping(mapping)) continue;
+            if (KumaKeys.isManaged(mapping) || !isVanillaMinecraftMapping(mapping)) continue;
+            if (nativeOnly(mapping)) {
+                // Preserve options.txt even when reset exits native mode and restores its original key.
+                if (!nativeBindings.originalIsDefault(mapping)) {
+                    Shortcut shortcut = mappingShortcut(mapping, true);
+                    overrides.putIfAbsent("minecraft:" + mapping.getName(), shortcut == null ? "" : shortcut.toString());
+                }
+                continue;
+            }
             mapping.setKey(mapping.getDefaultKey());
             changed = true;
         }
@@ -2863,7 +2879,7 @@ public final class ClientErbium {
         }
         config.save(new ClientConfig.Values(defaults.manager(),
             config.hasDefaultProfile() && !config.usingDefaultProfile() ? defaults.users() : current.users(),
-            defaults.overrides(), defaults.gestures(), current.conflicts(), defaults.extras()));
+            overrides, defaults.gestures(), current.conflicts(), defaults.extras()));
         resetBindings();
     }
 

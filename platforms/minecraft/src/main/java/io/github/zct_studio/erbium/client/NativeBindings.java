@@ -71,6 +71,13 @@ final class NativeBindings {
 
     boolean contains(KeyMapping mapping) { return changes.containsKey(mapping); }
 
+    boolean originalIsDefault(KeyMapping mapping) {
+        Key original = changes.get(mapping).original();
+        Modifier held = original.modifier() == null ? null : JeiKeys.modifier(original.modifier());
+        return original.code().equals(mapping.getDefaultKey())
+            && JeiKeys.modifiers(mapping, true).equals(held == null ? Set.of() : Set.of(held));
+    }
+
     private static void set(KeyMapping mapping, Key key) {
         if (ACCESS.setter() == null) mapping.setKey(key.code());
         else try {
