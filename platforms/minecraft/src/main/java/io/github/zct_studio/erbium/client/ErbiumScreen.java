@@ -109,6 +109,8 @@ final class ErbiumScreen extends Screen {
 
     static String modVersion() { return VERSION; }
     private static final String AUTHORS = "WJiangzhi";
+    private static final String WEBSITE_URL = "https://er.zct-studio.cn";
+    private static final String WIKI_URL = "https://wiki.er.zct-studio.cn";
     private static final String GITHUB_URL = "https://github.com/ZCT-Studio/erbium";
     private static final String SODIUM_GITHUB_URL = "https://github.com/CaffeineMC/sodium";
     private static final String MODRINTH_URL = "https://modrinth.com/mod/erbium-ukm";
@@ -2730,8 +2732,13 @@ final class ErbiumScreen extends Screen {
     }
 
     private final class AboutHeaderButton extends ThemedButton {
-        AboutHeaderButton(int x, int y, int width) {
-            super(x, y, width, 40, Component.literal("Erbium"), ignored -> openUrl(GITHUB_URL), DEFAULT_NARRATION);
+        private final boolean wiki;
+
+        AboutHeaderButton(int x, int y, int width, boolean wiki) {
+            super(x, y, width, 40, Component.literal(wiki ? "Wiki" : "Erbium"),
+                ignored -> openUrl(wiki ? WIKI_URL : WEBSITE_URL), DEFAULT_NARRATION);
+            this.wiki = wiki;
+            setThemedTooltip(this, Component.literal(wiki ? WIKI_URL : WEBSITE_URL));
         }
 
 //? if mc >= 26
@@ -2747,6 +2754,17 @@ final class ErbiumScreen extends Screen {
             g.fill(getX(), getY() + height - 1, getX() + width, getY() + height, border);
             g.fill(getX(), getY() + 1, getX() + 1, getY() + height - 1, border);
             g.fill(getX() + width - 1, getY() + 1, getX() + width, getY() + height - 1, border);
+            if (wiki) {
+                int center = getX() + width / 2;
+                ErbiumIcons.draw(g, client.icons().loaded("erbium:wiki"), ACTIVE_THEME, center - 9, getY() + 6, 18);
+                int textX = center - font.width(getMessage()) / 2;
+//? if mc >= 26
+                g.text(font, getMessage(), textX, getY() + 26, ACCENT, TEXT_SHADOW);
+//? else
+//?~                 g.drawString(font, getMessage(), textX, getY() + 26, ACCENT, TEXT_SHADOW);
+//? end
+                return;
+            }
             ErbiumIcons.draw(g, client.icons().loaded("erbium:crystal"), ACTIVE_THEME, getX() + 10, getY() + 8, 26);
 //? if mc >= 1.21.6
             g.pose().pushMatrix().translate(getX() + 40, getY() + 6).scale(1.5f, 1.5f);
@@ -3942,10 +3960,13 @@ final class ErbiumScreen extends Screen {
             int top = paneTop() + 6 - (int) scroll;
             int w = right - left;
         if (visible(top, 40)) {
-            var header = new AboutHeaderButton(left, top, w);
-            setThemedTooltip(header, Component.literal(GITHUB_URL));
+            int wikiWidth = 44;
+            var header = new AboutHeaderButton(left, top, w - wikiWidth, false);
+            var wiki = new AboutHeaderButton(right - wikiWidth, top, wikiWidth, true);
             addWidget(header);
+            addWidget(wiki);
             paneWidgets.add(header);
+            paneWidgets.add(wiki);
         }
         int creditsY = top + 92;
         if (visible(creditsY)) {
