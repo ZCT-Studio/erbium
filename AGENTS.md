@@ -68,3 +68,8 @@
 - 维护结束后可将旧版移至 `changelogs/v<major>/<major>.<minor>.md` 。保留原版本号、日期、双语条目及引用，并确认不破坏 CI 的发布说明提取。
 
 详见 [CHANGELOG.README.md](CHANGELOG.README.md)。
+
+
+## 本地规则
+
+*若本地目录有`AGENTS.local.md`或`CLAUDE.local.md`请一并读取。*

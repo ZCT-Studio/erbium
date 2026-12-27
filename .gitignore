@@ -9,3 +9,6 @@ release-plan.json
 release-output/
 /private/
 /gradle/local-target.properties
+
+AGENTS.local.md
+CLAUDE.local.md
