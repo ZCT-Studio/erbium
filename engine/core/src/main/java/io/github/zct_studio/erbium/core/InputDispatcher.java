@@ -471,7 +471,13 @@ public final class InputDispatcher {
         resolveWaiting(timestamp);
         boolean wasReserved = reserved.remove(key);
         List<Activation> released = active.values().stream()
-            .filter(action -> !action.binding.shortcut().isHeld(held, modifiers)).toList();
+            .filter(action -> {
+                Shortcut shortcut = action.binding.shortcut();
+                if (action.wheelOpened && !shortcut.keys().isEmpty()) {
+                    return !held.contains(shortcut.key());
+                }
+                return !shortcut.isHeld(held, modifiers);
+            }).toList();
         for (Activation action : released) {
             if (active.get(action.binding.id()) != action) continue;
             if (action.waitUntil == 0) {

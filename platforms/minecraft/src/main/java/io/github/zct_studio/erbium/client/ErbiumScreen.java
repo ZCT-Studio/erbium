@@ -32,6 +32,8 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.ToIntFunction;
 import net.minecraft.ChatFormatting;
 //? if mc >= 26
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -90,7 +92,6 @@ final class ErbiumScreen extends Screen {
     private static int CAP_UNBOUND_TEXT = ACTIVE_THEME.capUnboundText();
     private static int CAP_BOUND_FILL = ACTIVE_THEME.capBoundFill();
     private static int MOUSE_BODY_FILL = ACTIVE_THEME.mouseBodyFill();
-    private static final int EDGE_MARGIN = 8;
     private static final long AUTOSAVE_DELAY_NANOS = 350_000_000L;
     private static final int BODY_TOP = 48;
     private static final int SETTINGS_TAB_WIDTH = 32;
@@ -108,6 +109,8 @@ final class ErbiumScreen extends Screen {
 
     static String modVersion() { return VERSION; }
     private static final String AUTHORS = "WJiangzhi";
+    private static final String WEBSITE_URL = "https://er.zct-studio.cn";
+    private static final String WIKI_URL = "https://wiki.er.zct-studio.cn";
     private static final String GITHUB_URL = "https://github.com/ZCT-Studio/erbium";
     private static final String SODIUM_GITHUB_URL = "https://github.com/CaffeineMC/sodium";
     private static final String MODRINTH_URL = "https://modrinth.com/mod/erbium-ukm";
@@ -160,11 +163,12 @@ final class ErbiumScreen extends Screen {
     }
 
     private record Section(String title, List<ClientErbium.Row> rows, int top, String externalProvider,
-                           SourceBadge badge, boolean collapsed, List<String> remoteKeys) {
+                           SourceBadge badge, boolean collapsed, List<String> remoteKeys,
+                           String nativeId, boolean disconnected) {
         boolean remote() { return !remoteKeys.isEmpty(); }
         String id() { return (remote() ? remoteCategoryPrefix(rows.get(0)) : "local:") + title; }
         Section(String title, List<ClientErbium.Row> rows, int top) {
-            this(title, rows, top, null, null, false, List.of());
+            this(title, rows, top, null, null, false, List.of(), null, false);
         }
         boolean external() { return externalProvider != null; }
         boolean defaultCollapsed() { return externalProvider != null; }
@@ -172,9 +176,9 @@ final class ErbiumScreen extends Screen {
     private record Draft(String name, String expression) {}
     private record Confirmation(Component title, Component message, Component yes, Component no,
                                 java.util.function.Consumer<Boolean> action) {}
-    private static final BindingConflict[] ALERT_LEVELS = {
-        BindingConflict.NONE, BindingConflict.PARTIAL, BindingConflict.TIMING, BindingConflict.EXACT
-    };
+    private static final List<BindingConflict> ALERT_LEVELS = List.of(
+        BindingConflict.NONE, BindingConflict.PARTIAL, BindingConflict.TIMING, BindingConflict.EXACT);
+    private static final List<ClientConfig.SidebarIcons> SIDEBAR_ICON_LEVELS = List.of(ClientConfig.SidebarIcons.values());
 
     private record ConflictItem(BindingConflict severity, String ref, String category, String name, Shortcut shortcut) {}
     private record ConflictTarget(BindingConflict severity, String ref, String label) {}
@@ -225,32 +229,35 @@ final class ErbiumScreen extends Screen {
         private final Section section;
 
         SidebarButton(Component name, int y, BooleanSupplier selected, BindingConflict severity, String externalProvider, Section section, Runnable click) {
-            super(7, y, sidebar - 14, 20, name, ignored -> click.run(), DEFAULT_NARRATION);
+            super(7, y, sidebar - (client.thickScrollbars() && maxNavScroll() > 0 ? 17 : 14), 20, name, ignored -> click.run(), DEFAULT_NARRATION);
             this.section = section;
             this.selected = selected;
             this.severity = severity;
             this.externalProvider = externalProvider;
         }
 
+        private boolean hasIcon() {
+            if (section == null) return false;
+            if (serverReview && section.remote()) return true;
+            return client.sidebarIcons() != ClientConfig.SidebarIcons.HIDDEN
+                && (externalProvider != null || section.remote() || section.nativeId() != null);
+        }
+
+        private boolean alwaysShowIcon() {
+            if (serverReview && section.remote()) return true;
+            var mode = client.sidebarIcons();
+            return mode == ClientConfig.SidebarIcons.ALL
+                || (mode == ClientConfig.SidebarIcons.LINKS && externalProvider != null);
+        }
+
 //? if mc >= 1.21.9
         @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
-            boolean leftClick = InputConstants.Type.MOUSE.getOrCreate(event.button()).getName().equals("key.mouse.left");
-            boolean triggerAction = (leftClick && event.x() >= getX() + getWidth() - 20) || isShiftLeftClick(event);
-            if (section != null && section.remote() && triggerAction) {
-                toggleRemoteGroup(section);
-                return;
-            }
-            if (externalProvider != null && triggerAction && openExternalConfig(getMessage().getString(), externalProvider)) return;
+            if (event.button() == 0 && event.hasShiftDown() && clickCategoryIconAt(this, section, event.x(), event.y())) return;
             super.onClick(event, doubleClick);
         }
 //? else
 //?~         @Override public void onClick(double mouseX, double mouseY) {
-//?~             boolean triggerAction = mouseX >= getX() + getWidth() - 20 || Screen.hasShiftDown();
-//?~             if (section != null && section.remote() && triggerAction) {
-//?~                 toggleRemoteGroup(section);
-//?~                 return;
-//?~             }
-//?~             if (externalProvider != null && triggerAction && openExternalConfig(getMessage().getString(), externalProvider)) return;
+//?~             if (Screen.hasShiftDown() && clickCategoryIconAt(this, section, mouseX, mouseY)) return;
 //?~             super.onClick(mouseX, mouseY);
 //?~         }
 //? end
@@ -270,8 +277,9 @@ final class ErbiumScreen extends Screen {
             }
             if (active) g.fill(left, top + 3, left + 2, top + 17, ACCENT);
             boolean remote = section != null && section.remote();
-            boolean externalPage = externalProvider != null || remote;
-            int rightReserve = externalPage ? (active ? 38 : 30) : (active ? 24 : 15);
+            boolean switchable = section != null && section.nativeId() != null;
+            boolean showIcon = hasIcon() && (active || isHovered() || alwaysShowIcon());
+            int rightReserve = showIcon ? (active ? 38 : 30) : (active ? 24 : 15);
             Component text = Component.literal(fitText(this, getMessage(), Math.max(8, getWidth() - rightReserve)));
             if (active) text = text.copy().withStyle(ChatFormatting.BOLD);
             int color = client.conflictOptions().category().shows(severity)
@@ -281,13 +289,18 @@ final class ErbiumScreen extends Screen {
 //? else
 //?~             g.drawString(font, text, left + 8, top + 6, color, TEXT_SHADOW);
 //? end
-            if (externalPage) {
+            if (showIcon) {
                 int iconHitLeft = left + getWidth() - 20;
                 boolean iconHovered = x >= iconHitLeft && x < left + getWidth() && y >= top && y < top + getHeight();
-                if (remote) drawRemoteIcon(g, left + getWidth() - 18, top + 2, section, iconHovered);
-                else drawShareIcon(g, left + getWidth() - 18, top + 2, iconHovered ? INK : active ? ACCENT : MUTED);
-                clippedTexts.add(new ClippedText(clipArea, iconHitLeft, top, 20, getHeight(),
-                    label(remote ? "server_group_shift" : externalOpenHint(section == null ? getMessage().getString() : section.title(), externalProvider))));
+                if (switchable) {
+                    if (section.disconnected()) drawDisconnected(g, left + getWidth() - 18, top + 2);
+                    else drawBuiltinIcon(g, "erbium:connected", left + getWidth() - 18, top + 2);
+                } else if (remote) {
+                    drawRemoteIcon(g, left + getWidth() - 18, top + 2, section, iconHovered);
+                } else {
+                    drawShareIcon(g, left + getWidth() - 18, top + 2, iconHovered ? INK : active ? ACCENT : MUTED);
+                }
+                addCategoryIconHint(section, iconHitLeft, top);
             }
         }
     }
@@ -303,23 +316,12 @@ final class ErbiumScreen extends Screen {
 
 //? if mc >= 1.21.9
         @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
-            boolean leftClick = InputConstants.Type.MOUSE.getOrCreate(event.button()).getName().equals("key.mouse.left");
-            boolean triggerAction = (leftClick && event.x() >= getX() + getWidth() - 20) || isShiftLeftClick(event);
-            if (section.remote() && triggerAction) {
-                toggleRemoteGroup(section);
-                return;
-            }
-            if (section.external() && triggerAction && openExternalConfig(section.title(), section.externalProvider())) return;
+            if (event.button() == 0 && event.hasShiftDown() && clickCategoryIconAt(this, section, event.x(), event.y())) return;
             super.onClick(event, doubleClick);
         }
 //? else
 //?~         @Override public void onClick(double mouseX, double mouseY) {
-//?~             boolean triggerAction = mouseX >= getX() + getWidth() - 20 || Screen.hasShiftDown();
-//?~             if (section.remote() && triggerAction) {
-//?~                 toggleRemoteGroup(section);
-//?~                 return;
-//?~             }
-//?~             if (section.external() && triggerAction && openExternalConfig(section.title(), section.externalProvider())) return;
+//?~             if (Screen.hasShiftDown() && clickCategoryIconAt(this, section, mouseX, mouseY)) return;
 //?~             super.onClick(mouseX, mouseY);
 //?~         }
 //? end
@@ -341,7 +343,7 @@ final class ErbiumScreen extends Screen {
                 int iconHitLeft = right - 20;
                 boolean iconHovered = mouseX >= iconHitLeft && mouseX < right && mouseY >= top && mouseY < top + 20;
                 drawRemoteIcon(g, right - 18, top + 2, section, iconHovered);
-                clippedTexts.add(new ClippedText(clipArea, iconHitLeft, top, 20, 20, label("server_group_shift")));
+                addCategoryIconHint(section, iconHitLeft, top);
                 rightCursor = right - 22;
             } else if (section.external()) {
                 int iconHitLeft = right - 20;
@@ -361,11 +363,11 @@ final class ErbiumScreen extends Screen {
                 } else {
                     drawShareIcon(g, right - 18, top + 2, iconHovered ? INK : selected ? ACCENT : MUTED);
                 }
-                clippedTexts.add(new ClippedText(clipArea, iconHitLeft, top, 20, 20, label("libIPN".equals(section.externalProvider())
-                    && ModMenuConfig.hasScreen("inventoryprofilesnext") ? "ipn.open_config" : externalOpenHint(section.title(), section.externalProvider()))));
+                addCategoryIconHint(section, iconHitLeft, top);
                 rightCursor = right - 22;
             } else if (section.badge() != null) {
                 drawSourceBadgeIcon(g, right - 18, top + 2, section.badge());
+                if (section.nativeId() != null) addCategoryIconHint(section, right - 20, top);
                 rightCursor = right - 22;
             }
 
@@ -374,7 +376,8 @@ final class ErbiumScreen extends Screen {
                 : section.badge() != null ? section.badge().label() : null;
             if (providerText != null) {
                 int maxProvider = Math.max(8, rightCursor - (left + 12));
-                Component providerComp = Component.literal(providerText);
+                Component providerComp = section.disconnected()
+                    ? label("compat.provider", providerText) : Component.literal(providerText);
                 int drawW = Math.min(maxProvider, font.width(providerComp));
                 int providerX = Math.max(left + 12, rightCursor - drawW);
 //? if mc >= 26
@@ -631,27 +634,40 @@ final class ErbiumScreen extends Screen {
         }
     }
 
-    private final class ConflictSlider extends SettingsSlider {
-        private BindingConflict value;
-        private final Consumer<BindingConflict> onChange;
+    private final class StepSlider<T> extends SettingsSlider {
+        private final List<T> levels;
+        private final Function<T, Component> valueLabel;
+        private final ToIntFunction<T> valueColor;
+        private final Consumer<T> onChange;
+        private int index;
         private boolean sliding;
 
-        ConflictSlider(Component name, int x, int y, int width, BindingConflict initial, Consumer<BindingConflict> onChange) {
+        StepSlider(Component name, int x, int y, int width, List<T> levels, T initial,
+                   Function<T, Component> valueLabel, ToIntFunction<T> valueColor, Consumer<T> onChange) {
             super(x, y, width, name);
-            this.value = initial;
+            this.levels = levels;
+            this.index = Math.max(0, levels.indexOf(initial));
+            this.valueLabel = valueLabel;
+            this.valueColor = valueColor;
             this.onChange = onChange;
         }
 
         private void setFromMouse(double mouseX) {
             double ratio = Math.max(0.0, Math.min(1.0, (mouseX - trackLeft()) / (double) trackSpan()));
-            BindingConflict[] levels = ALERT_LEVELS;
-            setValue(levels[(int) Math.round(ratio * (levels.length - 1))]);
+            setIndex((int) Math.round(ratio * (levels.size() - 1)));
         }
 
-        private void setValue(BindingConflict next) {
-            if (next == value) return;
-            value = next;
-            onChange.accept(next);
+        private void setIndex(int next) {
+            if (next == index) return;
+            index = next;
+            onChange.accept(levels.get(index));
+        }
+
+        private boolean step(String key) {
+            if (key.equals("key.keyboard.left") && index > 0) setIndex(index - 1);
+            else if (key.equals("key.keyboard.right") && index < levels.size() - 1) setIndex(index + 1);
+            else return false;
+            return true;
         }
 
 //? if mc >= 1.21.9
@@ -670,16 +686,7 @@ final class ErbiumScreen extends Screen {
 
         @Override public boolean keyPressed(KeyEvent input) {
             String key = InputConstants.getKey(input).getName();
-            BindingConflict[] levels = ALERT_LEVELS;
-            if (key.equals("key.keyboard.left") && java.util.Arrays.asList(ALERT_LEVELS).indexOf(value) > 0) {
-                setValue(levels[java.util.Arrays.asList(ALERT_LEVELS).indexOf(value) - 1]);
-                return true;
-            }
-            if (key.equals("key.keyboard.right") && java.util.Arrays.asList(ALERT_LEVELS).indexOf(value) + 1 < levels.length) {
-                setValue(levels[java.util.Arrays.asList(ALERT_LEVELS).indexOf(value) + 1]);
-                return true;
-            }
-            return super.keyPressed(input);
+            return step(key) || super.keyPressed(input);
         }
 //? else
 //?~         @Override public void onClick(double mouseX, double mouseY) {
@@ -697,16 +704,7 @@ final class ErbiumScreen extends Screen {
 //?~
 //?~         @Override public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
 //?~             String key = InputConstants.getKey(keyCode, scanCode).getName();
-//?~             BindingConflict[] levels = ALERT_LEVELS;
-//?~             if (key.equals("key.keyboard.left") && java.util.Arrays.asList(ALERT_LEVELS).indexOf(value) > 0) {
-//?~                 setValue(levels[java.util.Arrays.asList(ALERT_LEVELS).indexOf(value) - 1]);
-//?~                 return true;
-//?~             }
-//?~             if (key.equals("key.keyboard.right") && java.util.Arrays.asList(ALERT_LEVELS).indexOf(value) + 1 < levels.length) {
-//?~                 setValue(levels[java.util.Arrays.asList(ALERT_LEVELS).indexOf(value) + 1]);
-//?~                 return true;
-//?~             }
-//?~             return super.keyPressed(keyCode, scanCode, modifiers);
+//?~             return step(key) || super.keyPressed(keyCode, scanCode, modifiers);
 //?~         }
 //? end
 
@@ -736,9 +734,10 @@ final class ErbiumScreen extends Screen {
             int tRight = trackRight();
             int span = trackSpan();
             int cy = top + getHeight() / 2;
-            int maxOrdinal = ALERT_LEVELS.length - 1;
-            int thumbX = tLeft + span * java.util.Arrays.asList(ALERT_LEVELS).indexOf(value) / maxOrdinal;
-            int fillColor = value == BindingConflict.NONE ? MUTED : conflictColor(value);
+            int maxOrdinal = levels.size() - 1;
+            int thumbX = tLeft + span * index / maxOrdinal;
+            T value = levels.get(index);
+            int fillColor = valueColor.applyAsInt(value);
 
 //? if mc >= 26
             g.text(font, fitText(this, getMessage(), Math.max(8, tLeft - left - 16)), left + 8, top + 6, INK, TEXT_SHADOW);
@@ -749,11 +748,11 @@ final class ErbiumScreen extends Screen {
             if (thumbX > tLeft) g.fill(tLeft, cy - 1, thumbX, cy + 1, fillColor);
             for (int i = 0; i <= maxOrdinal; i++) {
                 int tickX = tLeft + span * i / maxOrdinal;
-                g.fill(tickX, cy - 3, tickX + 1, cy + 3, i <= java.util.Arrays.asList(ALERT_LEVELS).indexOf(value) ? fillColor : BORDER);
+                g.fill(tickX, cy - 3, tickX + 1, cy + 3, i <= index ? fillColor : BORDER);
             }
             g.fill(thumbX - 3, cy - 5, thumbX + 3, cy + 5, highlighted ? HILITE : ACCENT);
 
-            drawValue(g, conflictLevelLabel(value), fillColor);
+            drawValue(g, valueLabel.apply(value), fillColor);
         }
 
         @Override protected void updateWidgetNarration(NarrationElementOutput output) {
@@ -971,7 +970,7 @@ final class ErbiumScreen extends Screen {
         g.fill(right - 1, top + 1, right, bottom - 1, stroke);
     }
 
-    private enum ButtonStyle { STANDARD, ADD, LINK, PROFILE_SHORTCUT }
+    private enum ButtonStyle { STANDARD, ADD, LINK, PROFILE_SHORTCUT, DROPDOWN }
 
     private class OutlineButton extends ThemedButton {
         private final ButtonStyle style;
@@ -999,6 +998,9 @@ final class ErbiumScreen extends Screen {
             int top = getY();
             int right = left + getWidth();
             int bottom = top + getHeight();
+            if (style == ButtonStyle.DROPDOWN) {
+                g.fill(left, top, right, bottom, TOOLTIP_SURFACE | 0xff000000);
+            }
             fillControl(g, left, top, right, bottom, highlighted, false, highlighted ? BUTTON_HOVER : BUTTON_SURFACE);
             int stroke = opacity | rgb;
             g.fill(left, top, right, top + 1, stroke);
@@ -1177,7 +1179,11 @@ final class ErbiumScreen extends Screen {
 
     private enum ClipArea { FREE, NAV, PANE, POPUP }
 
-    private record ClippedText(ClipArea area, int x, int y, int w, int h, Component full) {}
+    private record ClippedText(ClipArea area, int x, int y, int w, int h, List<Component> lines) {
+        ClippedText(ClipArea area, int x, int y, int w, int h, Component full) {
+            this(area, x, y, w, h, List.of(full));
+        }
+    }
 
     private static final String ELLIPSIS = "...";
     private final List<ClippedText> clippedTexts = new ArrayList<>();
@@ -1208,7 +1214,7 @@ final class ErbiumScreen extends Screen {
         return Component.literal(fitText(owner, text, width));
     }
 
-    private Component hoveredClip(int mouseX, int mouseY) {
+    private List<Component> hoveredClip(int mouseX, int mouseY) {
         for (int i = clippedTexts.size() - 1; i >= 0; i--) {
             var clip = clippedTexts.get(i);
             if (popupOpen() ? clip.area() != ClipArea.POPUP : clip.area() == ClipArea.POPUP) continue;
@@ -1218,7 +1224,7 @@ final class ErbiumScreen extends Screen {
                 case NAV -> { if (mouseX >= sidebar || mouseY < BODY_TOP || mouseY >= navBottom) continue; }
                 default -> {}
             }
-            return clip.full();
+            return clip.lines();
         }
         return null;
     }
@@ -1267,10 +1273,15 @@ final class ErbiumScreen extends Screen {
 
         void show(boolean shown) { visible = shown; }
 
-        boolean canClear() { return !getValue().isEmpty(); }
+        boolean canClear() { return isActive() && !getValue().isEmpty(); }
 
         boolean clearOnRightClick(double x, double y) {
-            if (!isMouseOver(x, y) || !canClear()) return false;
+            return isMouseOver(x, y) && clearValue();
+        }
+
+        private boolean clearValue() {
+            if (!canClear()) return false;
+            playDownSound(minecraft.getSoundManager());
             ErbiumScreen.this.setFocused(this);
             setValue("");
             return true;
@@ -1282,21 +1293,16 @@ final class ErbiumScreen extends Screen {
             return canClear() && x >= outerRight() - CLEAR_WIDTH && isMouseOver(x, y);
         }
 
+        // The clear icon sits outside EditBox's text bounds. Handle it before vanilla checks those bounds.
 //? if mc >= 1.21.9
-        @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
-            if (clearHit(event.x(), event.y())) {
-                setValue("");
-                return;
-            }
-            super.onClick(event, doubleClick);
+        @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+            if (event.button() == 0 && clearHit(event.x(), event.y())) return clearValue();
+            return super.mouseClicked(event, doubleClick);
         }
 //? else
-//?~         @Override public void onClick(double mouseX, double mouseY) {
-//?~             if (clearHit(mouseX, mouseY)) {
-//?~                 setValue("");
-//?~                 return;
-//?~             }
-//?~             super.onClick(mouseX, mouseY);
+//?~         @Override public boolean mouseClicked(double mouseX, double mouseY, int button) {
+//?~             if (button == 0 && clearHit(mouseX, mouseY)) return clearValue();
+//?~             return super.mouseClicked(mouseX, mouseY, button);
 //?~         }
 //? end
 
@@ -1501,10 +1507,13 @@ final class ErbiumScreen extends Screen {
     private final SmoothListScroll navWheel = new SmoothListScroll();
     private double navScroll;
     private boolean draggingPane, draggingNav;
+    private long lastNavScrollAt, lastPaneScrollAt;
+    private double trackedNavScroll = Double.NaN, trackedPaneScroll = Double.NaN;
     private double thumbOffset;
     private String query = "";
     private String activeSection;
     private String recording;
+    private boolean nativeCapture;
     private boolean redirectTarget;
     private Button recordingButton;
     private Component error;
@@ -1669,7 +1678,7 @@ final class ErbiumScreen extends Screen {
     @Override protected void init() {
         applyThemeColors();
         sidebar = Math.max(76, Math.min(152, width / 4));
-        bodyBottom = height - EDGE_MARGIN;
+        bodyBottom = height;
         bodyHeight = Math.max(1, bodyBottom - BODY_TOP);
         navBottom = Math.max(BODY_TOP, bodyBottom - 2 * NAV_ROW - 7);
         search = new SearchField(sidebar + 12, 15, Math.max(40, width - sidebar - (serverReview ? 152 : 126)), 20);
@@ -1865,17 +1874,44 @@ final class ErbiumScreen extends Screen {
         setThemedTooltip(conflictFilter, mode);
     }
 
-//? if mc >= 1.21.9
-    private static boolean isShiftLeftClick(MouseButtonEvent event) {
-        return event.hasShiftDown()
-            && InputConstants.Type.MOUSE.getOrCreate(event.button()).getName().equals("key.mouse.left");
+    private boolean clickCategoryIconAt(AbstractWidget button, Section section, double x, double y) {
+        if (button instanceof SidebarButton sidebarButton && !sidebarButton.hasIcon()) return false;
+        if (!button.isMouseOver(x, y) || x < button.getX() + button.getWidth() - 20) return false;
+        if (!clickCategoryIcon(section)) return false;
+        return true;
     }
-//? end
 
-    private static String externalOpenHint(String category, String provider) {
-        if (ClientErbium.PROFILE_SHORTCUT_CATEGORY.equals(category)) return "profiles.open_hint";
-        if ("Erbium".equals(provider)) return "settings.open_hint";
-        return "external_open_hint";
+    private boolean rightClickCategoryIcon(AbstractWidget button, Section section, double x, double y) {
+        if (!clickCategoryIconAt(button, section, x, y)) return false;
+        button.playDownSound(minecraft.getSoundManager());
+        return true;
+    }
+
+    private boolean clickCategoryIcon(Section section) {
+        if (section == null) return false;
+        if (section.remote()) {
+            toggleRemoteGroup(section);
+            return true;
+        }
+        if (section.external()) return openExternalConfig(section.title(), section.externalProvider());
+        return toggleNativeCategory(section);
+    }
+
+    private Component categoryIconResult(Section section) {
+        if (section.remote()) {
+            boolean enabled = section.remoteKeys().stream().anyMatch(client.remote()::selected);
+            return label(enabled ? "server_group_disable" : "server_group_enable");
+        }
+        if (section.nativeId() != null) {
+            String provider = section.badge().label();
+            return label("compat.switch", section.disconnected() ? provider : "Erbium",
+                section.disconnected() ? "Erbium" : provider);
+        }
+        String provider = section.externalProvider();
+        if (ClientErbium.PROFILE_SHORTCUT_CATEGORY.equals(section.title())) return label("profiles.open_hint");
+        if ("Erbium".equals(provider)) return label("settings.open_hint");
+        if ("libIPN".equals(provider) && ModMenuConfig.hasScreen("inventoryprofilesnext")) return label("ipn.open_config");
+        return label("external_open_hint");
     }
 
     private boolean openExternalConfig(String modName, String provider) {
@@ -1912,6 +1948,30 @@ final class ErbiumScreen extends Screen {
         }
     }
 
+    private void addCategoryIconHint(Section section, int x, int y) {
+        clippedTexts.add(new ClippedText(clipArea, x, y, 20, 20,
+            List.of(label("category.icon_action"), categoryIconResult(section))));
+    }
+
+    private boolean toggleNativeCategory(Section section) {
+        if (section.nativeId() == null) return false;
+        if (!commitDrafts()) return true;
+        cancelCapture();
+        if (section.disconnected()) {
+            update(() -> client.setNativeCategory(section.nativeId(), false));
+        } else {
+            Component warning = label("compat.warning", section.badge().label());
+            if (LOADER_BADGE == SourceBadge.FORGE || LOADER_BADGE == SourceBadge.NEOFORGE) {
+                warning = warning.copy().append(" ").append(label("compat.modifiers", LOADER_BADGE.label()));
+            }
+            showConfirmation(label("compat.title", section.title()), warning,
+                label("compat.disable"), Component.translatable("gui.cancel"), confirmed -> {
+                    if (confirmed) update(() -> client.setNativeCategory(section.nativeId(), true));
+                });
+        }
+        return true;
+    }
+
     private void toggleSection(Section section) {
         commitDrafts();
         cancelCapture();
@@ -1944,6 +2004,7 @@ final class ErbiumScreen extends Screen {
         Map<String, List<ClientErbium.Row>> groups = new LinkedHashMap<>();
         Map<String, String> externalProviders = new LinkedHashMap<>();
         Map<String, SourceBadge> sourceBadges = new LinkedHashMap<>();
+        Map<String, String> nativeIds = new HashMap<>();
         var remote = client.remote();
         if (page == Page.SERVER && !hasOwnerBindings()) page = Page.BINDINGS;
         if (refreshBindings || rowsDirty || serverRevision != remote.revision() || allRows.isEmpty()) {
@@ -1987,6 +2048,9 @@ final class ErbiumScreen extends Screen {
                 else if (!remoteFirst) {
                     SourceBadge badge = sourceBadgeFor(row);
                     if (badge != null) sourceBadges.putIfAbsent(category, badge);
+                    // A translated title may cover multiple categories. Only switch a single native ID.
+                    String id = client.nativeCategoryId(row);
+                    nativeIds.merge(category, id == null ? "" : id, (first, next) -> first.equals(next) ? first : "");
                 }
                 boolean matched = matches(row, filter);
                 if (!matched && isEmiPrimary(row)) {
@@ -2004,7 +2068,11 @@ final class ErbiumScreen extends Screen {
             var keys = remoteKeys.getOrDefault(entry.getKey(), List.of());
             SourceBadge badge = provider == null && keys.isEmpty() ? sourceBadges.get(entry.getKey()) : null;
             boolean collapsed = isSectionCollapsed(entry.getKey(), provider != null, searching);
-            next.add(new Section(entry.getValue().get(0).category(), entry.getValue(), top, provider, badge, collapsed, keys));
+            String nativeId = badge == null ? null : nativeIds.get(entry.getKey());
+            if (nativeId != null && nativeId.isEmpty()) nativeId = null;
+            var first = entry.getValue().get(0);
+            next.add(new Section(first.category(), entry.getValue(), top, provider, badge, collapsed, keys,
+                nativeId, nativeId != null && client.nativeOnly(first.vanilla())));
             top += collapsed ? 28 : 24 + sectionRowsHeight(entry.getValue()) + 8;
         }
         categories = next;
@@ -2020,7 +2088,7 @@ final class ErbiumScreen extends Screen {
                 case CONFLICTS -> 192;
                 case PROFILES -> profileGridHeight();
                 case BINDINGS -> 14 + erbiumBindings().size() * ROW;
-                case PERSONALIZATION -> 192;
+                case PERSONALIZATION -> 270;
                 case THEMES -> 28 + client.unlockedThemeCount() * 48;
                 case ACHIEVEMENTS -> 28 + ErbiumAchievements.all().size() * 54;
             };
@@ -2664,8 +2732,13 @@ final class ErbiumScreen extends Screen {
     }
 
     private final class AboutHeaderButton extends ThemedButton {
-        AboutHeaderButton(int x, int y, int width) {
-            super(x, y, width, 40, Component.literal("Erbium"), ignored -> openUrl(GITHUB_URL), DEFAULT_NARRATION);
+        private final boolean wiki;
+
+        AboutHeaderButton(int x, int y, int width, boolean wiki) {
+            super(x, y, width, 40, Component.literal(wiki ? "Wiki" : "Erbium"),
+                ignored -> openUrl(wiki ? WIKI_URL : WEBSITE_URL), DEFAULT_NARRATION);
+            this.wiki = wiki;
+            setThemedTooltip(this, Component.literal(wiki ? WIKI_URL : WEBSITE_URL));
         }
 
 //? if mc >= 26
@@ -2681,6 +2754,17 @@ final class ErbiumScreen extends Screen {
             g.fill(getX(), getY() + height - 1, getX() + width, getY() + height, border);
             g.fill(getX(), getY() + 1, getX() + 1, getY() + height - 1, border);
             g.fill(getX() + width - 1, getY() + 1, getX() + width, getY() + height - 1, border);
+            if (wiki) {
+                int center = getX() + width / 2;
+                ErbiumIcons.draw(g, client.icons().loaded("erbium:wiki"), ACTIVE_THEME, center - 9, getY() + 6, 18);
+                int textX = center - font.width(getMessage()) / 2;
+//? if mc >= 26
+                g.text(font, getMessage(), textX, getY() + 26, ACCENT, TEXT_SHADOW);
+//? else
+//?~                 g.drawString(font, getMessage(), textX, getY() + 26, ACCENT, TEXT_SHADOW);
+//? end
+                return;
+            }
             ErbiumIcons.draw(g, client.icons().loaded("erbium:crystal"), ACTIVE_THEME, getX() + 10, getY() + 8, 26);
 //? if mc >= 1.21.6
             g.pose().pushMatrix().translate(getX() + 40, getY() + 6).scale(1.5f, 1.5f);
@@ -3820,6 +3904,8 @@ final class ErbiumScreen extends Screen {
                     }
                 }
                 case PERSONALIZATION -> {
+                    if (visible(top)) addSidebarIconSlider(left, top, w);
+                    top += 26;
                     if (visible(top)) {
                         checkbox(label("show_tooltips"), left, top, w, options.showTooltips(),
                             () -> update(() -> client.saveConflictOptions(
@@ -3856,6 +3942,14 @@ final class ErbiumScreen extends Screen {
                             () -> update(() -> client.setTooltipShowBindings(!client.tooltipShowBindings())));
                         setThemedTooltip(bindingBox, label("tooltip_show_bindings_hint"));
                     }
+                    if (visible(top + 182)) {
+                        checkbox(label("thick_scrollbars"), left, top + 182, w, client.thickScrollbars(),
+                            () -> update(() -> client.setThickScrollbars(!client.thickScrollbars())));
+                    }
+                    if (visible(top + 208)) {
+                        checkbox(label("auto_hide_scrollbars"), left, top + 208, w, client.autoHideScrollbars(),
+                            () -> update(() -> client.setAutoHideScrollbars(!client.autoHideScrollbars())));
+                    }
                 }
                 case THEMES -> buildThemesTab(left, top, w);
                 case ACHIEVEMENTS -> buildAchievementsTab(left, top, w);
@@ -3866,10 +3960,13 @@ final class ErbiumScreen extends Screen {
             int top = paneTop() + 6 - (int) scroll;
             int w = right - left;
         if (visible(top, 40)) {
-            var header = new AboutHeaderButton(left, top, w);
-            setThemedTooltip(header, Component.literal(GITHUB_URL));
+            int wikiWidth = 44;
+            var header = new AboutHeaderButton(left, top, w - wikiWidth, false);
+            var wiki = new AboutHeaderButton(right - wikiWidth, top, wikiWidth, true);
             addWidget(header);
+            addWidget(wiki);
             paneWidgets.add(header);
+            paneWidgets.add(wiki);
         }
         int creditsY = top + 92;
         if (visible(creditsY)) {
@@ -4034,6 +4131,14 @@ final class ErbiumScreen extends Screen {
     }
 
 //? if mc >= 26
+    private void drawDisconnected(GuiGraphicsExtractor g, int x, int y) {
+//? else
+//?~     private void drawDisconnected(GuiGraphics g, int x, int y) {
+//? end
+        client.icons().drawGlyph(g, "erbium:disconnected", x, y, symbol -> MUTED);
+    }
+
+//? if mc >= 26
     private void drawBuiltinIcon(GuiGraphicsExtractor g, String id, int x, int y) {
 //? else
 //?~     private void drawBuiltinIcon(GuiGraphics g, String id, int x, int y) {
@@ -4163,11 +4268,24 @@ final class ErbiumScreen extends Screen {
         return checkbox;
     }
 
-    private ConflictSlider slider(Component name, int x, int y, int width, BindingConflict value, Consumer<BindingConflict> onChange) {
-        var control = new ConflictSlider(name, x, y, width, value, onChange);
+    private void slider(Component name, int x, int y, int width, BindingConflict value, Consumer<BindingConflict> onChange) {
+        var control = new StepSlider<>(name, x, y, width, ALERT_LEVELS, value, ErbiumScreen::conflictLevelLabel,
+            level -> level == BindingConflict.NONE ? MUTED : conflictColor(level), onChange);
         addWidget(control);
         paneWidgets.add(control);
-        return control;
+    }
+
+    private void addSidebarIconSlider(int x, int y, int width) {
+        var control = new StepSlider<>(label("sidebar_icons"), x, y, width, SIDEBAR_ICON_LEVELS, client.sidebarIcons(),
+            mode -> label("sidebar_icons." + mode.name().toLowerCase(Locale.ROOT)),
+            mode -> switch (mode) {
+                case HIDDEN -> MUTED;
+                case AUTO -> INK;
+                case LINKS -> ACCENT;
+                case ALL -> HILITE;
+            }, mode -> update(() -> client.setSidebarIcons(mode), false));
+        addWidget(control);
+        paneWidgets.add(control);
     }
 
     private void addCustom(BindingKind kind) {
@@ -4236,7 +4354,7 @@ final class ErbiumScreen extends Screen {
     }
 
     private boolean supportsNativeSubBindings(ClientErbium.Row row) {
-        return row != null
+        return row != null && !client.nativeOnly(row.vanilla())
             && row.shortcut() != null
             && !row.isReadOnly()
             && !row.hasFixedTrigger()
@@ -4578,6 +4696,21 @@ final class ErbiumScreen extends Screen {
         paneWidgets.add(delBtn);
     }
 
+    private void addDisconnectedBadge(int x, int y) {
+        var badge = new ThemedButton(x, y, 22, 20, Component.empty(), ignored -> {}, s -> s.get()) {
+//? if mc >= 26
+            @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float delta) {
+//? else
+//?~             @Override protected void drawThemedContents(GuiGraphics g, int mx, int my, float delta) {
+//? end
+                drawDisconnected(g, getX() + 3, getY() + 2);
+            }
+        };
+        badge.active = false;
+        addWidget(badge);
+        paneWidgets.add(badge);
+    }
+
     private void buildRow(ClientErbium.Row row, int y) {
         int left = sidebar + 12 + 12;
         int right = width - 14;
@@ -4719,7 +4852,8 @@ final class ErbiumScreen extends Screen {
         int keyW = standardKeyWidth(left, right, 0);
         var keyBtn = bindingButton(row, advX - 4 - keyW, y, keyW);
         if (row.isReadOnly()) keyBtn.active = false;
-        addBindingOptionsButton(row, advX, y, hasOptions);
+        if (client.nativeOnly(row.vanilla())) addDisconnectedBadge(advX, y);
+        else addBindingOptionsButton(row, advX, y, hasOptions);
         if (client.differsFromDefaults(row)) {
             addRowReset(row, right - 16, y);
         }
@@ -4775,6 +4909,9 @@ final class ErbiumScreen extends Screen {
         Component modeLabel = row.gesture() == Gesture.WHEEL_DEFAULT
             ? label("unified.mode_wheel_default")
             : label("gesture." + gestureDisplayKey(row.gesture()));
+        if (client.needsWheelWarning(row)) {
+            modeLabel = label("unified.mode_with_warning", modeLabel, label("unified.wheel_warning"));
+        }
         List<Component> tip = new ArrayList<>();
         tip.add(label("unified.mode_current", modeLabel));
         if (client.conflictOptions().triggers().showHints()) {
@@ -5152,6 +5289,7 @@ final class ErbiumScreen extends Screen {
         setFocused(null);
         commitDrafts();
         recording = row.ref();
+        nativeCapture = client.nativeOnly(row.vanilla());
         redirectTarget = output;
         held.clear();
         captured.clear();
@@ -5182,7 +5320,7 @@ final class ErbiumScreen extends Screen {
 
     boolean isCapturing() { return recording != null; }
 
-    boolean capturesWheel() { return isCapturing() && !redirectTarget && captured.size() < 4; }
+    boolean capturesWheel() { return isCapturing() && !nativeCapture && !redirectTarget && captured.size() < 4; }
 
     boolean rightClickAtCursor(double rawX, double rawY, boolean shift) {
         if (isCapturing()) return false;
@@ -5196,8 +5334,16 @@ final class ErbiumScreen extends Screen {
             return false;
         }
         if (search.clearOnRightClick(x, y) || profileSearch.clearOnRightClick(x, y)) return true;
-        if (x < sidebar || y < paneTop() || y >= paneBottom() || isInVisualDrawer(x, y)) return false;
+        if (x < sidebar) {
+            if (y < BODY_TOP || y >= navBottom) return false;
+            for (var widget : navWidgets) {
+                if (widget instanceof SidebarButton button && rightClickCategoryIcon(button, button.section, x, y)) return true;
+            }
+            return false;
+        }
+        if (y < paneTop() || y >= paneBottom() || isInVisualDrawer(x, y)) return false;
         for (var widget : paneWidgets) {
+            if (widget instanceof SectionHeaderButton header && rightClickCategoryIcon(header, header.section, x, y)) return true;
             if (widget instanceof SearchField field && field.clearOnRightClick(x, y)) return true;
             if (!shift && widget instanceof AdvancedSettingsButton button && button.onCycleMode != null
                     && button.active && button.isMouseOver(x, y)) {
@@ -5211,6 +5357,7 @@ final class ErbiumScreen extends Screen {
 
     boolean captureInput(String key, int action) {
         if (!isCapturing()) return false;
+        if (nativeCapture) return captureNativeInput(key, action);
         if (action == InputConstants.PRESS) {
             if (key.equals(InputConstants.UNKNOWN.getName())) return true;
             held.add(key);
@@ -5235,6 +5382,28 @@ final class ErbiumScreen extends Screen {
             held.remove(key);
             held.removeIf(k -> !client.isKeyPhysicallyDown(k));
             if (held.isEmpty()) finishCapture();
+        }
+        return true;
+    }
+
+    private boolean captureNativeInput(String key, int action) {
+        if (action == InputConstants.RELEASE) {
+            if (captured.contains(key)) finishCapture();
+            return true;
+        }
+        if (action != InputConstants.PRESS || key.equals(InputConstants.UNKNOWN.getName())
+                || key.startsWith("key.mouse.scroll.")) return true;
+        // Forge can bind a modifier on its own or combine it with the first non-modifier key.
+        if (NativeBindings.isModifierKey(key)) {
+            held.clear();
+            captured.clear();
+            held.add(key);
+            captured.add(key);
+            if (recordingButton != null) recordingButton.setMessage(captureLabel());
+        } else {
+            if (key.equals(Shortcut.ESCAPE)) captured.clear();
+            captured.add(key);
+            finishCapture();
         }
         return true;
     }
@@ -5299,6 +5468,7 @@ final class ErbiumScreen extends Screen {
     void cancelCapture() {
         if (!isCapturing()) return;
         recording = null;
+        nativeCapture = false;
         redirectTarget = false;
         held.clear();
         captured.clear();
@@ -5486,11 +5656,17 @@ final class ErbiumScreen extends Screen {
     }
 //? end
 
+    private int scrollbarWidth() { return client.thickScrollbars() ? 7 : 2; }
+
+    private int scrollbarLeft(boolean nav) {
+        return (nav ? sidebar - 2 : width - 3) - scrollbarWidth();
+    }
+
     private boolean startScrollbarDrag(double mouseX, double mouseY, int button) {
         if (isCapturing() || mouseY < BODY_TOP
             || !InputConstants.Type.MOUSE.getOrCreate(button).getName().equals("key.mouse.left")) return false;
-        boolean nav = mouseX >= sidebar - 6 && mouseX < sidebar && mouseY < navBottom;
-        boolean pane = mouseX >= width - 7 && mouseY >= paneTop() && mouseY < paneBottom();
+        boolean nav = mouseX >= scrollbarLeft(true) - 2 && mouseX < sidebar && mouseY < navBottom;
+        boolean pane = mouseX >= scrollbarLeft(false) - 2 && mouseY >= paneTop() && mouseY < paneBottom();
         if (!nav && !pane) return false;
         int max = nav ? maxNavScroll() : maxScroll();
         int topEdge = nav ? BODY_TOP : paneTop();
@@ -5500,7 +5676,20 @@ final class ErbiumScreen extends Screen {
         navWheel.cancel();
         int thumb = thumbHeight(height, max);
         double top = topEdge + (height - thumb) * (nav ? navScroll : scroll) / max;
-        thumbOffset = mouseY >= top && mouseY < top + thumb ? mouseY - top : thumb / 2.0;
+        boolean onThumb = mouseY >= top && mouseY < top + thumb;
+        if (client.thickScrollbars() && !onThumb) {
+            double step = mouseY < top ? -height : height;
+            if (nav) {
+                navScroll = clamp(navScroll + step, max);
+                buildNav();
+            } else {
+                scroll = clamp(scroll + step, max);
+                buildPane();
+                showActiveCategory();
+            }
+            return true;
+        }
+        thumbOffset = onThumb ? mouseY - top : thumb / 2.0;
         draggingNav = nav;
         draggingPane = pane;
         dragScrollbar(mouseY);
@@ -5622,6 +5811,9 @@ final class ErbiumScreen extends Screen {
         if (finishProfileDrag()) return true;
         pressedProfile = null;
         if (!draggingNav && !draggingPane) return super.mouseReleased(event);
+        long now = System.currentTimeMillis();
+        if (draggingNav) lastNavScrollAt = Math.max(lastNavScrollAt, now - 500L);
+        if (draggingPane) lastPaneScrollAt = Math.max(lastPaneScrollAt, now - 500L);
         draggingNav = draggingPane = false;
         return true;
     }
@@ -5638,6 +5830,9 @@ final class ErbiumScreen extends Screen {
 //?~         if (finishProfileDrag()) return true;
 //?~         pressedProfile = null;
 //?~         if (!draggingNav && !draggingPane) return super.mouseReleased(mouseX, mouseY, button);
+//?~         long now = System.currentTimeMillis();
+//?~         if (draggingNav) lastNavScrollAt = Math.max(lastNavScrollAt, now - 500L);
+//?~         if (draggingPane) lastPaneScrollAt = Math.max(lastPaneScrollAt, now - 500L);
 //?~         draggingNav = draggingPane = false;
 //?~         return true;
 //?~     }
@@ -6225,7 +6420,7 @@ final class ErbiumScreen extends Screen {
 //?~             graphics.drawString(font, fitted, lx, footerTop + 5, MUTED, TEXT_SHADOW);
 //? end
         }
-        scrollbar(graphics, width - 5, curPaneTop, curPaneBottom - curPaneTop, scroll, maxScroll());
+        scrollbar(graphics, false, curPaneTop, curPaneBottom - curPaneTop, scroll, maxScroll(), bgMouseX, paneMouseY);
 //? if mc >= 26
 //? if mc >= 26.4
 //?~         if (bgMouseX < 0 || bgMouseY < 0) graphics.extractWithoutMouse(() -> super.extractRenderState(graphics));
@@ -6285,7 +6480,7 @@ final class ErbiumScreen extends Screen {
         commitDrafts();
         cancelCapture();
         var row = allRows.stream().filter(r -> r.ref().equals(ref)).findFirst().orElse(null);
-        if (row == null || row.shortcut() == null) return;
+        if (row == null || client.nativeOnly(row.vanilla()) || row.shortcut() == null) return;
         popupRef = ref;
         triggerDropdownOpen = false;
         unifiedConflictPage = 0;
@@ -6747,7 +6942,7 @@ final class ErbiumScreen extends Screen {
         Component dropCaption = canChangeTrigger
             ? Component.literal(trigText.getString() + (triggerDropdownOpen ? " ▲" : " ▼"))
             : trigText;
-        var dropBtn = new OutlineButton(dropCaption, dropX, trigY, dropW, ButtonStyle.STANDARD, () -> {
+        var dropBtn = new OutlineButton(dropCaption, dropX, trigY, dropW, canChangeTrigger ? ButtonStyle.DROPDOWN : ButtonStyle.STANDARD, () -> {
             if (!canChangeTrigger) return;
             triggerDropdownOpen = !triggerDropdownOpen;
             contextDropdownOpen = false;
@@ -6859,6 +7054,17 @@ final class ErbiumScreen extends Screen {
         var backdrop = new AbstractWidget(x, y, w, h, Component.empty()) {
 //? if mc >= 26.4
             @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
+//? elif mc >= 26
+//?~             @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+//? else
+//?~             @Override public void renderWidget(GuiGraphics g, int mx, int my, float delta) {
+//? end
+                // Keep the backdrop and all following options above the wheel editor and its text field.
+//? if mc >= 1.21.6
+                g.nextStratum();
+//? else
+//?~                 g.pose().translate(0, 0, 100); // renderPopup restores the pose after the options.
+//? end
                 int bx = getX(), by = getY(), br = bx + getWidth(), bb = by + getHeight();
                 g.fill(bx, by, br, bb, TOOLTIP_SURFACE | 0xff000000);
                 g.fill(bx, by, br, by + 1, TOOLTIP_BORDER | 0xff000000);
@@ -6867,27 +7073,6 @@ final class ErbiumScreen extends Screen {
                 g.fill(br - 1, by + 1, br, bb - 1, TOOLTIP_BORDER | 0xff000000);
                 if (sepY > 0) g.fill(bx + 5, sepY, br - 5, sepY + 1, BORDER | 0xff000000);
             }
-//? elif mc >= 26
-//?~             @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
-//?~                 int bx = getX(), by = getY(), br = bx + getWidth(), bb = by + getHeight();
-//?~                 g.fill(bx, by, br, bb, TOOLTIP_SURFACE | 0xff000000);
-//?~                 g.fill(bx, by, br, by + 1, TOOLTIP_BORDER | 0xff000000);
-//?~                 g.fill(bx, bb - 1, br, bb, TOOLTIP_BORDER | 0xff000000);
-//?~                 g.fill(bx, by + 1, bx + 1, bb - 1, TOOLTIP_BORDER | 0xff000000);
-//?~                 g.fill(br - 1, by + 1, br, bb - 1, TOOLTIP_BORDER | 0xff000000);
-//?~                 if (sepY > 0) g.fill(bx + 5, sepY, br - 5, sepY + 1, BORDER | 0xff000000);
-//?~             }
-//? else
-//?~             @Override public void renderWidget(GuiGraphics g, int mx, int my, float delta) {
-//?~                 int bx = getX(), by = getY(), br = bx + getWidth(), bb = by + getHeight();
-//?~                 g.fill(bx, by, br, bb, TOOLTIP_SURFACE | 0xff000000);
-//?~                 g.fill(bx, by, br, by + 1, TOOLTIP_BORDER | 0xff000000);
-//?~                 g.fill(bx, bb - 1, br, bb, TOOLTIP_BORDER | 0xff000000);
-//?~                 g.fill(bx, by + 1, bx + 1, bb - 1, TOOLTIP_BORDER | 0xff000000);
-//?~                 g.fill(br - 1, by + 1, br, bb - 1, TOOLTIP_BORDER | 0xff000000);
-//?~                 if (sepY > 0) g.fill(bx + 5, sepY, br - 5, sepY + 1, BORDER | 0xff000000);
-//?~             }
-//? end
             @Override protected void updateWidgetNarration(NarrationElementOutput narration) {}
 //? if mc >= 1.21.9
             @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) { return false; }
@@ -7318,7 +7503,8 @@ final class ErbiumScreen extends Screen {
         int ew = Math.max(64, rx + rw - ex);
         int ey = ry;
         boolean compact = rh < 184;
-        boolean narrowHeight = rh < 138;
+        boolean warn = client.needsWheelWarning(selRow);
+        boolean narrowHeight = rh < (warn ? 154 : 138);
 
         String iconId = client.wheelIcon(selRow.ref());
         ErbiumIcons.Icon curIcon = client.icons().get(iconId);
@@ -7535,6 +7721,17 @@ final class ErbiumScreen extends Screen {
         popupWidgets.add(swapBtn);
 
         int resetY = popupY + popupH - 28;
+        if (warn) {
+            Component warning = label("unified.wheel_warning");
+            int warningY = ey + swapBtn.getHeight() + 3;
+            if (warningY + 12 <= resetY - 24) {
+                addPopupLabel(warning, ex, warningY, ew);
+            } else if (canReorder) {
+                setThemedTooltip(swapBtn, label(swapping ? "unified.wheel_swap_cancel" : "unified.wheel_swap"), warning);
+            } else {
+                setThemedTooltip(defBtn, warning);
+            }
+        }
         var resetAdvBtn = new OutlineButton(label("malilib.reset_advanced"), rx, resetY, rw, ButtonStyle.STANDARD, () -> {
             contextDropdownOpen = false;
             triggerDropdownOpen = false;
@@ -7781,6 +7978,8 @@ final class ErbiumScreen extends Screen {
 
     private List<Component> hoveredTooltip(int mouseX, int mouseY) {
         if (!client.conflictOptions().showTooltips()) return null;
+        if (triggerDropdownOpen && mouseX >= triggerMenuX && mouseX < triggerMenuX + triggerMenuW
+                && mouseY >= triggerMenuY + 20 && mouseY < triggerMenuY + triggerMenuH) return null;
         if (!popupOpen() && page == Page.SETTINGS && mouseY >= contentTop() && mouseY < paneTop()) {
             for (var tab : settingsTabWidgets) {
                 if (mouseX >= tab.getX() && mouseX < tab.getX() + tab.getWidth()
@@ -7788,17 +7987,15 @@ final class ErbiumScreen extends Screen {
             }
         }
         List<Component> widgetTip = hoveredWidgetTooltip(mouseX, mouseY);
-        Component clipTip = hoveredClip(mouseX, mouseY);
-        if (widgetTip == null || widgetTip.isEmpty()) {
-            return clipTip == null ? null : List.of(clipTip);
-        }
+        List<Component> clipTip = hoveredClip(mouseX, mouseY);
+        if (widgetTip == null || widgetTip.isEmpty()) return clipTip;
         if (clipTip == null) return widgetTip;
-        String clipText = clipTip.getString();
-        for (Component existing : widgetTip) {
-            if (existing.getString().contains(clipText)) return widgetTip;
+        List<Component> combined = new ArrayList<>(clipTip.size() + widgetTip.size());
+        for (Component line : clipTip) {
+            if (widgetTip.stream().noneMatch(existing -> existing.getString().contains(line.getString()))) {
+                combined.add(line);
+            }
         }
-        List<Component> combined = new ArrayList<>(widgetTip.size() + 1);
-        combined.add(clipTip);
         combined.addAll(widgetTip);
         return combined;
     }
@@ -7895,7 +8092,7 @@ final class ErbiumScreen extends Screen {
         }
         g.disableScissor();
         clipArea = ClipArea.FREE;
-        scrollbar(g, sidebar - 4, BODY_TOP, navBottom - BODY_TOP, navScroll, maxNavScroll());
+        scrollbar(g, true, BODY_TOP, navBottom - BODY_TOP, navScroll, maxNavScroll(), x, y);
         for (var widget : navWidgets) {
             if (widget.getY() < navBottom + 5) continue;
 //? if mc >= 26
@@ -8225,15 +8422,37 @@ final class ErbiumScreen extends Screen {
     }
 
 //? if mc >= 26
-    private static void scrollbar(GuiGraphicsExtractor g, int x, int y, int height, double scroll, int max) {
+    private void scrollbar(GuiGraphicsExtractor g, boolean nav, int y, int height, double scroll, int max, int mouseX, int mouseY) {
 //? else
-//?~     private static void scrollbar(GuiGraphics g, int x, int y, int height, double scroll, int max) {
+//?~     private void scrollbar(GuiGraphics g, boolean nav, int y, int height, double scroll, int max, int mouseX, int mouseY) {
 //? end
         if (max == 0 || height <= 0) return;
+        long now = System.currentTimeMillis();
+        double prev = nav ? trackedNavScroll : trackedPaneScroll;
+        if (!Double.isNaN(prev) && Math.abs(scroll - prev) > 0.01) {
+            if (nav) lastNavScrollAt = now;
+            else lastPaneScrollAt = now;
+        }
+        if (nav) trackedNavScroll = scroll;
+        else trackedPaneScroll = scroll;
+
         int thumb = thumbHeight(height, max);
         int top = y + (int) ((height - thumb) * scroll / max);
-        g.fill(x, y, x + 2, y + height, BORDER);
-        g.fill(x, top, x + 2, top + thumb, MUTED);
+        int x = scrollbarLeft(nav);
+        int barWidth = scrollbarWidth();
+        boolean hovered = mouseX >= x - 2 && mouseX < x + barWidth + 2 && mouseY >= y && mouseY < y + height;
+        boolean dragging = nav ? draggingNav : draggingPane;
+        if (hovered) {
+            if (nav) lastNavScrollAt = Math.max(lastNavScrollAt, now - 500L);
+            else lastPaneScrollAt = Math.max(lastPaneScrollAt, now - 500L);
+        }
+        long lastAt = nav ? lastNavScrollAt : lastPaneScrollAt;
+        if (client.autoHideScrollbars() && !hovered && !dragging && now - lastAt >= 1000L) {
+            return;
+        }
+        int color = client.thickScrollbars() && (hovered || dragging) ? ACCENT : MUTED;
+        g.fill(x, y, x + barWidth, y + height, BORDER);
+        g.fill(x, top, x + barWidth, top + thumb, color);
     }
 
     private void showConfirmation(Component title, Component message, Component yes, Component no,

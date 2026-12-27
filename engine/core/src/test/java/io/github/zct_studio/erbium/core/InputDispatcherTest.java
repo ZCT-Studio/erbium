@@ -283,6 +283,32 @@ class InputDispatcherTest {
         assertEquals(List.of(), wheelEvents);
     }
 
+    @Test void openedWheelClosesOnMainKeyRelease() {
+        String ctrl = "key.keyboard.left.control";
+        String key = "key.keyboard.k";
+        var modifiers = Set.of(Modifier.CTRL);
+        var wheel = new InputDispatcher.Binding("wheel", new Shortcut(key, modifiers),
+            InputDispatcher.Gesture.WHEEL, () -> fail(), () -> fail());
+        for (boolean strict : List.of(false, true)) {
+            dispatcher.setTiming(0, 200, false, strict);
+            for (long hold : List.of(0L, 100L)) {
+                for (boolean modifierFirst : List.of(false, true)) {
+                    dispatcher.press(key, new java.util.LinkedHashSet<>(List.of(ctrl, key)), modifiers,
+                        null, () -> fail(), List.of(wheel.withHoldMs(hold)), 1000);
+                    dispatcher.tick(1100);
+                    assertTrue(dispatcher.isWheelOpen());
+                    if (modifierFirst) {
+                        dispatcher.release(ctrl, Set.of(key), Set.of(), 1101);
+                        assertTrue(dispatcher.isWheelOpen());
+                    }
+                    dispatcher.release(key, modifierFirst ? Set.of() : Set.of(ctrl),
+                        modifierFirst ? Set.of() : modifiers, 1102);
+                    assertFalse(dispatcher.isWheelOpen());
+                }
+            }
+        }
+    }
+
     @Test void wheelReleaseNotFiredWhenReleasedPastThresholdBetweenTicks() {
         dispatcher.setHoldMs(400);
         List<String> wheelEvents = new ArrayList<>();

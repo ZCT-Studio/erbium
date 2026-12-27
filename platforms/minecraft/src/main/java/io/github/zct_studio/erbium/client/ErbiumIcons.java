@@ -20,7 +20,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import javax.imageio.ImageIO;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.toasts.SystemToast;
 //? if mc >= 26
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -38,11 +37,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 final class ErbiumIcons {
-//? if mc >= 1.20.3
-    private static final SystemToast.SystemToastId DUPLICATE_TOAST = new SystemToast.SystemToastId();
-//? else
-//?~     private static final SystemToast.SystemToastIds DUPLICATE_TOAST = SystemToast.SystemToastIds.PACK_LOAD_FAILURE;
-//? end
     static final String ITEM_PREFIX = "item:";
     static final String PLAYER_HEAD_ID = "erbium:player_head";
     private static final int MAX_JSON_SIZE = 64;
@@ -334,10 +328,7 @@ final class ErbiumIcons {
             String summary = duplicateNotices.size() == 1
                 ? duplicateNotices.get(0)
                 : duplicateNotices.get(0) + " (+" + (duplicateNotices.size() - 1) + ")";
-            var toasts = ClientGui.toasts(minecraft);
-            SystemToast.addOrUpdate(toasts, DUPLICATE_TOAST,
-                Translations.label("wheel.icon.duplicate.title"),
-                Translations.label("wheel.icon.duplicate.desc", summary));
+            ErbiumToast.showDuplicateIcon(minecraft, summary);
         }
 
         for (var entry : chosenSupplier.entrySet()) {

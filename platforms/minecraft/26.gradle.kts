@@ -53,9 +53,9 @@ val metadata = if (loader == "fabric") {
         "name" to "Erbium", "icon" to "assets/erbium/proprietary/icon.png", "environment" to "*", "license" to "MPL-2.0",
         "description" to "Make Minecraft adapt to your keyboard, not the other way around.",
         "authors" to listOf(mapOf("name" to "WJiangzhi", "contact" to mapOf("email" to "wanjiangzhi@outlook.com"))), "contributors" to listOf("Sodium"),
-        "contact" to mapOf("homepage" to "https://github.com/ZCT-Studio/erbium", "sources" to "https://github.com/ZCT-Studio/erbium", "issues" to "https://github.com/ZCT-Studio/erbium/issues"),
+        "contact" to mapOf("homepage" to "https://er.zct-studio.cn", "sources" to "https://github.com/ZCT-Studio/erbium", "issues" to "https://github.com/ZCT-Studio/erbium/issues"),
         "custom" to mapOf("modmenu" to mapOf("links" to mapOf(
-            "erbium.modmenu.releases" to "https://github.com/ZCT-Studio/erbium/releases", "erbium.modmenu.modrinth" to "https://modrinth.com/project/erbium-ukm"
+            "modmenu.wiki" to "https://wiki.er.zct-studio.cn", "modmenu.github_releases" to "https://github.com/ZCT-Studio/erbium/releases", "modmenu.curseforge" to "https://www.curseforge.com/minecraft/mc-mods/erbium-ukm", "erbium.modmenu.modrinth" to "https://modrinth.com/project/erbium-ukm"
         ))),
         "entrypoints" to mapOf("client" to listOf("io.github.zct_studio.erbium.fabric.FabricEntrypoint")),
         "mixins" to listOf(mixin),
@@ -71,7 +71,7 @@ val metadata = if (loader == "fabric") {
     appendLine("modId=\"erbium\"")
     appendLine("version=\"${project.version}\"")
     appendLine("displayName=\"Erbium\"")
-    appendLine("displayURL=\"https://modrinth.com/project/erbium-ukm\"")
+    appendLine("displayURL=\"https://er.zct-studio.cn\"")
     appendLine("logoFile=\"assets/erbium/proprietary/banner.png\"")
     appendLine("description=\"Make Minecraft adapt to your keyboard, not the other way around.\"")
     appendLine("authors=\"WJiangzhi\"")

@@ -25,6 +25,9 @@ abstract class SyntheticKeyExtensionMixin {
     public boolean isActiveAndMatches(InputConstants.Key keyCode) {
         KeyMapping self = (KeyMapping) (Object) this;
         ClientErbium client = ClientErbium.existing();
+        if (client != null && client.nativeOnly(self)) {
+            return SyntheticInputBridge.invokeNativeIsActiveAndMatches(self, keyCode, MethodHandles.lookup());
+        }
         if (client != null) {
             Boolean scoped = client.scopedSyntheticMatch(self, keyCode);
             if (scoped != null) {

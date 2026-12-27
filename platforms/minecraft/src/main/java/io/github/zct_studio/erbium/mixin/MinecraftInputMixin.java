@@ -127,6 +127,7 @@ abstract class MinecraftInputMixin implements ExplicitKeyContext {
         if (client == null) return;
         KeyMapping self = (KeyMapping) (Object) this;
         InputConstants.Key supplied = InputConstants.getKey(event);
+        if (client.nativeOnly(self)) return;
         Boolean scoped = client.scopedSyntheticMatch(self, supplied);
         if (scoped != null) {
             callback.setReturnValue(scoped);
@@ -147,6 +148,7 @@ abstract class MinecraftInputMixin implements ExplicitKeyContext {
         if (client == null) return;
         KeyMapping self = (KeyMapping) (Object) this;
         InputConstants.Key supplied = InputConstants.Type.MOUSE.getOrCreate(event.button());
+        if (client.nativeOnly(self)) return;
         Boolean scoped = client.scopedSyntheticMatch(self, supplied);
         if (scoped != null) {
             callback.setReturnValue(scoped);
@@ -163,6 +165,7 @@ abstract class MinecraftInputMixin implements ExplicitKeyContext {
 //?~         if (client == null) return;
 //?~         KeyMapping self = (KeyMapping) (Object) this;
 //?~         InputConstants.Key supplied = InputConstants.getKey(keyCode, scanCode);
+//?~         if (client.nativeOnly(self)) return;
 //?~         Boolean scoped = client.scopedSyntheticMatch(self, supplied);
 //?~         if (scoped != null) {
 //?~             callback.setReturnValue(scoped);
@@ -183,6 +186,7 @@ abstract class MinecraftInputMixin implements ExplicitKeyContext {
 //?~         if (client == null) return;
 //?~         KeyMapping self = (KeyMapping) (Object) this;
 //?~         InputConstants.Key supplied = InputConstants.Type.MOUSE.getOrCreate(button);
+//?~         if (client.nativeOnly(self)) return;
 //?~         Boolean scoped = client.scopedSyntheticMatch(self, supplied);
 //?~         if (scoped != null) {
 //?~             callback.setReturnValue(scoped);
@@ -200,6 +204,7 @@ abstract class MinecraftInputMixin implements ExplicitKeyContext {
         ClientErbium client = ClientErbium.existing();
         if (client == null) return;
         KeyMapping self = (KeyMapping) (Object) this;
+        if (client.nativeOnly(self)) return;
         Boolean scoped = client.scopedSyntheticMatch(self, key);
         if (scoped != null) {
             callback.setReturnValue(scoped);
@@ -258,7 +263,7 @@ abstract class MinecraftInputMixin implements ExplicitKeyContext {
             }
         }
         if (client.hasVanillaOverride(self)) {
-            callback.setReturnValue(client.scopedSyntheticKey(self, client.vanillaOverrideKey(self)));
+            callback.setReturnValue(client.scopedSyntheticKey(self, client.vanillaPollingKey(self)));
         }
     }
 

@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.UUID;
 import io.github.zct_studio.erbium.core.ErbiumLog;
 
@@ -112,11 +113,17 @@ final class ClientConfig {
         Map<String, String> wheelNames,
         Map<String, Integer> wheelOrders,
         Map<String, Integer> doubleMs,
-        Map<String, Integer> holdMs
+        Map<String, Integer> holdMs,
+        Set<String> nativeCategories
     ) {
-        static final BindingExtras EMPTY = new BindingExtras(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
+        static final BindingExtras EMPTY = new BindingExtras(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Set.of());
+
+        BindingExtras withNativeCategories(Set<String> categories) {
+            return new BindingExtras(subBindings, wheelIcons, wheelNames, wheelOrders, doubleMs, holdMs, categories);
+        }
 
         BindingExtras {
+            nativeCategories = Set.copyOf(nativeCategories);
             Map<String, List<SubBinding>> copiedSubs = new LinkedHashMap<>();
             if (subBindings != null) {
                 subBindings.forEach((k, v) -> {
@@ -133,41 +140,41 @@ final class ClientConfig {
 
         boolean isEmpty() {
             return subBindings.isEmpty() && wheelIcons.isEmpty() && wheelNames.isEmpty()
-                && wheelOrders.isEmpty() && doubleMs.isEmpty() && holdMs.isEmpty();
+                && wheelOrders.isEmpty() && doubleMs.isEmpty() && holdMs.isEmpty() && nativeCategories.isEmpty();
         }
 
         BindingExtras withSubBindings(String ref, List<SubBinding> subs) {
             var next = new LinkedHashMap<>(subBindings);
             if (subs == null || subs.isEmpty()) next.remove(ref);
             else next.put(ref, List.copyOf(subs));
-            return new BindingExtras(next, wheelIcons, wheelNames, wheelOrders, doubleMs, holdMs);
+            return new BindingExtras(next, wheelIcons, wheelNames, wheelOrders, doubleMs, holdMs, nativeCategories);
         }
 
         BindingExtras withWheelIcon(String ref, String icon) {
             var next = new LinkedHashMap<>(wheelIcons);
             if (icon == null || icon.isBlank()) next.remove(ref);
             else next.put(ref, icon.trim());
-            return new BindingExtras(subBindings, next, wheelNames, wheelOrders, doubleMs, holdMs);
+            return new BindingExtras(subBindings, next, wheelNames, wheelOrders, doubleMs, holdMs, nativeCategories);
         }
 
         BindingExtras withWheelName(String ref, String name) {
             var next = new LinkedHashMap<>(wheelNames);
             if (name == null || name.isBlank()) next.remove(ref);
             else next.put(ref, name.trim());
-            return new BindingExtras(subBindings, wheelIcons, next, wheelOrders, doubleMs, holdMs);
+            return new BindingExtras(subBindings, wheelIcons, next, wheelOrders, doubleMs, holdMs, nativeCategories);
         }
 
         BindingExtras withWheelOrder(String ref, int order) {
             var next = new LinkedHashMap<>(wheelOrders);
             next.put(ref, order);
-            return new BindingExtras(subBindings, wheelIcons, wheelNames, next, doubleMs, holdMs);
+            return new BindingExtras(subBindings, wheelIcons, wheelNames, next, doubleMs, holdMs, nativeCategories);
         }
 
         BindingExtras withDoubleMs(String ref, int ms) {
             var next = new LinkedHashMap<>(doubleMs);
             if (ms < 50) next.remove(ref);
             else next.put(ref, Math.min(2000, ms));
-            return new BindingExtras(subBindings, wheelIcons, wheelNames, wheelOrders, next, holdMs);
+            return new BindingExtras(subBindings, wheelIcons, wheelNames, wheelOrders, next, holdMs, nativeCategories);
         }
 
         BindingExtras withHoldMs(List<String> refs, int ms) {
@@ -176,7 +183,7 @@ final class ClientConfig {
                 if (ms < 50) next.remove(ref);
                 else next.put(ref, Math.min(2000, ms));
             }
-            return new BindingExtras(subBindings, wheelIcons, wheelNames, wheelOrders, doubleMs, next);
+            return new BindingExtras(subBindings, wheelIcons, wheelNames, wheelOrders, doubleMs, next, nativeCategories);
         }
 
         BindingExtras without(String ref) {
@@ -186,7 +193,7 @@ final class ClientConfig {
             var nextOrders = new LinkedHashMap<>(wheelOrders); nextOrders.remove(ref);
             var nextDouble = new LinkedHashMap<>(doubleMs); nextDouble.remove(ref);
             var nextHold = new LinkedHashMap<>(holdMs); nextHold.remove(ref);
-            return new BindingExtras(nextSubs, nextIcons, nextNames, nextOrders, nextDouble, nextHold);
+            return new BindingExtras(nextSubs, nextIcons, nextNames, nextOrders, nextDouble, nextHold, nativeCategories);
         }
 
         BindingExtras restore(String ref, BindingExtras defaults) {
@@ -203,7 +210,7 @@ final class ClientConfig {
             if (base.doubleMs().containsKey(ref)) nextDouble.put(ref, base.doubleMs().get(ref)); else nextDouble.remove(ref);
             var nextHold = new LinkedHashMap<>(holdMs);
             if (base.holdMs().containsKey(ref)) nextHold.put(ref, base.holdMs().get(ref)); else nextHold.remove(ref);
-            return new BindingExtras(nextSubs, nextIcons, nextNames, nextOrders, nextDouble, nextHold);
+            return new BindingExtras(nextSubs, nextIcons, nextNames, nextOrders, nextDouble, nextHold, nativeCategories);
         }
 
         boolean differsFor(String ref, BindingExtras defaults) {
@@ -230,7 +237,7 @@ final class ClientConfig {
             if (base.doubleMs().containsKey(ref)) nextDouble.put(ref, base.doubleMs().get(ref)); else nextDouble.remove(ref);
             var nextHold = new LinkedHashMap<>(holdMs);
             if (base.holdMs().containsKey(ref)) nextHold.put(ref, base.holdMs().get(ref)); else nextHold.remove(ref);
-            return new BindingExtras(subBindings, nextIcons, nextNames, wheelOrders, nextDouble, nextHold);
+            return new BindingExtras(subBindings, nextIcons, nextNames, wheelOrders, nextDouble, nextHold, nativeCategories);
         }
 
         BindingExtras mergeDefaults(BindingExtras legacy) {
@@ -241,7 +248,7 @@ final class ClientConfig {
             var nextOrders = new LinkedHashMap<>(legacy.wheelOrders()); nextOrders.putAll(wheelOrders);
             var nextDouble = new LinkedHashMap<>(legacy.doubleMs()); nextDouble.putAll(doubleMs);
             var nextHold = new LinkedHashMap<>(legacy.holdMs()); nextHold.putAll(holdMs);
-            return new BindingExtras(nextSubs, nextIcons, nextNames, nextOrders, nextDouble, nextHold);
+            return new BindingExtras(nextSubs, nextIcons, nextNames, nextOrders, nextDouble, nextHold, nativeCategories);
         }
     }
 
@@ -531,6 +538,36 @@ final class ClientConfig {
         saveSetting("selectedTheme", normalized == null || normalized.isBlank() ? ErbiumThemes.defaultTheme().id() : normalized);
     }
 
+    enum SidebarIcons { HIDDEN, AUTO, LINKS, ALL }
+
+    SidebarIcons sidebarIcons() {
+        try {
+            return SidebarIcons.valueOf(settings.getProperty("sidebarIcons", SidebarIcons.LINKS.name()));
+        } catch (IllegalArgumentException invalid) {
+            return SidebarIcons.LINKS;
+        }
+    }
+
+    void setSidebarIcons(SidebarIcons mode) throws IOException {
+        saveSetting("sidebarIcons", mode.name());
+    }
+
+    boolean thickScrollbars() {
+        return Boolean.parseBoolean(settings.getProperty("thickScrollbars", "false"));
+    }
+
+    void setThickScrollbars(boolean value) throws IOException {
+        saveSetting("thickScrollbars", value);
+    }
+
+    boolean autoHideScrollbars() {
+        return Boolean.parseBoolean(settings.getProperty("autoHideScrollbars", "true"));
+    }
+
+    void setAutoHideScrollbars(boolean value) throws IOException {
+        saveSetting("autoHideScrollbars", value);
+    }
+
     boolean themeDecorations() {
         String stored = settings.getProperty("themeDecorations");
         if (stored != null) return Boolean.parseBoolean(stored);
@@ -721,7 +758,13 @@ final class ClientConfig {
                 if (!ref.isBlank() && val >= 50) holds.put(ref, val);
             }
         }
-        return new BindingExtras(subs, icons, names, orders, doubles, holds);
+        Set<String> nativeCategories = new java.util.LinkedHashSet<>();
+        for (String key : properties.stringPropertyNames()) {
+            if (key.startsWith("nativeCategory.") && Boolean.parseBoolean(properties.getProperty(key))) {
+                nativeCategories.add(key.substring("nativeCategory.".length()));
+            }
+        }
+        return new BindingExtras(subs, icons, names, orders, doubles, holds, nativeCategories);
     }
 
     private static int readOptionalTimingValue(String raw) {
@@ -736,6 +779,7 @@ final class ClientConfig {
 
     private static void encodeExtras(Properties properties, BindingExtras extras) {
         if (extras == null || extras.isEmpty()) return;
+        extras.nativeCategories().forEach(id -> properties.setProperty("nativeCategory." + id, "true"));
         extras.subBindings().forEach((ref, list) -> {
             if (list.isEmpty()) return;
             String prefix = "sub." + ref + ".";
