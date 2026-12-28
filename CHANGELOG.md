@@ -5,6 +5,18 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ## [Unreleased / 未发布]
 
+## [1.5.2-beta.2] - 2026-12-28
+
+### Fixed / 修复
+
+- Fixed a crash when clicking menu buttons with Kuma API installed, including in All the Mods 9.
+<br> 修复安装 Kuma API 后点击菜单按钮可能导致游戏崩溃的问题，包括 All the Mods 9 整合包。
+  - [Issue#92]
+  - 感谢 [@ayuyoiM](https://github.com/ayuyoiM) 在本次修复中的贡献！
+  - Thanks to [@ayuyoiM](https://github.com/ayuyoiM) for their contributions to this fix!
+
+[Issue#92]: https://github.com/ZCT-Studio/erbium/issues/92
+
 ## [1.5.2-beta.1] - 2026-12-28
 
 ### Added / 新增

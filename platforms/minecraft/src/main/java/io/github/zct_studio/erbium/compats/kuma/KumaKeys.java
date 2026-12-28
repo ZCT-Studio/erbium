@@ -256,10 +256,18 @@ public final class KumaKeys {
         }
     }
 
+    private static final ThreadLocal<Boolean> resolvingManaged = new ThreadLocal<>();
+
+    public static boolean resolvingManaged() {
+        return Boolean.TRUE.equals(resolvingManaged.get());
+    }
+
     static Object managed(KeyMapping mapping) {
         if (mapping == null) return null;
+        if (resolvingManaged()) return null;
         Bridge api = bridge();
         if (api == null) return null;
+        resolvingManaged.set(true);
         try {
             if (api.kumaKeyMapping() != null) {
                 return api.kumaKeyMapping().isInstance(mapping) && Boolean.TRUE.equals(api.isManaged().invoke(mapping))
@@ -270,6 +278,8 @@ public final class KumaKeys {
         } catch (Throwable failure) {
             ErbiumLog.debug("Could not resolve Kuma key mapping", failure);
             return null;
+        } finally {
+            resolvingManaged.remove();
         }
     }
 

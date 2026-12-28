@@ -1676,8 +1676,10 @@ public final class ClientErbium {
     }
 
     public boolean hasVanillaOverride(KeyMapping mapping) {
-        return mapping != null && !nativeOnly(mapping) && !KumaKeys.isManaged(mapping)
-            && config.liveValues().overrides().containsKey("minecraft:" + mapping.getName());
+        // Kuma sorts its registry by calling getKey() while resolving a mapping!
+        return mapping != null && !nativeOnly(mapping) && !KumaKeys.resolvingManaged()
+            && config.liveValues().overrides().containsKey("minecraft:" + mapping.getName())
+            && !KumaKeys.isManaged(mapping);
     }
 
     public Shortcut vanillaOverrideShortcut(KeyMapping mapping) {
