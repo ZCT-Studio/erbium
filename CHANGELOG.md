@@ -5,6 +5,16 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ## [Unreleased / 未发布]
 
+## [1.5.2-rc.2] - 2026-12-29
+
+### Changed / 变更
+
+- Added a temporary compatibility patch for FancyMenu. Erbium now refreshes Minecraft's key mapping index when FancyMenu's "Edit Minecraft Option" action changes a key binding.
+<br> 为 FancyMenu 添加临时兼容补丁。当 FancyMenu 的「编辑 Minecraft 选项」动作修改按键绑定后，Erbium 会刷新 Minecraft 的按键映射索引，使修改后的键位立即生效。
+  - [Issue#99]
+
+[Issue#99]: https://github.com/ZCT-Studio/erbium/issues/99
+
 ## [1.5.2-rc.1] - 2026-12-29
 
 ### Fixed / 修复

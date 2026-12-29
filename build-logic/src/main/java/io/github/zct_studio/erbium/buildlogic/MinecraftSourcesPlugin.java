@@ -212,7 +212,7 @@ public final class MinecraftSourcesPlugin implements Plugin<Project> {
         String prefix = pkg.replace('.', '/') + "/";
         List<String> missing = new ArrayList<>();
         for (String mixin : target.mixin().mixins()) {
-            if (!resolved.javaFiles().containsKey(prefix + mixin + ".java")) missing.add(mixin);
+            if (!resolved.javaFiles().containsKey(prefix + mixin.replace('.', '/') + ".java")) missing.add(mixin);
         }
         if (!missing.isEmpty()) {
             throw new GradleException("Target " + target.key() + " lists mixins without matching sources: " + missing

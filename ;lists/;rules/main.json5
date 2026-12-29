@@ -29,6 +29,9 @@
     "mc < 26": {
       "mixin": { "add": ["LegacyButtonRenderMixin"] }
     },
+    "true": {
+      "mixin": { "add": ["temporary.patch.FancyMenuKeyMappingSyncPatch"] }
+    },
     "loader == fabric": {
       "source": {
         "add": [

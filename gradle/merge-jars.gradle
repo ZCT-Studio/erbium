@@ -71,6 +71,27 @@ gradle.projectsEvaluated {
         from({ zipTree(merged.get().asFile) }) {
             exclude('META-INF/MANIFEST.MF', 'META-INF/LICENSE.md', 'assets/erbium/proprietary/**')
         }
+        // Forgix renames nested mixin classes but leaves their qualified names in the config.
+        task.filesMatching(['erbium.mixins_forge.json', 'erbium.mixins_neoforge.json']) { details ->
+            def names = [:]
+            new java.util.jar.JarFile(merged.get().asFile).withCloseable { archive ->
+                def prefix = 'io/github/zct_studio/erbium/mixin/'
+                archive.entries().each { entry ->
+                    if (entry.name.startsWith(prefix) && entry.name.endsWith('_forge.class')) {
+                        def name = entry.name.substring(prefix.length()).replace('/', '.')
+                        if (name.count('.') > 1) {
+                            names[name - '_forge.class'] = name - '.class'
+                        }
+                    }
+                }
+            }
+            details.filter { line ->
+                names.each { original, renamed ->
+                    line = line.replace('"' + original + '"', '"' + renamed + '"')
+                }
+                line
+            }
+        }
         from(rootProject.file('LICENSE.md')) { into('META-INF') }
         from(rootProject.file('platforms/minecraft/src/main/resources/assets/erbium')) {
             include('proprietary/**')
