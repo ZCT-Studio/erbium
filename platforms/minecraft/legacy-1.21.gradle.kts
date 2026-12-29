@@ -265,7 +265,7 @@ tasks.jar {
         dependsOn(tasks.compileJava)
         from(forgeRefmapFile)
     }
-    from(rootProject.file("LICENSE")) { into("META-INF") }
+    from(rootProject.file("LICENSE.md")) { into("META-INF") }
     for (path in listOf(":api:common", ":engine:core")) {
         evaluationDependsOn(path)
         from(project(path).extensions.getByType<SourceSetContainer>().named("main").map { it.output })

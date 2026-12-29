@@ -96,7 +96,7 @@ def targets(catalog):
 def code_changed(paths):
     for path in paths:
         if path in ("build.gradle.kts", "settings.gradle.kts", "gradle.properties", "gradlew", "gradlew.bat",
-                    "LICENSE", ".github/workflows/release.yml"):
+                    "LICENSE.md", ".github/workflows/release.yml"):
             return True
         if path.startswith(".github/scripts/") and Path(path).suffix in {".py", ".ps1", ".sh"}:
             return True

@@ -122,7 +122,7 @@ val productJar = tasks.named<Jar>("jar") {
     archiveBaseName.set("erbium-$loader$game")
     manifest.attributes("Automatic-Module-Name" to "io.github.zct_studio.erbium")
     if (loader == "forge") manifest.attributes("MixinConfigs" to mixin)
-    from(rootProject.file("LICENSE")) { into("META-INF") }
+    from(rootProject.file("LICENSE.md")) { into("META-INF") }
     for (module in listOf(":api:common", ":engine:core")) {
         val runtime = project(module)
         evaluationDependsOn(module)

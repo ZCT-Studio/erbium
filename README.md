@@ -97,6 +97,6 @@ Client mods can register shortcuts, choose default gestures, and query key state
 
 - [Gradle targets, builds, and CI](gradle/README.md)
 - [Changelog](CHANGELOG.md)
-- [License](LICENSE)
+- [License](LICENSE.md)
 
 When reporting a problem, include the Minecraft version, loader or server platform, Erbium JAR filename, and steps to reproduce it. For server bindings, include both the client and server environments.

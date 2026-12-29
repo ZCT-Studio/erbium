@@ -1,0 +1,93 @@
+<!--
+  Erbium Embed Logo
+  Copyright (c) 2026 WJiangzhi
+  Copyright (c) 2026 ZCT Studio
+  All Rights Reserved.
+-->
+<svg xmlns="http://www.w3.org/2000/svg"
+     xmlns:dc="http://purl.org/dc/elements/1.1/"
+     xmlns:cc="http://creativecommons.org/ns#"
+     xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+     width="4096" height="4096" viewBox="0 0 194 194" preserveAspectRatio="xMidYMid meet">
+  <title>Erbium Embed Logo</title>
+  <metadata>
+    <rdf:RDF>
+      <cc:Work rdf:about="">
+        <dc:title>Erbium Embed Logo</dc:title>
+
+        <dc:creator>WJiangzhi</dc:creator>
+        <dc:creator>ZCT Studio</dc:creator>
+
+        <dc:date>2026</dc:date>
+        <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+        <dc:format>image/svg+xml</dc:format>
+
+        <dc:rights>
+          Copyright (c) 2026 WJiangzhi.
+          Copyright (c) 2026 ZCT Studio.
+          All Rights Reserved.
+        </dc:rights>
+
+        <dc:description>
+          Official Erbium Embed Logo
+        </dc:description>
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <defs>
+    <linearGradient id="top" gradientUnits="userSpaceOnUse" x1="70" y1="12" x2="77" y2="43">
+      <stop offset="0%" stop-color="#fdfdfc"/>
+      <stop offset="100%" stop-color="#fff4fa"/>
+    </linearGradient>
+    <linearGradient id="left" gradientUnits="userSpaceOnUse" x1="14" y1="32" x2="36" y2="56">
+      <stop offset="0%" stop-color="#ffdeec"/>
+      <stop offset="50%" stop-color="#fccde2"/>
+      <stop offset="100%" stop-color="#fbc7de"/>
+    </linearGradient>
+    <linearGradient id="lip" gradientUnits="userSpaceOnUse" x1="30" y1="76" x2="132" y2="28">
+      <stop offset="0%" stop-color="#fff4f9"/>
+      <stop offset="33%" stop-color="#fde1ee"/>
+      <stop offset="67%" stop-color="#fddbec"/>
+      <stop offset="100%" stop-color="#fdd3e8"/>
+    </linearGradient>
+    <linearGradient id="inside" gradientUnits="userSpaceOnUse" x1="85" y1="79" x2="99" y2="148">
+      <stop offset="0%" stop-color="#fbbbd6"/>
+      <stop offset="25%" stop-color="#fdd5e9"/>
+      <stop offset="50%" stop-color="#fde9f4"/>
+      <stop offset="75%" stop-color="#fddfee"/>
+      <stop offset="100%" stop-color="#fcd7ea"/>
+    </linearGradient>
+    <linearGradient id="front" gradientUnits="userSpaceOnUse" x1="100" y1="136" x2="147" y2="68">
+      <stop offset="0%" stop-color="#fdf4f9"/>
+      <stop offset="50%" stop-color="#fdeef5"/>
+      <stop offset="100%" stop-color="#fde8f2"/>
+    </linearGradient>
+    <linearGradient id="side" gradientUnits="userSpaceOnUse" x1="145" y1="91" x2="183" y2="93">
+      <stop offset="0%" stop-color="#f39bbf"/>
+      <stop offset="33%" stop-color="#ec90b7"/>
+      <stop offset="67%" stop-color="#e582aa"/>
+      <stop offset="100%" stop-color="#de79a3"/>
+    </linearGradient>
+    <linearGradient id="base" gradientUnits="userSpaceOnUse" x1="101" y1="148" x2="134" y2="187">
+      <stop offset="0%" stop-color="#f8b3cf"/>
+      <stop offset="50%" stop-color="#f19dc0"/>
+      <stop offset="100%" stop-color="#e487ae"/>
+    </linearGradient>
+    <linearGradient id="arrow" gradientUnits="userSpaceOnUse" x1="107" y1="72" x2="119" y2="129">
+      <stop offset="0%" stop-color="#ffa5ca"/>
+      <stop offset="50%" stop-color="#fb9ec3"/>
+      <stop offset="100%" stop-color="#f993bc"/>
+    </linearGradient>
+  </defs>
+  <g id="erbium">
+    <path fill="url(#front)" d="M26 12H161L183.2 35V160L161 181.2H92L73 161V82H22L11 66V34.5Z"/>
+    <path fill="url(#top)" d="M26 12H161L146 41.5H41Z"/>
+    <path fill="url(#left)" d="M11 34.5L26 12L41 41.5L22 82L11 66Z"/>
+    <path fill="url(#lip)" d="M22 82L41 41.5H146L107.5 82Z"/>
+    <path fill="url(#inside)" d="M73 82H107.5L99 102L103 115L93 153.5L73 161Z"/>
+    <path fill="url(#side)" d="M146 41.5L161 12L183.2 35V160L146 142.5Z"/>
+    <path fill="url(#base)" d="M73 161L93 153.5L146 142.5L183.2 160L161 181.2H92Z"/>
+    <path fill="none" stroke="#fff" stroke-opacity=".82" stroke-width=".7" d="M22 81.5L41 41.5H146L107.5 82M161 12.5L146 41.5V142.5L93 153.5"/>
+    <path id="return" fill="url(#arrow)" stroke="#fff" stroke-width=".9" stroke-linejoin="round" d="M127.2 69.7a5.6 5.6 0 0 1 11.2 0V108Q138.4 119.3 127 119.3H102L105.9 123.1A5 5 0 0 1 98.9 130.2L85.9 117.8Q82.6 114.3 85.9 110.8L98.9 98.3A5 5 0 0 1 105.9 105.4L102 109.2H123Q127.2 109.2 127.2 105Z"/>
+  </g>
+</svg>

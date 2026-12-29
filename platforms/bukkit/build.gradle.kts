@@ -49,7 +49,7 @@ tasks.processResources {
         )
     }
     from(rootProject.file("platforms/minecraft/src/main/resources/assets/erbium")) {
-        include("LICENSE", "proprietary/icon.png")
+        include("proprietary/icon.png")
         into("assets/erbium")
     }
 }
@@ -60,7 +60,7 @@ tasks.jar {
     manifest {
         attributes("Automatic-Module-Name" to "io.github.zct_studio.erbium")
     }
-    from(rootProject.file("LICENSE")) { into("META-INF") }
+    from(rootProject.file("LICENSE.md")) { into("META-INF") }
     for (path in listOf(":api:common", ":engine:core")) {
         evaluationDependsOn(path)
         from(project(path).extensions.getByType<SourceSetContainer>().named("main").map { it.output })

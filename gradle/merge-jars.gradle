@@ -69,10 +69,11 @@ gradle.projectsEvaluated {
         destinationDirectory = project.file(output)
         inputs.file(merged)
         from({ zipTree(merged.get().asFile) }) {
-            exclude('META-INF/MANIFEST.MF', 'assets/erbium/LICENSE', 'assets/erbium/proprietary/**')
+            exclude('META-INF/MANIFEST.MF', 'META-INF/LICENSE.md', 'assets/erbium/proprietary/**')
         }
+        from(rootProject.file('LICENSE.md')) { into('META-INF') }
         from(rootProject.file('platforms/minecraft/src/main/resources/assets/erbium')) {
-            include('LICENSE', 'proprietary/**')
+            include('proprietary/**')
             into('assets/erbium')
         }
         copyManifest(task, merged)

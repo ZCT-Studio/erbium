@@ -1,3 +1,75 @@
+# Erbium licensing
+
+The project is licensed under the Mozilla Public License 2.0 (MPL-2.0), except
+for the proprietary assets listed below. The full MPL-2.0 text follows the asset
+notices.
+
+## Brand artwork
+
+The following terms apply only to files under `public/proprietary/` in the
+source repository.
+
+Copyright (c) 2026-2027 WJiangzhi. All rights reserved.
+
+Copyright (c) 2026-2027 ZCT Studio. All rights reserved.
+
+All rights reserved. No license or permission is granted to use, reproduce,
+modify, distribute, or otherwise exploit these files.
+
+These files may be included in source code downloads solely as accompanying
+materials. Their inclusion does not grant any right to use them.
+
+Any use requires prior written permission from the copyright holders.
+
+These files are excluded from the project's MPL-2.0 license.
+
+## Assets distributed with Erbium
+
+Copyright (c) 2026-2027 WJiangzhi. All rights reserved.
+
+Copyright (c) 2026-2027 ZCT Studio. All rights reserved.
+
+### Scope
+
+These terms apply only to files under
+`platforms/minecraft/src/main/resources/assets/erbium/proprietary/` in the
+repository and their copies under `assets/erbium/proprietary/` in compiled
+releases.
+
+These files are excluded from the project's Mozilla Public License 2.0
+(MPL-2.0).
+
+### All Rights Reserved
+
+No license or permission is granted to reproduce, modify, redistribute, extract,
+or otherwise use these files, except as expressly permitted below or by
+applicable law.
+
+Any other use requires prior written permission from the copyright holders.
+
+### Distribution Exceptions
+
+The following distribution is permitted without additional permission:
+
+1. **Original Erbium Releases:** Distribution as part of official, unmodified
+   Erbium build artifacts.
+2. **Minecraft Modpacks:** Inclusion in Minecraft modpacks,
+   provided that Erbium and these files remain unmodified and are distributed
+   together as part of the modpack.
+
+These exceptions do not grant permission to:
+
+- Extract or redistribute these files independently.
+- Distribute these files separately from Erbium.
+- Modify these files or distribute modified versions.
+- Use these files outside Erbium.
+
+### No Other Rights Granted
+
+All rights not expressly granted above remain reserved by the copyright holders.
+
+---
+
 Mozilla Public License Version 2.0
 ==================================
 
