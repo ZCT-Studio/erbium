@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-# Copyright (c) 2026 ZCT Studio
+# Copyright (c) 2026-2027 ZCT Studio
 
 """Resolve the CI build matrix and release plan from ;lists/ catalogs (merges by default, or per-target with [no-merge-jars])."""
 
