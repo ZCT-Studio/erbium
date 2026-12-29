@@ -24,6 +24,25 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(KeyMapping.class)
 abstract class MinecraftInputMixin implements ExplicitKeyContext {
+    @Redirect(method = "same", at = @At(value = "FIELD",
+        target = "Lnet/minecraft/client/KeyMapping;key:Lcom/mojang/blaze3d/platform/InputConstants$Key;"),
+        require = 0)
+    private InputConstants.Key erbium$conflictKey(KeyMapping mapping) {
+        ClientErbium client = ClientErbium.existing();
+        if (client != null && client.hasVanillaOverride(mapping)) return client.vanillaOverrideKey(mapping);
+        return ((KeyMappingMixin) mapping).erbium$rawKey();
+    }
+
+    @Inject(method = "same", at = @At("HEAD"), cancellable = true, require = 0)
+    private void erbium$ignoreUnboundConflict(KeyMapping other, CallbackInfoReturnable<Boolean> callback) {
+        ClientErbium client = ClientErbium.existing();
+        KeyMapping self = (KeyMapping) (Object) this;
+        if (client != null && ((client.hasVanillaOverride(self) && client.vanillaOverrideKey(self).equals(InputConstants.UNKNOWN))
+                || (client.hasVanillaOverride(other) && client.vanillaOverrideKey(other).equals(InputConstants.UNKNOWN)))) {
+            callback.setReturnValue(false);
+        }
+    }
+
     @Unique
     private boolean erbium$explicitContext;
 

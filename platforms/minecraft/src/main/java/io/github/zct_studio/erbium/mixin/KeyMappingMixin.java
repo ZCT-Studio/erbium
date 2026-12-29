@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 
 @Mixin(KeyMapping.class)
 public interface KeyMappingMixin {
+    @Accessor("key") com.mojang.blaze3d.platform.InputConstants.Key erbium$rawKey();
     @Accessor("ALL") static Map<String, KeyMapping> erbium$all() { throw new AssertionError(); }
     @Accessor("clickCount") int erbium$clickCount();
     @Accessor("clickCount") void erbium$clickCount(int value);

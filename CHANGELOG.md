@@ -5,6 +5,13 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ## [Unreleased / 未发布]
 
+## [1.5.2-rc.1] - 2026-12-29
+
+### Fixed / 修复
+
+- Fixed false conflicts in the vanilla Controls screen when a profile overrides a key saved in options.txt.
+<br> 修复档案改绑后，原版按键设置仍将 options.txt 中的旧键位标为冲突的问题。
+
 ## [1.5.2-beta.2] - 2026-12-28
 
 ### Fixed / 修复
