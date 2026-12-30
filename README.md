@@ -1,4 +1,4 @@
-# Erbium
+![Erbium Banner SVG](public/proprietary/erbium_banner.svg)
 
 Erbium is a keyboard and mouse binding manager and keybinding API for Minecraft Java Edition. It supports local bindings and optional shortcuts offered by servers.
 
