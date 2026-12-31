@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (c) 2026 ZCT Studio
+// Copyright (c) 2026-2027 ZCT Studio
 
 package io.github.zct_studio.erbium.client;
 
@@ -40,6 +40,13 @@ final class ErbiumAchievements {
         keys.add("key.keyboard.application");
         return Set.copyOf(keys);
     }
+
+    static final ErbiumAchievement NEW_YEAR_2027 = new ErbiumAchievement(
+        "new_year_2027", "achievement.new_year_2027.title", "achievement.new_year_2027.desc",
+        ErbiumAchievement.Category.LIMITED, ErbiumAchievement.Rarity.LEGENDARY,
+        ErbiumAchievement.DEFAULT_TITLE_COLOR, ErbiumAchievement.Icon.SPARKLE, null,
+        LocalDate.of(2027, 1, 1)
+    );
 
     static final ErbiumAchievement CHRISTMAS_2026 = new ErbiumAchievement(
         "christmas_2026",
@@ -213,6 +220,7 @@ final class ErbiumAchievements {
         CONTRIBUTOR,
         TESTER,
         CHRISTMAS_2026,
+        NEW_YEAR_2027,
         ANDROID_DEV,
         KEYBOARD_PEACE,
         ALL_THUMBS,
@@ -294,6 +302,7 @@ final class ErbiumAchievements {
             client.unlockAchievement(TESTER);
         }
         LocalDate today = LocalDate.now();
+        if (today.equals(NEW_YEAR_2027.limitedUntil())) client.unlockAchievement(NEW_YEAR_2027);
         if (today.getMonth() == Month.DECEMBER && today.getDayOfMonth() == 25) {
             client.unlockAchievement(CHRISTMAS_2026);
         }

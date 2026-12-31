@@ -84,7 +84,7 @@ val generateFmlMetadata = fmlDescriptor?.let { descriptor ->
         appendLine("modId=\"erbium\"")
         appendLine("version=\"${project.version}\"")
         appendLine("displayName=\"Erbium\"")
-        appendLine("displayURL=\"https://er.zct-studio.cn\"")
+        appendLine("displayURL=\"https://er-gl.zct-studio.cn\"")
         appendLine("logoFile=\"assets/erbium/proprietary/banner.png\"")
         appendLine("description=\"Make Minecraft adapt to your keyboard, not the other way around.\"")
         appendLine("authors=\"WJiangzhi\"")
@@ -116,6 +116,9 @@ val generateFmlMetadata = fmlDescriptor?.let { descriptor ->
 }
 
 tasks.processResources {
+    val releaseBuild = providers.gradleProperty("erbiumRelease").orNull == "true"
+    inputs.property("erbiumRelease", releaseBuild)
+    if (!releaseBuild) exclude("erbium.release")
     if (fabric) {
         from(rootProject.file("platforms/fabric-legacy/src/main/resources/fabric.mod.json"))
     } else {

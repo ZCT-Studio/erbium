@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (c) 2026 ZCT Studio
+// Copyright (c) 2026-2027 ZCT Studio
 
 package io.github.zct_studio.erbium.client;
 
@@ -54,6 +54,62 @@ final class ErbiumToast implements Toast {
     private final int[] themeSwatch;
     private final ProfileLibrary.Card profileCard;
     private final ErbiumAchievement.Sound sound;
+    record Action(Component text, Runnable onClick) {}
+    private static ErbiumToast interactive;
+    private static final Object INTERACTIVE_TOKEN = new Object();
+    private static boolean consumeRelease;
+    private List<Action> actions = List.of();
+    private String iconId;
+    private Runnable iconClick;
+    private float left, top;
+    private long drawnAt;
+    private boolean dismissed;
+
+    static void interactive(Minecraft mc, Component title, Component description, String iconId,
+                            Runnable iconClick, List<Action> actions) {
+        if (ClientGui.toasts(mc).getToast(ErbiumToast.class, INTERACTIVE_TOKEN) != null) return;
+        String buttons = String.join("   ", actions.stream().map(a -> a.text().getString()).toList());
+        var toast = new ErbiumToast(title, description, Component.literal(buttons),
+            ErbiumAchievement.DEFAULT_TITLE_COLOR, null, null, null);
+        toast.actions = List.copyOf(actions);
+        toast.token = INTERACTIVE_TOKEN;
+        toast.iconId = iconId;
+        toast.iconClick = iconClick;
+        show(mc, toast);
+    }
+
+    static boolean handleClick(Minecraft mc, String key, int action, double rawX, double rawY) {
+        if (!key.equals("key.mouse.left")) return false;
+        if (action == com.mojang.blaze3d.platform.InputConstants.RELEASE) {
+            boolean consumed = consumeRelease;
+            consumeRelease = false;
+            return consumed;
+        }
+        ErbiumToast toast = interactive;
+        if (action != com.mojang.blaze3d.platform.InputConstants.PRESS || toast == null || toast.dismissed || ClientGui.screen(mc) == null
+                || System.nanoTime() - toast.drawnAt > 250_000_000L) return false;
+        var window = mc.getWindow();
+        double x = rawX * window.getGuiScaledWidth() / window.getScreenWidth() - toast.left;
+        double y = rawY * window.getGuiScaledHeight() / window.getScreenHeight() - toast.top;
+        if (x < 0 || x >= toast.width() || y < 0 || y >= HEIGHT) return false;
+        consumeRelease = true;
+        Runnable callback = null;
+        if (x >= 9 && x < 9 + ICON_SIZE && y >= 8 && y < 8 + ICON_SIZE) callback = toast.iconClick;
+        if (y >= 20 && y < 31) {
+            int offset = TEXT_X;
+            for (Action button : toast.actions) {
+                int end = offset + mc.font.width(button.text());
+                if (x >= offset && x < end) callback = button.onClick();
+                offset = end + mc.font.width("   ");
+            }
+        }
+        if (callback != null) {
+            toast.dismissed = true;
+            interactive = null;
+            callback.run();
+        }
+        return true;
+    }
 
 //? if mc >= 1.21.2
     private static final List<ErbiumToast> ACTIVE_TOASTS = new java.util.ArrayList<>();
@@ -291,7 +347,8 @@ final class ErbiumToast implements Toast {
 
     private Toast.Visibility visibility(long fullyVisibleForMs, double multiplier) {
         visibleMs = fullyVisibleForMs;
-        return visibleMs - refreshedAtMs >= DISPLAY_TIME_MS * multiplier ? Toast.Visibility.HIDE : Toast.Visibility.SHOW;
+        long duration = actions.isEmpty() ? DISPLAY_TIME_MS : 20000L;
+        return dismissed || visibleMs - refreshedAtMs >= duration * multiplier ? Toast.Visibility.HIDE : Toast.Visibility.SHOW;
     }
 
 //? if mc >= 26.4
@@ -416,7 +473,18 @@ final class ErbiumToast implements Toast {
         int iconX = 9;
         int iconY = (h - ICON_SIZE) / 2;
         if (iconClient != null) iconClient.icons().refresh();
-        if (achievementIcon != null) {
+        if (!actions.isEmpty()) {
+//? if mc >= 1.21.6
+            left = g.pose().m20();
+            top = g.pose().m21();
+//? else
+//?~             left = g.pose().last().pose().m30();
+//?~             top = g.pose().last().pose().m31();
+//? end
+            drawnAt = System.nanoTime();
+            interactive = this;
+            if (iconClient != null) iconClient.icons().drawGlyph(g, iconId, iconX, iconY, symbol -> accent);
+        } else if (achievementIcon != null) {
             drawAchievementIcon(g, achievementIcon, iconX, iconY, false);
         } else if (themeSwatch != null) {
             drawThemeSwatchIcon(g, themeSwatch, iconX, iconY);
@@ -443,11 +511,11 @@ final class ErbiumToast implements Toast {
 //? if mc >= 26
         g.text(font, layout.header(), TEXT_X, 3, accent, shadow);
         g.text(font, layout.title(), TEXT_X, 12, resolvedTitleColor, shadow);
-        g.text(font, layout.description(), TEXT_X, 21, descColor, shadow);
+        g.text(font, layout.description(), TEXT_X, 21, actions.isEmpty() ? descColor : accent, shadow);
 //? else
 //?~         g.drawString(font, layout.header(), TEXT_X, 3, accent, shadow);
 //?~         g.drawString(font, layout.title(), TEXT_X, 12, resolvedTitleColor, shadow);
-//?~         g.drawString(font, layout.description(), TEXT_X, 21, descColor, shadow);
+//?~         g.drawString(font, layout.description(), TEXT_X, 21, actions.isEmpty() ? descColor : accent, shadow);
 //? end
     }
 

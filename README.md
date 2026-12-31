@@ -7,7 +7,7 @@ Erbium is a keyboard and mouse binding manager and keybinding API for Minecraft 
 | Project | Website / Downloads | Repository | License |
 | --- | --- | --- | --- |
 | **Erbium** (this repo) | [CurseForge](https://www.curseforge.com/minecraft/mc-mods/erbium-ukm) | [ZCT-Studio/erbium](https://github.com/ZCT-Studio/erbium) | MPL-2.0 |
-| **Erbium-Web** | [er.zct-studio.cn](https://er.zct-studio.cn) | [ZCT-Studio/erbium-web](https://github.com/ZCT-Studio/erbium-web) | Source-Available · All Rights Reserved |
+| **Erbium-Web** | [er-gl.zct-studio.cn](https://er-gl.zct-studio.cn) | [ZCT-Studio/erbium-web](https://github.com/ZCT-Studio/erbium-web) | Source-Available · All Rights Reserved |
 | **Erbium-Wiki** | [wiki.er.zct-studio.cn](https://wiki.er.zct-studio.cn) | [ZCT-Studio/erbium-wiki](https://github.com/ZCT-Studio/erbium-wiki) | CC-BY-SA 4.0 |
 | **Erbium-Studio** | [studio.er.zct-studio.cn](https://studio.er.zct-studio.cn) | [ZCT-Studio/erbium-studio](https://github.com/ZCT-Studio/erbium-studio) | GNU AGPL-3.0 |
 

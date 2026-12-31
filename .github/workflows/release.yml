@@ -110,6 +110,7 @@ jobs:
         env:
           GAMES: ${{ matrix.games }}
           LOADERS: ${{ matrix.loaders }}
+          ORG_GRADLE_PROJECT_erbiumRelease: ${{ needs.plan.outputs.should_release }}
         run: ./.github/scripts/build_target.ps1 -Games $env:GAMES -Loaders $env:LOADERS
       - uses: actions/upload-artifact@v6
         with:

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (c) 2026 ZCT Studio
+// Copyright (c) 2026-2027 ZCT Studio
 
 package io.github.zct_studio.erbium.client;
 
@@ -503,6 +503,7 @@ public final class ClientErbium {
     }
 
     public boolean mouseInput(String key, int action, EnumSet<Modifier> input, double x, double y) {
+        if (ErbiumToast.handleClick(minecraft, key, action, x, y)) return true;
         return input(key, action, input, x, y);
     }
 
@@ -1553,7 +1554,13 @@ public final class ClientErbium {
         }
     }
 
+    private boolean updateChecked;
+
     public void tick() {
+        if (!updateChecked && currentScreen() instanceof TitleScreen) {
+            updateChecked = true;
+            UpdateCheck.start(minecraft);
+        }
         if (pendingWheelRelease != null) {
             Runnable release = pendingWheelRelease;
             pendingWheelRelease = null;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (c) 2026 ZCT Studio
+// Copyright (c) 2026-2027 ZCT Studio
 
 package io.github.zct_studio.erbium.client;
 
@@ -109,7 +109,7 @@ final class ErbiumScreen extends Screen {
 
     static String modVersion() { return VERSION; }
     private static final String AUTHORS = "WJiangzhi";
-    private static final String WEBSITE_URL = "https://er.zct-studio.cn";
+    private static final String WEBSITE_URL = "https://er-gl.zct-studio.cn";
     private static final String WIKI_URL = "https://wiki.er.zct-studio.cn";
     private static final String GITHUB_URL = "https://github.com/ZCT-Studio/erbium";
     private static final String SODIUM_GITHUB_URL = "https://github.com/CaffeineMC/sodium";
@@ -132,6 +132,10 @@ final class ErbiumScreen extends Screen {
     }
 
     private static final SourceBadge LOADER_BADGE = detectLoaderBadge();
+
+    static String loaderId() {
+        return LOADER_BADGE.name().toLowerCase(Locale.ROOT);
+    }
 
     private static SourceBadge detectLoaderBadge() {
         if (isClassPresent("net.neoforged.fml.ModList") || isClassPresent("net.neoforged.neoforge.common.NeoForge"))
@@ -1711,7 +1715,7 @@ final class ErbiumScreen extends Screen {
         visualKeyboardButton = addRenderableWidget(new KeyboardButton(width - 112 - offset));
         setThemedTooltip(visualKeyboardButton, label("visual_keyboard"));
         String version = VERSION.startsWith("v") || VERSION.startsWith("V") ? VERSION.substring(1) : VERSION;
-        versionText = fitText(Component.literal(version), Math.max(1, sidebar - TITLE_X - 4));
+        versionText = fitText(Component.literal(version), Math.max(1, sidebar - TITLE_X - 15));
         int aboutX = sidebar - 17;
         int titleWidth = Math.max(1, aboutX - TITLE_X - 2);
         Component title = Component.literal("Erbium");
@@ -1747,6 +1751,16 @@ final class ErbiumScreen extends Screen {
 //? else
 //?~                     g.drawString(font, versionText, TITLE_X, VERSION_Y, MUTED, TEXT_SHADOW);
 //? end
+                    if (UpdateCheck.available()) {
+                        int xStar = updateStarX();
+                        int yStar = VERSION_Y - 2;
+                        double pulse = (1 + Math.sin(System.nanoTime() / 250_000_000.0)) / 2;
+                        int glow = (int) (40 + pulse * 100) << 24 | 0xffcf44;
+                        g.fill(xStar - 1, yStar + 2, xStar + 7, yStar + 3, glow);
+                        g.fill(xStar + 2, yStar - 1, xStar + 3, yStar + 7, glow);
+                        drawPixelStar(g, xStar, yStar, pulse > 0.7 ? 0xfffff4ac : 0xffffcb42);
+                        if (pulse > 0.5) g.fill(xStar + 6, yStar, xStar + 7, yStar + 1, 0xffffffff);
+                    }
                 }
             }
         });
@@ -2638,7 +2652,11 @@ final class ErbiumScreen extends Screen {
     }
 
     private void openUrl(String url) {
-        if (url == null || (!url.startsWith("https://") && !url.startsWith("http://"))) return;
+        if (!openExternalUrl(url)) showError(Component.literal(url));
+    }
+
+    static boolean openExternalUrl(String url) {
+        if (url == null || (!url.startsWith("https://") && !url.startsWith("http://"))) return false;
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         String[] cmd = os.startsWith("windows") ? new String[] { "explorer.exe", url }
             : os.startsWith("mac") ? new String[] { "open", url }
@@ -2648,8 +2666,9 @@ final class ErbiumScreen extends Screen {
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                 .redirectError(ProcessBuilder.Redirect.DISCARD)
                 .start();
+            return true;
         } catch (IOException | SecurityException e) {
-            showError(Component.literal(url));
+            return false;
         }
     }
 
@@ -5838,12 +5857,23 @@ final class ErbiumScreen extends Screen {
 //?~     }
 //? end
 
+    private int updateStarX() {
+        return TITLE_X + font.width(versionText) + 4;
+    }
+
     private boolean debugClick(double mouseX, double mouseY, int button, boolean titleModifiers) {
         if (serverReview || !"key.mouse.left".equals(InputConstants.Type.MOUSE.getOrCreate(button).getName())) {
             debugClicks = titleDebugClicks = 0;
             return false;
         }
         long now = System.nanoTime();
+        if (UpdateCheck.available() && !versionText.isBlank() && mouseX >= TITLE_X - 1
+                && mouseX < updateStarX() + 8 && mouseY >= VERSION_Y - 4
+                && mouseY < VERSION_Y + font.lineHeight + 2) {
+            debugClicks = 0;
+            UpdateCheck.reopen();
+            return true;
+        }
         if (titleModifiers && settingsButton.isMouseOver(mouseX, mouseY)) {
             debugClicks = 0;
             if (titleDebugClicks == 0 || now - titleDebugClickStart > TimeUnit.SECONDS.toNanos(10)) {
