@@ -5,6 +5,13 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ## [Unreleased / 未发布]
 
+### Fixed / 修复
+
+- Fixed custom binding names being cleared when assigning a shortcut after naming an unbound action. [Issue#104]
+<br> 修复未绑定的自定义按键先填写名称再绑定快捷键时名称被清空的问题。
+
+[Issue#104]: https://github.com/ZCT-Studio/erbium/issues/104
+
 ## [1.5.2+2027] - 2026-12-31
 
 ### Added / 新增

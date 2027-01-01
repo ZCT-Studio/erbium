@@ -5306,7 +5306,9 @@ final class ErbiumScreen extends Screen {
     private void startCapture(ClientErbium.Row row, boolean output) {
         if (row.isReadOnly()) return;
         setFocused(null);
-        commitDrafts();
+        if (!commitDrafts()) return;
+        // Capture must use the saved name and expression, even after an earlier autosave.
+        if (rowsDirty) rebuild();
         recording = row.ref();
         nativeCapture = client.nativeOnly(row.vanilla());
         redirectTarget = output;
