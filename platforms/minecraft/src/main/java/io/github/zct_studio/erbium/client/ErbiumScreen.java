@@ -128,8 +128,7 @@ final class ErbiumScreen extends Screen {
         ERBIUM("Erbium API"),
         AMECS("Amecs"),
         BALM("Balm"),
-        JEI("JEI"),
-        ONECONFIG("OneConfig");
+        JEI("JEI");
 
         private final String label;
 
@@ -138,6 +137,7 @@ final class ErbiumScreen extends Screen {
     }
 
     private static final SourceBadge LOADER_BADGE = detectLoaderBadge();
+    private static final boolean BALM_INSTALLED = CompatVersions.installed("balm") != null;
 
     static String loaderId() {
         return LOADER_BADGE.name().toLowerCase(Locale.ROOT);
@@ -360,24 +360,7 @@ final class ErbiumScreen extends Screen {
                 rightCursor = right - 22;
             } else if (section.external()) {
                 int iconHitLeft = right - 20;
-                boolean iconHovered = mouseX >= iconHitLeft && mouseX < right && mouseY >= top && mouseY < top + 20;
-                if ("Erbium".equals(section.externalProvider())) {
-                    drawBuiltinIcon(g, "erbium:erbium", right - 18, top + 2);
-                } else if ("REI".equals(section.externalProvider())) {
-                    drawBuiltinIcon(g, "erbium:rei", right - 18, top + 2);
-                } else if ("MaFgLib".equals(section.externalProvider())) {
-                    drawBuiltinIcon(g, "erbium:mafglib", right - 18, top + 2);
-                } else if ("libIPN".equals(section.externalProvider())) {
-                    drawBuiltinIcon(g, "erbium:libipn", right - 18, top + 2);
-                } else if (EmiKeys.providerName().equals(section.externalProvider())) {
-                    drawBuiltinIcon(g, EmiKeys.isUnofficial() ? "erbium:emi_unofficial" : "erbium:emi", right - 18, top + 2);
-                } else if ("OneConfig".equals(section.externalProvider())) {
-                    drawSourceBadgeIcon(g, right - 18, top + 2, SourceBadge.ONECONFIG);
-                } else if ("MaLiLib".equals(section.externalProvider())) {
-                    drawBuiltinIcon(g, "erbium:malilib", right - 18, top + 2);
-                } else {
-                    drawShareIcon(g, right - 18, top + 2, iconHovered ? INK : selected ? ACCENT : MUTED);
-                }
+                drawExternalIcon(g, section.externalProvider(), right - 18, top + 2);
                 if (section.configLink()) addCategoryIconHint(section, iconHitLeft, top);
                 rightCursor = right - 22;
             } else if (section.badge() != null) {
@@ -4209,7 +4192,7 @@ final class ErbiumScreen extends Screen {
     private boolean isBalmBinding(ClientErbium.Row row) {
         if (row.vanilla() instanceof ExplicitKeyContext tracked && tracked.erbium$registeredByBalm()) return true;
         // Crafting Tweaks registers through Kuma, which is bundled with Balm.
-        return client.isKumaBinding(row) && client.icons().modLogo("balm.png") != null;
+        return client.isKumaBinding(row) && BALM_INSTALLED;
     }
 
     private SourceBadge sourceBadgeFor(ClientErbium.Row row) {
@@ -4229,6 +4212,41 @@ final class ErbiumScreen extends Screen {
     }
 
 //? if mc >= 26
+    private void drawExternalIcon(GuiGraphicsExtractor g, String provider, int x, int y) {
+//? else
+//?~     private void drawExternalIcon(GuiGraphics g, String provider, int x, int y) {
+//? end
+        if ("Erbium".equals(provider)) {
+            drawBuiltinIcon(g, "erbium:erbium", x, y);
+            return;
+        }
+        // Pick the registration library, never the mod named by the category.
+        String modId = switch (provider) {
+            case "REI" -> "roughlyenoughitems";
+            case "MaLiLib" -> "malilib";
+            case "MaFgLib" -> "mafglib";
+            case "libIPN" -> "libipn";
+            case "OneConfig" -> "oneconfig";
+            default -> EmiKeys.providerName().equals(provider) ? "emi" : null;
+        };
+        if (modId == null) {
+            drawShareIcon(g, x, y, MUTED);
+            return;
+        }
+        var logo = client.icons().modLogo(modId);
+        if (logo != null) {
+            ErbiumIcons.draw(g, logo, ACTIVE_THEME, x, y, 16);
+            return;
+        }
+        String fallback = switch (modId) {
+            case "roughlyenoughitems" -> "rei";
+            case "emi" -> EmiKeys.isUnofficial() ? "emi_unofficial" : "emi";
+            default -> modId;
+        };
+        drawBuiltinIcon(g, "erbium:" + fallback, x, y);
+    }
+
+//? if mc >= 26
     private void drawSourceBadgeIcon(GuiGraphicsExtractor g, int x, int y, SourceBadge badge) {
 //? else
 //?~     private void drawSourceBadgeIcon(GuiGraphics g, int x, int y, SourceBadge badge) {
@@ -4241,15 +4259,11 @@ final class ErbiumScreen extends Screen {
             case QUILT -> drawBuiltinIcon(g, "erbium:quilt", x, y);
             case ERBIUM -> drawBuiltinIcon(g, "erbium:erbium_api", x, y);
             case AMECS, BALM, JEI -> {
-                var logo = client.icons().modLogo(switch (badge) {
-                    case AMECS -> "assets/amecs/logo.png";
-                    case BALM -> "balm.png";
-                    default -> "jei-icon.png";
-                });
+                String id = badge.name().toLowerCase(Locale.ROOT);
+                var logo = client.icons().modLogo(id);
                 if (logo != null) ErbiumIcons.draw(g, logo, ACTIVE_THEME, x, y, 16);
                 else drawBuiltinIcon(g, "erbium:" + loaderId(), x, y);
             }
-            case ONECONFIG -> drawBuiltinIcon(g, "erbium:oneconfig", x, y);
         }
     }
 
@@ -9565,23 +9579,7 @@ final class ErbiumScreen extends Screen {
                 return true;
             }
             if (sec.external()) {
-                if ("Erbium".equals(sec.externalProvider())) {
-                    drawBuiltinIcon(g, "erbium:erbium", x, y);
-                } else if ("REI".equals(sec.externalProvider())) {
-                    drawBuiltinIcon(g, "erbium:rei", x, y);
-                } else if ("MaFgLib".equals(sec.externalProvider())) {
-                    drawBuiltinIcon(g, "erbium:mafglib", x, y);
-                } else if ("libIPN".equals(sec.externalProvider())) {
-                    drawBuiltinIcon(g, "erbium:libipn", x, y);
-                } else if (EmiKeys.providerName().equals(sec.externalProvider())) {
-                    drawBuiltinIcon(g, EmiKeys.isUnofficial() ? "erbium:emi_unofficial" : "erbium:emi", x, y);
-                } else if ("OneConfig".equals(sec.externalProvider())) {
-                    drawSourceBadgeIcon(g, x, y, SourceBadge.ONECONFIG);
-                } else if ("MaLiLib".equals(sec.externalProvider())) {
-                    drawBuiltinIcon(g, "erbium:malilib", x, y);
-                } else {
-                    drawShareIcon(g, x, y, ACCENT);
-                }
+                drawExternalIcon(g, sec.externalProvider(), x, y);
                 return true;
             }
             if (sec.badge() != null) {

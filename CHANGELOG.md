@@ -7,6 +7,9 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ### Changed / 变更
 
+- Category headers use the icon declared by the mod that registers or manages the bindings. For example, Crafting Tweaks bindings managed by Balm show the Balm icon.
+<br> 折叠栏优先显示注册或管理按键的模组图标。例如，Balm 管理的 Crafting Tweaks 按键会显示 Balm 图标。
+
 - Disabled the advanced settings buttons for Balm and OneConfig bindings. Third-party links now name the category they open. With Amecs installed, native handoff prompts and category headers show Amecs as the input handler.
 <br> Balm 和 OneConfig 按键的高级设置按钮改为灰色禁用状态。第三方跳转提示显示分类名。安装 Amecs 后，原生接管提示和已切换的分类标题会显示 Amecs。
 

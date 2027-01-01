@@ -111,11 +111,11 @@ final class ErbiumIcons {
 
     private final Map<String, Icon> modLogos = new java.util.HashMap<>();
 
-    Icon modLogo(String path) {
-        if (modLogos.containsKey(path)) return modLogos.get(path);
+    Icon modLogo(String modId) {
+        if (modLogos.containsKey(modId)) return modLogos.get(modId);
         Icon icon = null;
-        // Sample installed mod artwork once. The resulting grid uses solid pixels and transparent gaps.
-        try (InputStream input = ErbiumIcons.class.getClassLoader().getResourceAsStream(path)) {
+        // Resolve the artwork within its own mod. Different mods can both declare "icon.png".
+        try (InputStream input = openModLogo(modId)) {
             if (input != null) {
                 BufferedImage source = ImageIO.read(input);
                 if (source != null) {
@@ -127,14 +127,53 @@ final class ErbiumIcons {
                             if ((color >>> 24) >= 128) image.setRGB(x, y, color | 0xff000000);
                         }
                     }
-                    icon = new ModLogo("erbium:mod_logo/" + path, image);
+                    icon = new ModLogo("erbium:mod_logo/" + modId, image);
                 }
             }
-        } catch (IOException | RuntimeException failure) {
-            ErbiumLog.warn("Could not load mod logo " + path, failure);
+        } catch (IOException | ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            ErbiumLog.warn("Could not load mod logo " + modId, failure);
         }
-        modLogos.put(path, icon);
+        modLogos.put(modId, icon);
         return icon;
+    }
+
+    private static InputStream openModLogo(String modId) throws IOException, ReflectiveOperationException {
+        //? if loader == fabric
+        var container = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer(modId);
+        if (container.isEmpty()) return null;
+        var mod = container.get();
+        var path = mod.getMetadata().getIconPath(16).flatMap(mod::findPath);
+        return path.isPresent() ? java.nio.file.Files.newInputStream(path.get()) : null;
+        //? else
+//?~         //? if loader == neoforge
+//?~         String root = "net.neoforged.";
+//?~         String spi = root + "neoforgespi.";
+//?~         //? else
+//?~ //?~         String root = "net.minecraftforge.";
+//?~ //?~         String spi = root + "forgespi.";
+//?~         //? end
+//?~         Class<?> listType = Class.forName(root + "fml.ModList");
+//?~         Object list = listType.getMethod("get").invoke(null);
+//?~         Class<?> infoType = Class.forName(spi + "language.IModInfo");
+//?~         for (Object info : (List<?>) listType.getMethod("getMods").invoke(list)) {
+//?~             if (!modId.equals(infoType.getMethod("getModId").invoke(info))) continue;
+//?~             var logo = (java.util.Optional<?>) infoType.getMethod("getLogoFile").invoke(info);
+//?~             if (logo.isEmpty()) return null;
+//?~             String name = (String) logo.get();
+//?~             Object owner = infoType.getMethod("getOwningFile").invoke(info);
+//?~             Object file = Class.forName(spi + "language.IModFileInfo").getMethod("getFile").invoke(owner);
+//?~             Class<?> fileType = Class.forName(spi + "locating.IModFile");
+//?~             try {
+//?~                 var path = (java.nio.file.Path) fileType.getMethod("findResource", String[].class)
+//?~                     .invoke(file, (Object) new String[]{name});
+//?~                 return java.nio.file.Files.isRegularFile(path) ? java.nio.file.Files.newInputStream(path) : null;
+//?~             } catch (NoSuchMethodException newerNeoForge) {
+//?~                 Object contents = fileType.getMethod("getContents").invoke(file);
+//?~                 return (InputStream) contents.getClass().getMethod("openFile", String.class).invoke(contents, name);
+//?~             }
+//?~         }
+//?~         return null;
+        //? end
     }
 
     private record PngIcon(String id, String namespace, int width, int height, Object textureId) implements Icon {
