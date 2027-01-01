@@ -13,6 +13,7 @@ import io.github.zct_studio.erbium.compats.Compats;
 import io.github.zct_studio.erbium.compats.emi.EmiKeys;
 import io.github.zct_studio.erbium.compats.jech.JechSearch;
 import io.github.zct_studio.erbium.compats.malilib.MaLiLibKeys;
+import io.github.zct_studio.erbium.compats.amecs.AmecsKeys;
 import io.github.zct_studio.erbium.compats.oneconfig.OneConfigCompat;
 import io.github.zct_studio.erbium.compats.rei.ReiKeys;
 import io.github.zct_studio.erbium.compats.ipn.IpnKeys;
@@ -175,6 +176,11 @@ final class ErbiumScreen extends Screen {
                            SourceBadge badge, boolean collapsed, List<String> remoteKeys,
                            String nativeId, boolean disconnected, boolean configLink) {
         boolean remote() { return !remoteKeys.isEmpty(); }
+        boolean thirdPartyLink() { return configLink && !"Erbium".equals(externalProvider); }
+        SourceBadge nativeBadge() {
+            return nativeId != null && AmecsKeys.handlesNativeInput() ? SourceBadge.AMECS : badge;
+        }
+        SourceBadge displayedBadge() { return disconnected ? nativeBadge() : badge; }
         String id() { return (remote() ? remoteCategoryPrefix(rows.get(0)) : "local:") + title; }
         Section(String title, List<ClientErbium.Row> rows, int top) {
             this(title, rows, top, null, null, false, List.of(), null, false, false);
@@ -375,14 +381,14 @@ final class ErbiumScreen extends Screen {
                 if (section.configLink()) addCategoryIconHint(section, iconHitLeft, top);
                 rightCursor = right - 22;
             } else if (section.badge() != null) {
-                drawSourceBadgeIcon(g, right - 18, top + 2, section.badge());
+                drawSourceBadgeIcon(g, right - 18, top + 2, section.displayedBadge());
                 if (section.nativeId() != null || section.configLink()) addCategoryIconHint(section, right - 20, top);
                 rightCursor = right - 22;
             }
 
             String providerText = section.remote() ? "Erbium SAPI"
                 : section.externalProvider() != null ? section.externalProvider()
-                : section.badge() != null ? section.badge().label() : null;
+                : section.badge() != null ? section.displayedBadge().label() : null;
             if (providerText != null) {
                 int maxProvider = Math.max(8, rightCursor - (left + 12));
                 Component providerComp = section.disconnected()
@@ -1929,16 +1935,14 @@ final class ErbiumScreen extends Screen {
             return label(enabled ? "server_group_disable" : "server_group_enable");
         }
         if (section.nativeId() != null) {
-            String provider = section.badge().label();
+            String provider = section.nativeBadge().label();
             return label("compat.switch", section.disconnected() ? provider : "Erbium",
                 section.disconnected() ? "Erbium" : provider);
         }
         String provider = section.externalProvider();
         if (ClientErbium.PROFILE_SHORTCUT_CATEGORY.equals(section.title())) return label("profiles.open_hint");
         if ("Erbium".equals(provider)) return label("settings.open_hint");
-        if ("OneConfig".equals(provider)) return label("oneconfig.open_hint");
-        if ("libIPN".equals(provider) && ModMenuConfig.hasScreen("inventoryprofilesnext")) return label("ipn.open_config");
-        return label("external_open_hint");
+        return label("external_open_hint", section.title());
     }
 
     private static boolean hasConfigLink(String modName, String provider, SourceBadge badge) {
@@ -1992,7 +1996,8 @@ final class ErbiumScreen extends Screen {
 
     private void addCategoryIconHint(Section section, int x, int y) {
         clippedTexts.add(new ClippedText(clipArea, x, y, 20, 20,
-            List.of(label("category.icon_action"), categoryIconResult(section))));
+            List.of(label(section.thirdPartyLink() ? "category.external_action" : "category.icon_action"),
+                categoryIconResult(section))));
     }
 
     private boolean toggleNativeCategory(Section section) {
@@ -2002,7 +2007,7 @@ final class ErbiumScreen extends Screen {
         if (section.disconnected()) {
             update(() -> client.setNativeCategory(section.nativeId(), false));
         } else {
-            Component warning = label("compat.warning", section.badge().label());
+            Component warning = label("compat.warning", section.nativeBadge().label());
             if (LOADER_BADGE == SourceBadge.FORGE || LOADER_BADGE == SourceBadge.NEOFORGE) {
                 warning = warning.copy().append(" ").append(label("compat.modifiers", LOADER_BADGE.label()));
             }
@@ -4201,6 +4206,12 @@ final class ErbiumScreen extends Screen {
         client.icons().drawGlyph(g, "erbium:share", x, y, symbol -> color);
     }
 
+    private boolean isBalmBinding(ClientErbium.Row row) {
+        if (row.vanilla() instanceof ExplicitKeyContext tracked && tracked.erbium$registeredByBalm()) return true;
+        // Crafting Tweaks registers through Kuma, which is bundled with Balm.
+        return client.isKumaBinding(row) && client.icons().modLogo("balm.png") != null;
+    }
+
     private SourceBadge sourceBadgeFor(ClientErbium.Row row) {
         if (row.ref().startsWith("external:")) return SourceBadge.ERBIUM;
         if (row.vanilla() != null) {
@@ -4210,12 +4221,8 @@ final class ErbiumScreen extends Screen {
                     || category.equals("key.categories.jei") || row.vanilla().getClass().getName().startsWith("mezz.jei.")) {
                 return SourceBadge.JEI;
             }
-            if (row.vanilla() instanceof ExplicitKeyContext tracked && tracked.erbium$registeredByBalm()) {
-                return SourceBadge.BALM;
-            }
         }
-        // Crafting Tweaks registers through Kuma, which is bundled with Balm.
-        if (client.isKumaBinding(row) && client.icons().modLogo("balm.png") != null) return SourceBadge.BALM;
+        if (isBalmBinding(row)) return SourceBadge.BALM;
         if (isMinecraftBinding(row)) return SourceBadge.MINECRAFT;
         if (row.vanilla() != null || row.kuma() != null) return LOADER_BADGE;
         return null;
@@ -4767,24 +4774,17 @@ final class ErbiumScreen extends Screen {
         paneWidgets.add(delBtn);
     }
 
-    private void addNativeBadge(int x, int y, boolean oneConfig) {
-        var badge = new ThemedButton(x, y, 22, 20, Component.empty(), ignored -> {
-            if (oneConfig && commitDrafts()) {
-                cancelCapture();
-                OneConfigCompat.openScreen();
-            }
-        }, s -> s.get()) {
+    private void addNativeBadge(int x, int y) {
+        var badge = new ThemedButton(x, y, 22, 20, Component.empty(), ignored -> {}, s -> s.get()) {
 //? if mc >= 26
             @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float delta) {
 //? else
 //?~             @Override protected void drawThemedContents(GuiGraphics g, int mx, int my, float delta) {
 //? end
-                if (oneConfig) drawSourceBadgeIcon(g, getX() + 3, getY() + 2, SourceBadge.ONECONFIG);
-                else drawDisconnected(g, getX() + 3, getY() + 2);
+                drawDisconnected(g, getX() + 3, getY() + 2);
             }
         };
-        badge.active = oneConfig && OneConfigCompat.hasScreen();
-        if (badge.active) setThemedTooltip(badge, label("oneconfig.open_hint"));
+        badge.active = false;
         addWidget(badge);
         paneWidgets.add(badge);
     }
@@ -4930,8 +4930,13 @@ final class ErbiumScreen extends Screen {
         int keyW = standardKeyWidth(left, right, 0);
         var keyBtn = bindingButton(row, advX - 4 - keyW, y, keyW);
         if (row.isReadOnly()) keyBtn.active = false;
-        if (client.nativeOnly(row.vanilla())) addNativeBadge(advX, y, client.isOneConfig(row.vanilla()));
-        else addBindingOptionsButton(row, advX, y, hasOptions);
+        if (client.isOneConfig(row.vanilla()) || isBalmBinding(row)) {
+            addBindingOptionsButton(row, advX, y, false);
+        } else if (client.nativeOnly(row.vanilla())) {
+            addNativeBadge(advX, y);
+        } else {
+            addBindingOptionsButton(row, advX, y, hasOptions);
+        }
         if (client.differsFromDefaults(row)) {
             addRowReset(row, right - 16, y);
         }
@@ -4981,7 +4986,7 @@ final class ErbiumScreen extends Screen {
         );
         var adv = new AdvancedSettingsButton(advX, y, modified,
             subConflicts.getOrDefault(row.ref(), BindingConflict.NONE),
-            () -> openPopup(row.ref()),
+            canConfigure ? () -> openPopup(row.ref()) : null,
             canConfigure ? direction -> cycleTrigger(row, direction) : null);
         adv.active = canConfigure && row.shortcut() != null;
         Component modeLabel = row.gesture() == Gesture.WHEEL_DEFAULT
@@ -6574,7 +6579,8 @@ final class ErbiumScreen extends Screen {
         commitDrafts();
         cancelCapture();
         var row = allRows.stream().filter(r -> r.ref().equals(ref)).findFirst().orElse(null);
-        if (row == null || client.nativeOnly(row.vanilla()) || row.shortcut() == null) return;
+        if (row == null || client.nativeOnly(row.vanilla()) || row.shortcut() == null
+                || client.isOneConfig(row.vanilla()) || isBalmBinding(row)) return;
         popupRef = ref;
         triggerDropdownOpen = false;
         unifiedConflictPage = 0;
@@ -9579,7 +9585,7 @@ final class ErbiumScreen extends Screen {
                 return true;
             }
             if (sec.badge() != null) {
-                drawSourceBadgeIcon(g, x, y, sec.badge());
+                drawSourceBadgeIcon(g, x, y, sec.displayedBadge());
                 return true;
             }
         }

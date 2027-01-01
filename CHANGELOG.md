@@ -7,6 +7,9 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ### Changed / 变更
 
+- Disabled the advanced settings buttons for Balm and OneConfig bindings. Third-party links now name the category they open. With Amecs installed, native handoff prompts and category headers show Amecs as the input handler.
+<br> Balm 和 OneConfig 按键的高级设置按钮改为灰色禁用状态。第三方跳转提示显示分类名。安装 Amecs 后，原生接管提示和已切换的分类标题会显示 Amecs。
+
 - OneConfig categories now use the same collapsible sections and configuration links as MaLiLib. OneConfig can edit Minecraft controls only for categories handed back to native handling.
 <br> OneConfig 分类采用与 MaLiLib 相同的折叠和配置跳转方式。由 Erbium 接管的分类在 OneConfig 中不可修改，切回原生接管后可再次编辑。
 

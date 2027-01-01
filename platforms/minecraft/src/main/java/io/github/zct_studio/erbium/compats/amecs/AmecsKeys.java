@@ -15,6 +15,11 @@ import net.minecraft.client.KeyMapping;
 public final class AmecsKeys {
     private record Bridge(Method current, Method defaults, Method control, Method alt, Method shift) {}
     private static final Bridge BRIDGE = detect();
+    private static boolean matcherRegistered;
+
+    public static boolean handlesNativeInput() {
+        return matcherRegistered;
+    }
 
     private AmecsKeys() {}
 
@@ -44,6 +49,7 @@ public final class AmecsKeys {
             Object event = matchers.getField("IS_ACTIVE").get(null);
             Class.forName("net.fabricmc.fabric.api.event.Event").getMethod("register", Object.class)
                 .invoke(event, listener);
+            matcherRegistered = true;
         } catch (ClassNotFoundException absent) {
             // Amecs and its matcher API are optional.
         } catch (ReflectiveOperationException | LinkageError failure) {
