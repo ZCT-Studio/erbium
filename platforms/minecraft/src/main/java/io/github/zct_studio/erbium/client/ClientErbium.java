@@ -1695,7 +1695,10 @@ public final class ClientErbium {
     }
 
     public Shortcut effectiveVanillaShortcut(KeyMapping mapping) {
-        if (oneConfig.owns(mapping) && oneConfig.manages(mapping)) return oneConfig.shortcut(mapping);
+        if (oneConfig.hasNativeBridge(mapping)) {
+            Shortcut fallback = oneConfig.manages(mapping) ? oneConfig.shortcut(mapping) : mappingShortcut(mapping, false);
+            return oneConfig.combo(mapping, false, fallback);
+        }
         if (nativeOnly(mapping)) return mappingShortcut(mapping, false);
         return KumaKeys.isManaged(mapping) ? KumaKeys.shortcut(mapping, false)
             : liveShortcut("minecraft:" + mapping.getName(), mappingShortcut(mapping, false));
@@ -1988,7 +1991,7 @@ public final class ClientErbium {
         }
         if (nativeOnly(mapping)) {
             return new Row(id, Component.translatable(mapping.getName()).getString(), categoryLabel,
-                effectiveVanillaShortcut(mapping), mappingShortcut(mapping, true), null, mapping, Gesture.SINGLE, Gesture.SINGLE);
+                effectiveVanillaShortcut(mapping), oneConfig.combo(mapping, true, defaults), null, mapping, Gesture.SINGLE, Gesture.SINGLE);
         }
         var shortcut = kumaManaged ? current : shortcut(id, current);
         return new Row(id, Component.translatable(mapping.getName()).getString(), categoryLabel,
@@ -2747,6 +2750,11 @@ public final class ClientErbium {
         return mapping != null && (nativeBindings.contains(mapping) || oneConfig.hasNativeBridge(mapping));
     }
 
+    public boolean protectsFromOneConfig(KeyMapping mapping) {
+        if (mapping == null || nativeOnly(mapping) || isOneConfig(mapping)) return false;
+        return eligibleForNative(mapping) || isCustomVanilla(mapping);
+    }
+
     void setNativeCategory(String id, boolean enabled) throws IOException {
         var values = config.values();
         var categories = new java.util.LinkedHashSet<>(values.extras().nativeCategories());
@@ -2782,11 +2790,12 @@ public final class ClientErbium {
     }
 
     private void saveNativeKey(Row row, Shortcut shortcut) throws IOException {
-        Shortcut normalized = NativeBindings.normalize(shortcut);
+        Shortcut normalized = oneConfig.hasNativeBridge(row.vanilla())
+            ? OneConfigCompat.normalize(shortcut) : NativeBindings.normalize(shortcut);
         if (shortcut != null && normalized == null) {
             throw new IllegalArgumentException(Translations.label("compat.single").getString());
         }
-        if (normalized != null) validateBindingKey(normalized.key());
+        if (normalized != null) normalized.keys().forEach(ClientErbium::validateBindingKey);
         var values = config.values();
         var overrides = new LinkedHashMap<>(values.overrides());
         overrides.put(row.ref(), normalized == null ? "" : normalized.toString());

@@ -259,12 +259,12 @@ final class ErbiumScreen extends Screen {
 
 //? if mc >= 1.21.9
         @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
-            if (clickCategoryIconWithLeftButton(this, section, event.x(), event.y(), event.hasShiftDown())) return;
+            if (event.hasShiftDown() && clickCategoryIconAt(this, section, event.x(), event.y())) return;
             super.onClick(event, doubleClick);
         }
 //? else
 //?~         @Override public void onClick(double mouseX, double mouseY) {
-//?~             if (clickCategoryIconWithLeftButton(this, section, mouseX, mouseY, Screen.hasShiftDown())) return;
+//?~             if (Screen.hasShiftDown() && clickCategoryIconAt(this, section, mouseX, mouseY)) return;
 //?~             super.onClick(mouseX, mouseY);
 //?~         }
 //? end
@@ -323,12 +323,12 @@ final class ErbiumScreen extends Screen {
 
 //? if mc >= 1.21.9
         @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
-            if (clickCategoryIconWithLeftButton(this, section, event.x(), event.y(), event.hasShiftDown())) return;
+            if (event.hasShiftDown() && clickCategoryIconAt(this, section, event.x(), event.y())) return;
             super.onClick(event, doubleClick);
         }
 //? else
 //?~         @Override public void onClick(double mouseX, double mouseY) {
-//?~             if (clickCategoryIconWithLeftButton(this, section, mouseX, mouseY, Screen.hasShiftDown())) return;
+//?~             if (Screen.hasShiftDown() && clickCategoryIconAt(this, section, mouseX, mouseY)) return;
 //?~             super.onClick(mouseX, mouseY);
 //?~         }
 //? end
@@ -365,6 +365,8 @@ final class ErbiumScreen extends Screen {
                     drawBuiltinIcon(g, "erbium:libipn", right - 18, top + 2);
                 } else if (EmiKeys.providerName().equals(section.externalProvider())) {
                     drawBuiltinIcon(g, EmiKeys.isUnofficial() ? "erbium:emi_unofficial" : "erbium:emi", right - 18, top + 2);
+                } else if ("OneConfig".equals(section.externalProvider())) {
+                    drawSourceBadgeIcon(g, right - 18, top + 2, SourceBadge.ONECONFIG);
                 } else if ("MaLiLib".equals(section.externalProvider())) {
                     drawBuiltinIcon(g, "erbium:malilib", right - 18, top + 2);
                 } else {
@@ -1521,6 +1523,7 @@ final class ErbiumScreen extends Screen {
     private String activeSection;
     private String recording;
     private boolean nativeCapture;
+    private boolean oneConfigCapture;
     private boolean redirectTarget;
     private Button recordingButton;
     private Component error;
@@ -1894,11 +1897,6 @@ final class ErbiumScreen extends Screen {
         setThemedTooltip(conflictFilter, mode);
     }
 
-    private boolean clickCategoryIconWithLeftButton(AbstractWidget button, Section section, double x, double y, boolean shift) {
-        return (shift || section != null && section.badge() == SourceBadge.ONECONFIG && section.configLink())
-            && clickCategoryIconAt(button, section, x, y);
-    }
-
     private boolean clickCategoryIconAt(AbstractWidget button, Section section, double x, double y) {
         if (button instanceof SidebarButton sidebarButton && !sidebarButton.hasIcon()) return false;
         if (!button.isMouseOver(x, y) || x < button.getX() + button.getWidth() - 20) return false;
@@ -1919,11 +1917,6 @@ final class ErbiumScreen extends Screen {
             return true;
         }
         if (section.configLink()) {
-            if (section.badge() == SourceBadge.ONECONFIG) {
-                if (!commitDrafts()) return true;
-                cancelCapture();
-                return OneConfigCompat.openScreen();
-            }
             String provider = section.badge() == SourceBadge.JEI ? "JEI" : section.externalProvider();
             return openExternalConfig(section.title(), provider);
         }
@@ -1943,12 +1936,13 @@ final class ErbiumScreen extends Screen {
         String provider = section.externalProvider();
         if (ClientErbium.PROFILE_SHORTCUT_CATEGORY.equals(section.title())) return label("profiles.open_hint");
         if ("Erbium".equals(provider)) return label("settings.open_hint");
+        if ("OneConfig".equals(provider)) return label("oneconfig.open_hint");
         if ("libIPN".equals(provider) && ModMenuConfig.hasScreen("inventoryprofilesnext")) return label("ipn.open_config");
         return label("external_open_hint");
     }
 
     private static boolean hasConfigLink(String modName, String provider, SourceBadge badge) {
-        if (badge == SourceBadge.ONECONFIG) return OneConfigCompat.hasScreen();
+        if ("OneConfig".equals(provider)) return OneConfigCompat.hasScreen();
         if (badge == SourceBadge.JEI) return ModMenuConfig.hasScreen("jei");
         if (provider == null) return false;
         if (EmiKeys.providerName().equals(provider)) return EmiKeys.hasConfigScreen() || ModMenuConfig.hasScreen("emi");
@@ -1961,8 +1955,9 @@ final class ErbiumScreen extends Screen {
     }
 
     private boolean openExternalConfig(String modName, String provider) {
-        commitDrafts();
+        if (!commitDrafts()) return true;
         cancelCapture();
+        if ("OneConfig".equals(provider)) return OneConfigCompat.openScreen();
         if ("Erbium".equals(provider)) {
             settingsTab = ClientErbium.PROFILE_SHORTCUT_CATEGORY.equals(modName)
                 ? SettingsTab.PROFILES : SettingsTab.BINDINGS;
@@ -1996,10 +1991,6 @@ final class ErbiumScreen extends Screen {
     }
 
     private void addCategoryIconHint(Section section, int x, int y) {
-        if (section.badge() == SourceBadge.ONECONFIG) {
-            clippedTexts.add(new ClippedText(clipArea, x, y, 20, 20, List.of(label("oneconfig.open_hint"))));
-            return;
-        }
         clippedTexts.add(new ClippedText(clipArea, x, y, 20, 20,
             List.of(label("category.icon_action"), categoryIconResult(section))));
     }
@@ -2094,7 +2085,7 @@ final class ErbiumScreen extends Screen {
                 if (isEmiAlt(row.ref())) continue;
                 String category = categoryId(row);
                 if (remoteFirst) remoteKeys.computeIfAbsent(category, ignored -> new ArrayList<>()).add(remoteKey(row));
-                String provider = row.externalProvider();
+                String provider = client.isOneConfig(row.vanilla()) ? "OneConfig" : row.externalProvider();
                 if (provider != null) externalProviders.putIfAbsent(category, provider);
                 else if (!remoteFirst) {
                     SourceBadge badge = sourceBadgeFor(row);
@@ -4214,7 +4205,6 @@ final class ErbiumScreen extends Screen {
         if (row.ref().startsWith("external:")) return SourceBadge.ERBIUM;
         if (row.vanilla() != null) {
             String category = KeyContexts.categoryId(row.vanilla());
-            if (client.isOneConfig(row.vanilla())) return SourceBadge.ONECONFIG;
             if (row.ref().startsWith("minecraft:key.amecs.") || category.startsWith("amecs:")) return SourceBadge.AMECS;
             if (row.ref().startsWith("minecraft:key.jei.") || category.startsWith("jei:")
                     || category.equals("key.categories.jei") || row.vanilla().getClass().getName().startsWith("mezz.jei.")) {
@@ -5379,7 +5369,8 @@ final class ErbiumScreen extends Screen {
         // Capture must use the saved name and expression, even after an earlier autosave.
         if (rowsDirty) rebuild();
         recording = row.ref();
-        nativeCapture = client.nativeOnly(row.vanilla());
+        oneConfigCapture = client.isOneConfig(row.vanilla()) && client.nativeOnly(row.vanilla());
+        nativeCapture = !oneConfigCapture && client.nativeOnly(row.vanilla());
         redirectTarget = output;
         held.clear();
         captured.clear();
@@ -5410,7 +5401,7 @@ final class ErbiumScreen extends Screen {
 
     boolean isCapturing() { return recording != null; }
 
-    boolean capturesWheel() { return isCapturing() && !nativeCapture && !redirectTarget && captured.size() < 4; }
+    boolean capturesWheel() { return isCapturing() && !nativeCapture && !oneConfigCapture && !redirectTarget && captured.size() < 4; }
 
     boolean rightClickAtCursor(double rawX, double rawY, boolean shift) {
         if (isCapturing()) return false;
@@ -5448,6 +5439,7 @@ final class ErbiumScreen extends Screen {
     boolean captureInput(String key, int action) {
         if (!isCapturing()) return false;
         if (nativeCapture) return captureNativeInput(key, action);
+        if (oneConfigCapture && (key.startsWith("key.mouse.scroll.") || key.startsWith("scancode."))) return true;
         if (action == InputConstants.PRESS) {
             if (key.equals(InputConstants.UNKNOWN.getName())) return true;
             held.add(key);
@@ -5559,6 +5551,7 @@ final class ErbiumScreen extends Screen {
         if (!isCapturing()) return;
         recording = null;
         nativeCapture = false;
+        oneConfigCapture = false;
         redirectTarget = false;
         held.clear();
         captured.clear();
@@ -9576,6 +9569,8 @@ final class ErbiumScreen extends Screen {
                     drawBuiltinIcon(g, "erbium:libipn", x, y);
                 } else if (EmiKeys.providerName().equals(sec.externalProvider())) {
                     drawBuiltinIcon(g, EmiKeys.isUnofficial() ? "erbium:emi_unofficial" : "erbium:emi", x, y);
+                } else if ("OneConfig".equals(sec.externalProvider())) {
+                    drawSourceBadgeIcon(g, x, y, SourceBadge.ONECONFIG);
                 } else if ("MaLiLib".equals(sec.externalProvider())) {
                     drawBuiltinIcon(g, "erbium:malilib", x, y);
                 } else {

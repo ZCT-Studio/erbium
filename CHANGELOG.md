@@ -7,13 +7,16 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ### Changed / 变更
 
+- OneConfig categories now use the same collapsible sections and configuration links as MaLiLib. OneConfig can edit Minecraft controls only for categories handed back to native handling.
+<br> OneConfig 分类采用与 MaLiLib 相同的折叠和配置跳转方式。由 Erbium 接管的分类在 OneConfig 中不可修改，切回原生接管后可再次编辑。
+
 - Category headers show pixel icons for Amecs, Balm (including Kuma bindings), JEI and OneConfig. The sidebar uses action icons for configuration links and native handling.
 <br> 分类标题显示 Amecs、Balm（含 Kuma 按键）、JEI 和 OneConfig 的点阵图标。侧栏使用操作图标表示配置跳转和原生接管切换。
 
 ### Fixed / 修复
 
-- Recognized key bindings mirrored by OneConfig for other mods. Click the OneConfig icon to open its interface.
-<br> 正确识别 OneConfig 为其他模组注册的按键。点击 OneConfig 图标即可打开其界面。
+- Recognized key bindings mirrored by OneConfig for other mods. Erbium now displays and edits complete OneConfig shortcuts, including modifiers, multiple keys and mouse buttons.
+<br> 正确识别 OneConfig 为其他模组注册的按键。Erbium 现在可以显示和修改完整的 OneConfig 组合键，包括修饰键、多个键盘按键和鼠标按键。
 
 - Enabled native handling for Amecs categories. OneConfig handles its own shortcuts directly. [Issue#103]
 <br> Amecs 分类支持切换原生接管。OneConfig 的快捷键由 OneConfig 直接处理。
