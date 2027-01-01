@@ -5,6 +5,11 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ## [Unreleased / 未发布]
 
+### Changed / 变更
+
+- Show Balm and JEI icons for their key bindings. The sidebar shows a configuration link only when a configuration screen is available.
+<br> 通过 Balm 注册的按键和 JEI 按键分别显示对应图标。侧栏仅在有可用配置页面时显示跳转入口。
+
 ### Fixed / 修复
 
 - Enabled native handling for Amecs categories with the Amecs icon. OneConfig handles its own shortcuts directly. [Issue#103]

@@ -219,7 +219,7 @@ public final class MaLiLibKeys {
         }
     };
 
-    public static Screen createConfigScreen(String modName, Screen parent) {
+    private static Supplier<?> configScreenFactory(String modName) {
         if (modName == null || modName.isBlank()) return null;
         try {
             Class<?> registryClass = loadClass("fi.dy.masa.malilib.registry.Registry");
@@ -236,24 +236,36 @@ public final class MaLiLibKeys {
                     String id = (String) access.id().invoke(modInfo);
                     if (!modName.equalsIgnoreCase(name) && !modName.equalsIgnoreCase(id)) continue;
                     Object supplier = access.supplier().invoke(modInfo);
-                    if (!(supplier instanceof Supplier<?> factory)) continue;
-                    Object screenObj = factory.get();
-                    if (screenObj instanceof Screen screen) {
-                        Method setParent = optionalMethod(screenObj.getClass(), "setParent", Screen.class);
-                        if (setParent != null) {
-                            try { setParent.invoke(screenObj, parent); } catch (ReflectiveOperationException ignored) {}
-                        }
-                        return screen;
-                    }
+                    if (supplier instanceof Supplier<?> factory) return factory;
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
                     ErbiumLog.warn("Failed to read config screen from " + modInfo.getClass().getName(), e);
                 }
             }
         } catch (ClassNotFoundException ignored) {
         } catch (ReflectiveOperationException | RuntimeException e) {
-            ErbiumLog.warn("Failed to open MaLiLib/MaFgLib config screen for " + modName, e);
+            ErbiumLog.warn("Failed to find MaLiLib/MaFgLib config screen for " + modName, e);
         }
         return null;
+    }
+
+    public static boolean hasConfigScreen(String modName) {
+        return configScreenFactory(modName) != null;
+    }
+
+    public static Screen createConfigScreen(String modName, Screen parent) {
+        var factory = configScreenFactory(modName);
+        if (factory == null) return null;
+        try {
+            if (!(factory.get() instanceof Screen screen)) return null;
+            Method setParent = optionalMethod(screen.getClass(), "setParent", Screen.class);
+            if (setParent != null) {
+                try { setParent.invoke(screen, parent); } catch (ReflectiveOperationException ignored) {}
+            }
+            return screen;
+        } catch (RuntimeException | LinkageError e) {
+            ErbiumLog.warn("Failed to open MaLiLib/MaFgLib config screen for " + modName, e);
+            return null;
+        }
     }
 
     public static List<Entry> entries() {

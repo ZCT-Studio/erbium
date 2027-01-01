@@ -39,11 +39,25 @@ public final class EmiKeys {
         return UNOFFICIAL ? "EMI Unofficial Port Unstable" : "EMI";
     }
 
-    public static Screen createConfigScreen(Screen parent) {
+    private static java.lang.reflect.Constructor<?> configConstructor() {
         if (BRIDGE == null) return null;
         try {
             Class<?> screenClass = Class.forName("dev.emi.emi.screen.ConfigScreen", false, BRIDGE.keyType().getClassLoader());
-            return (Screen) screenClass.getConstructor(Screen.class).newInstance(parent);
+            return screenClass.getConstructor(Screen.class);
+        } catch (ReflectiveOperationException | LinkageError unavailable) {
+            return null;
+        }
+    }
+
+    public static boolean hasConfigScreen() {
+        return configConstructor() != null;
+    }
+
+    public static Screen createConfigScreen(Screen parent) {
+        var constructor = configConstructor();
+        if (constructor == null) return null;
+        try {
+            return (Screen) constructor.newInstance(parent);
         } catch (ReflectiveOperationException | LinkageError unavailable) {
             return null;
         }

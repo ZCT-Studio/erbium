@@ -102,6 +102,42 @@ final class ErbiumIcons {
         }
     }
 
+    private record ModLogo(String id, BufferedImage image) implements Icon {
+        @Override public String namespace() { return "erbium"; }
+        @Override public int width() { return image.getWidth(); }
+        @Override public int height() { return image.getHeight(); }
+        @Override public int pixelColor(int x, int y, ErbiumTheme theme) { return image.getRGB(x, y); }
+    }
+
+    private final Map<String, Icon> modLogos = new java.util.HashMap<>();
+
+    Icon modLogo(String path) {
+        if (modLogos.containsKey(path)) return modLogos.get(path);
+        Icon icon = null;
+        // Loader logos live at the root of the installed mod, outside the resource pack.
+        try (InputStream input = ErbiumIcons.class.getClassLoader().getResourceAsStream(path)) {
+            if (input != null) {
+                BufferedImage source = ImageIO.read(input);
+                if (source != null) {
+                    var image = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+                    var graphics = image.createGraphics();
+                    try {
+                        graphics.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
+                            java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                        graphics.drawImage(source, 0, 0, 16, 16, null);
+                    } finally {
+                        graphics.dispose();
+                    }
+                    icon = new ModLogo("erbium:mod_logo/" + path, image);
+                }
+            }
+        } catch (IOException | RuntimeException failure) {
+            ErbiumLog.warn("Could not load mod logo " + path, failure);
+        }
+        modLogos.put(path, icon);
+        return icon;
+    }
+
     private record PngIcon(String id, String namespace, int width, int height, Object textureId) implements Icon {
         @Override public int pixelColor(int x, int y, ErbiumTheme theme) { return 0; }
     }

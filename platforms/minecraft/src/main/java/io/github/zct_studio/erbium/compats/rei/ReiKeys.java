@@ -72,6 +72,11 @@ public final class ReiKeys {
         return bridge() != null;
     }
 
+    public static boolean hasConfigScreen() {
+        Bridge api = bridge();
+        return api != null && api.getConfigScreen() != null && api.getConfigManager() != null;
+    }
+
     public static Screen createConfigScreen(Screen parent) {
         Bridge api = bridge();
         if (api == null || api.getConfigScreen() == null) return null;
