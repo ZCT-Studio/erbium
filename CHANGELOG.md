@@ -7,6 +7,9 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ### Fixed / 修复
 
+- Fixed the original key still triggering an action after rebinding it with Amecs installed, including F1 for Toggle GUI. [Issue#102]
+<br> 修复安装 Amecs 后重绑按键仍会触发原键位的问题，包括默认用 F1 切换界面显示的操作。
+
 - Fixed Shift + left-click on category icons in Minecraft 26.4. [Issue#101]
 <br> 修复 Minecraft 26.4 中按住 Shift 左键点击分类图标无效的问题。
 
@@ -16,6 +19,7 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 - Fixed custom binding names being cleared when assigning a shortcut after naming an unbound action. [Issue#104]
 <br> 修复未绑定的自定义按键先填写名称再绑定快捷键时名称被清空的问题。
 
+[Issue#102]: https://github.com/ZCT-Studio/erbium/issues/102
 [Issue#101]: https://github.com/ZCT-Studio/erbium/issues/101
 [Issue#105]: https://github.com/ZCT-Studio/erbium/issues/105
 [Issue#104]: https://github.com/ZCT-Studio/erbium/issues/104

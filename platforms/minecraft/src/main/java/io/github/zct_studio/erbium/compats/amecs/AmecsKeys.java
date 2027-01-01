@@ -5,7 +5,10 @@ package io.github.zct_studio.erbium.compats.amecs;
 
 import io.github.zct_studio.erbium.api.Shortcut;
 import io.github.zct_studio.erbium.api.Shortcut.Modifier;
+import io.github.zct_studio.erbium.client.ClientErbium;
+import io.github.zct_studio.erbium.core.ErbiumLog;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.EnumSet;
 import net.minecraft.client.KeyMapping;
 
@@ -14,6 +17,39 @@ public final class AmecsKeys {
     private static final Bridge BRIDGE = detect();
 
     private AmecsKeys() {}
+
+    // Amecs dispatches directly from its own key index, bypassing vanilla forAllKeyMappings.
+    public static void registerMatcher() {
+        String api = "de.siphalor.amecs.key_mapping_matchers.api.";
+        try {
+            Class<?> matchers = Class.forName(api + "AmecsKeyMappingMatchersApi");
+            Class<?> matcher = Class.forName(api + "AmecsKeyMappingIsActiveMatcher");
+            Class<?> result = Class.forName(api + "AmecsKeyMappingMatchResult");
+            Object pass = result.getField("EXACT_MATCH").get(null);
+            Object skip = result.getField("NO_MATCH").get(null);
+            Object listener = Proxy.newProxyInstance(matcher.getClassLoader(), new Class<?>[]{matcher},
+                (proxy, method, args) -> {
+                    if (method.getDeclaringClass() == Object.class) {
+                        return switch (method.getName()) {
+                            case "hashCode" -> System.identityHashCode(proxy);
+                            case "equals" -> proxy == args[0];
+                            default -> "Erbium Amecs matcher";
+                        };
+                    }
+                    ClientErbium client = ClientErbium.existing();
+                    KeyMapping mapping = (KeyMapping) args[0];
+                    return client != null && (client.isCustomVanilla(mapping) || client.isRedirected(mapping))
+                        ? skip : pass;
+                });
+            Object event = matchers.getField("IS_ACTIVE").get(null);
+            Class.forName("net.fabricmc.fabric.api.event.Event").getMethod("register", Object.class)
+                .invoke(event, listener);
+        } catch (ClassNotFoundException absent) {
+            // Amecs and its matcher API are optional.
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            ErbiumLog.warn("Could not register the Amecs key matcher", failure);
+        }
+    }
 
     private static Bridge detect() {
         for (String name : new String[]{

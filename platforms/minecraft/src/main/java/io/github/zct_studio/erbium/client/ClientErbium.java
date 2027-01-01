@@ -270,6 +270,7 @@ public final class ClientErbium {
         keyContexts = new KeyContexts(minecraft);
         icons = new ErbiumIcons(minecraft);
         config = new ClientConfig(minecraft.gameDirectory.toPath());
+        AmecsKeys.registerMatcher();
         dispatcher.setWheelListener(new InputDispatcher.WheelListener() {
             @Override public void open(Shortcut shortcut, List<InputDispatcher.Binding> bindings) {
                 if (currentScreen() != null || minecraft.player == null) return;
