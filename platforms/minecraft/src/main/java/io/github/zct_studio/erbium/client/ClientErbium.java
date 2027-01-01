@@ -1695,6 +1695,7 @@ public final class ClientErbium {
     }
 
     public Shortcut effectiveVanillaShortcut(KeyMapping mapping) {
+        if (OneConfigCompat.owns(mapping) && oneConfig.manages(mapping)) return oneConfig.shortcut(mapping);
         if (nativeOnly(mapping)) return mappingShortcut(mapping, false);
         return KumaKeys.isManaged(mapping) ? KumaKeys.shortcut(mapping, false)
             : liveShortcut("minecraft:" + mapping.getName(), mappingShortcut(mapping, false));
@@ -1982,7 +1983,7 @@ public final class ClientErbium {
         }
         if (nativeOnly(mapping)) {
             return new Row(id, Component.translatable(mapping.getName()).getString(), categoryLabel,
-                mappingShortcut(mapping, false), mappingShortcut(mapping, true), null, mapping, Gesture.SINGLE, Gesture.SINGLE);
+                effectiveVanillaShortcut(mapping), mappingShortcut(mapping, true), null, mapping, Gesture.SINGLE, Gesture.SINGLE);
         }
         var shortcut = kumaManaged ? current : shortcut(id, current);
         return new Row(id, Component.translatable(mapping.getName()).getString(), categoryLabel,
@@ -2486,7 +2487,12 @@ public final class ClientErbium {
         settingsRevision++;
         resetBindings();
     }
-    List<ClientConfig.SubBinding> subBindings(String ref) { return nativeRefs.contains(ref) ? List.of() : config.subBindings(ref); }
+    List<ClientConfig.SubBinding> subBindings(String ref) {
+        if (nativeRefs.contains(ref) || ref.startsWith("minecraft:oneconfig.") || ref.startsWith("minecraft:key.oneconfig.")) {
+            return List.of();
+        }
+        return config.subBindings(ref);
+    }
     void setSubBindings(String ref, List<ClientConfig.SubBinding> subs) throws IOException {
         config.setSubBindings(ref, subs);
         settingsRevision++;
@@ -2732,7 +2738,7 @@ public final class ClientErbium {
     }
 
     public boolean nativeOnly(KeyMapping mapping) {
-        return mapping != null && nativeBindings.contains(mapping);
+        return mapping != null && (nativeBindings.contains(mapping) || oneConfig.hasNativeBridge(mapping));
     }
 
     void setNativeCategory(String id, boolean enabled) throws IOException {
@@ -2744,13 +2750,13 @@ public final class ClientErbium {
     }
 
     private boolean eligibleForNative(KeyMapping mapping) {
-        if (oneConfig.manages(mapping) || KumaKeys.isManaged(mapping)) return false;
+        if (OneConfigCompat.owns(mapping) || oneConfig.manages(mapping) || KumaKeys.isManaged(mapping)) return false;
         if (isVanillaMinecraftMapping(mapping)) return true;
         String name = mapping.getName().toLowerCase(java.util.Locale.ROOT);
         String category = KeyContexts.categoryId(mapping).toLowerCase(java.util.Locale.ROOT);
         String type = mapping.getClass().getName().toLowerCase(java.util.Locale.ROOT);
         for (String id : List.of("jei", "rei", "roughlyenoughitems", "emi", "ipn", "inventoryprofilesnext",
-                "malilib", "mafglib", "oneconfig", "amecs", "kuma")) {
+                "malilib", "mafglib", "oneconfig", "kuma")) {
             if (name.startsWith("key." + id + ".") || name.startsWith(id + ".")
                     || category.startsWith(id + ":") || category.equals("key.categories." + id)
                     || type.contains("." + id + ".")) return false;
@@ -2871,7 +2877,7 @@ public final class ClientErbium {
         var overrides = new LinkedHashMap<>(defaults.overrides());
         boolean changed = false;
         for (KeyMapping mapping : KeyMappingMixin.erbium$all().values()) {
-            if (KumaKeys.isManaged(mapping) || !isVanillaMinecraftMapping(mapping)) continue;
+            if (OneConfigCompat.owns(mapping) || KumaKeys.isManaged(mapping) || !isVanillaMinecraftMapping(mapping)) continue;
             if (nativeOnly(mapping)) {
                 // Preserve options.txt even when reset exits native mode and restores its original key.
                 if (!nativeBindings.originalIsDefault(mapping)) {

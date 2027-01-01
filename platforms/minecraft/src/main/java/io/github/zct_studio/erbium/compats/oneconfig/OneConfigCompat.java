@@ -30,6 +30,17 @@ public final class OneConfigCompat {
     private Method unbind;
     private Method reset;
 
+    public static boolean owns(KeyMapping mapping) {
+        if (mapping == null) return false;
+        String name = mapping.getName();
+        return name.startsWith("oneconfig.") || name.startsWith("key.oneconfig.")
+            || mapping.getClass().getName().startsWith("org.polyfrost.oneconfig.");
+    }
+
+    public boolean hasNativeBridge(KeyMapping mapping) {
+        return instance != null && owns(mapping);
+    }
+
     public boolean manages(KeyMapping mapping) {
         return applied.containsKey(mapping);
     }
@@ -45,7 +56,8 @@ public final class OneConfigCompat {
     }
 
     public Shortcut shortcut(KeyMapping mapping) {
-        return Shortcut.parse(applied.get(mapping).value());
+        String value = applied.get(mapping).value();
+        return value == null || value.isEmpty() ? null : Shortcut.parse(value);
     }
 
     public void trigger(KeyMapping mapping, boolean pressed) {
@@ -79,7 +91,7 @@ public final class OneConfigCompat {
             for (KeyMapping mapping : mappings) {
                 String id = "minecraft:" + mapping.getName();
                 String value = overrides.get(id);
-                Gesture gesture = gestures.getOrDefault(id, Gesture.SINGLE);
+                Gesture gesture = owns(mapping) ? Gesture.SINGLE : gestures.getOrDefault(id, Gesture.SINGLE);
                 Binding old = applied.get(mapping);
                 if (value == null && gesture == Gesture.SINGLE && old == null) continue;
                 String nativeValue = nativeKey(mapping);
@@ -94,7 +106,7 @@ public final class OneConfigCompat {
                         applied.remove(mapping);
                     } else {
                         Consumer<Boolean> action = null;
-                        if (!value.isEmpty() && (gesture != Gesture.SINGLE || Shortcut.parse(value).keys().stream()
+                        if (!owns(mapping) && !value.isEmpty() && (gesture != Gesture.SINGLE || Shortcut.parse(value).keys().stream()
                                 .anyMatch(key -> key.startsWith("key.mouse.scroll.") || key.startsWith("scancode.")))) {
                             Shortcut.parse(value);
                             action = actionFor(mapping, bind);
@@ -194,6 +206,7 @@ public final class OneConfigCompat {
             }
             if (key.getType() == InputConstants.Type.MOUSE) buttons.add(key.getValue());
             else if (name.startsWith("key.keyboard.")) keys.add(key.getValue());
+            else if (owns(mapping)) return (boolean) unbind.invoke(bridge, mapping);
             else return false;
         }
         return (boolean) rebind.invoke(bridge, mapping, keys.stream().mapToInt(Integer::intValue).toArray(),

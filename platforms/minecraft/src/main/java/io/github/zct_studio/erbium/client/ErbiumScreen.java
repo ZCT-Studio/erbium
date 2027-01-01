@@ -123,7 +123,9 @@ final class ErbiumScreen extends Screen {
         FORGE("Forge"),
         FABRIC("Fabric"),
         QUILT("Quilt"),
-        ERBIUM("Erbium API");
+        ERBIUM("Erbium API"),
+        AMECS("Amecs"),
+        ONECONFIG("OneConfig");
 
         private final String label;
 
@@ -297,7 +299,8 @@ final class ErbiumScreen extends Screen {
                 int iconHitLeft = left + getWidth() - 20;
                 boolean iconHovered = x >= iconHitLeft && x < left + getWidth() && y >= top && y < top + getHeight();
                 if (switchable) {
-                    if (section.disconnected()) drawDisconnected(g, left + getWidth() - 18, top + 2);
+                    if (section.badge() == SourceBadge.AMECS) drawSourceBadgeIcon(g, left + getWidth() - 18, top + 2, section.badge());
+                    else if (section.disconnected()) drawDisconnected(g, left + getWidth() - 18, top + 2);
                     else drawBuiltinIcon(g, "erbium:connected", left + getWidth() - 18, top + 2);
                 } else if (remote) {
                     drawRemoteIcon(g, left + getWidth() - 18, top + 2, section, iconHovered);
@@ -2089,7 +2092,7 @@ final class ErbiumScreen extends Screen {
             if (nativeId != null && nativeId.isEmpty()) nativeId = null;
             var first = entry.getValue().get(0);
             next.add(new Section(first.category(), entry.getValue(), top, provider, badge, collapsed, keys,
-                nativeId, nativeId != null && client.nativeOnly(first.vanilla())));
+                nativeId, (nativeId != null || badge == SourceBadge.ONECONFIG) && client.nativeOnly(first.vanilla())));
             top += collapsed ? 28 : 24 + sectionRowsHeight(entry.getValue()) + 8;
         }
         categories = next;
@@ -4177,6 +4180,9 @@ final class ErbiumScreen extends Screen {
 
     private SourceBadge sourceBadgeFor(ClientErbium.Row row) {
         if (row.ref().startsWith("external:")) return SourceBadge.ERBIUM;
+        if (io.github.zct_studio.erbium.compats.oneconfig.OneConfigCompat.owns(row.vanilla())) return SourceBadge.ONECONFIG;
+        if (row.vanilla() != null && (row.ref().startsWith("minecraft:key.amecs.")
+                || KeyContexts.categoryId(row.vanilla()).startsWith("amecs:"))) return SourceBadge.AMECS;
         if (isMinecraftBinding(row)) return SourceBadge.MINECRAFT;
         if (row.vanilla() != null || row.kuma() != null) return LOADER_BADGE;
         return null;
@@ -4194,6 +4200,8 @@ final class ErbiumScreen extends Screen {
             case FABRIC -> drawBuiltinIcon(g, "erbium:fabric", x, y);
             case QUILT -> drawBuiltinIcon(g, "erbium:quilt", x, y);
             case ERBIUM -> drawBuiltinIcon(g, "erbium:erbium_api", x, y);
+            case AMECS -> drawBuiltinIcon(g, "erbium:amecs", x, y);
+            case ONECONFIG -> drawDisconnected(g, x, y);
         }
     }
 
