@@ -1865,11 +1865,14 @@ final class ErbiumScreen extends Screen {
         var byText = Comparator.comparing(ClientErbium.Row::category, text)
             .thenComparing((ClientErbium.Row row) -> !ClientErbium.isProfileWheel(row.ref()))
             .thenComparing(ClientErbium.Row::name, text);
-        return switch (sortMode) {
+        Comparator<ClientErbium.Row> order = switch (sortMode) {
             case MOD_FIRST -> Comparator.comparing(this::isMinecraftBinding).thenComparing(byText);
             case MINECRAFT_FIRST -> Comparator.comparing((ClientErbium.Row row) -> !isMinecraftBinding(row)).thenComparing(byText);
             case TEXT_ASC, TEXT_DESC -> byText;
         };
+        // Stable sorting preserves the saved creation order within the custom page.
+        return Comparator.comparing((ClientErbium.Row row) -> row.user() != null)
+            .thenComparing((a, b) -> a.user() == null ? order.compare(a, b) : 0);
     }
 
     private void cycleFilter() {
