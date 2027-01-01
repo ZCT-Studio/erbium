@@ -1,4 +1,20 @@
-![Erbium Banner SVG](public/proprietary/erbium_banner.svg)
+<p align="center">
+  <img src="public/proprietary/erbium_banner.svg" alt="Erbium" />
+</p>
+
+<p align="center">
+  <a href="https://github.com/ZCT-Studio/erbium/releases"><img src="https://img.shields.io/github/v/release/ZCT-Studio/erbium?style=flat-square&amp;logo=github&amp;filter=MOD%2F%2A&amp;sort=date&amp;color=007ec6" alt="Release" /></a>
+  <a href="https://github.com/ZCT-Studio/erbium/releases"><img src="https://img.shields.io/github/downloads/ZCT-Studio/erbium/total?style=flat-square&amp;logo=github&amp;label=GitHub%20Downloads&amp;color=4c1" alt="GitHub Downloads" /></a>
+  <a href="https://www.curseforge.com/minecraft/mc-mods/erbium-ukm"><img src="https://img.shields.io/curseforge/dt/1860729?style=flat-square&amp;logo=curseforge&amp;logoColor=white&amp;label=CurseForge&amp;color=f16436" alt="CurseForge Downloads" /></a>
+  <a href="https://github.com/ZCT-Studio/erbium/stargazers"><img src="https://img.shields.io/github/stars/ZCT-Studio/erbium?style=flat-square&amp;logo=github&amp;color=dfb317" alt="Stars" /></a>
+  <a href="https://github.com/ZCT-Studio/erbium/blob/main/LICENSE.md"><img src="https://img.shields.io/github/license/ZCT-Studio/erbium?style=flat-square&amp;logo=opensourceinitiative&amp;logoColor=white" alt="License" /></a>
+</p>
+
+<p align="center">
+  <a href="https://er-gl.zct-studio.cn/">Website</a> ·
+  <a href="https://wiki.er-gl.zct-studio.cn/">Wiki</a> ·
+  <a href="https://er-gl.zct-studio.cn/download/">Download</a>
+</p>
 
 Erbium is a keyboard and mouse binding manager and keybinding API for Minecraft Java Edition. It supports local bindings and optional shortcuts offered by servers.
 
