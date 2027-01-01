@@ -30,8 +30,34 @@ public final class OneConfigCompat {
     private Method unbind;
     private Method reset;
 
-    public static boolean owns(KeyMapping mapping) {
+    private final java.util.Set<KeyMapping> mirrors = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    private static final Method OPEN_UI = findOpenUi();
+
+    private static Method findOpenUi() {
+        try {
+            return Class.forName("org.polyfrost.oneconfig.api.ui.v1.OneConfigUI", false,
+                OneConfigCompat.class.getClassLoader()).getMethod("open");
+        } catch (ReflectiveOperationException | LinkageError unavailable) {
+            return null;
+        }
+    }
+
+    public static boolean hasScreen() { return OPEN_UI != null; }
+
+    public static boolean openScreen() {
+        if (OPEN_UI == null) return false;
+        try {
+            OPEN_UI.invoke(null);
+            return true;
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            ErbiumLog.warn("Could not open OneConfig", failure);
+            return false;
+        }
+    }
+
+    public boolean owns(KeyMapping mapping) {
         if (mapping == null) return false;
+        if (mirrors.contains(mapping)) return true;
         String name = mapping.getName();
         return name.startsWith("oneconfig.") || name.startsWith("key.oneconfig.")
             || mapping.getClass().getName().startsWith("org.polyfrost.oneconfig.");
@@ -85,6 +111,16 @@ public final class OneConfigCompat {
             }
             Object bridge = instance.invoke(null);
             if (bridge == null) return false;
+            // OneConfig mirrors other mods' keys as plain KeyMappings with the original names.
+            if (!Arrays.equals(mappings, previousMappings)) {
+                var registered = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<KeyMapping, Boolean>());
+                for (KeyMapping mapping : mappings) {
+                    if (bindFor.invoke(bridge, mapping) != null) registered.add(mapping);
+                }
+                changed = !registered.equals(mirrors);
+                mirrors.clear();
+                mirrors.addAll(registered);
+            }
             previousMappings = null;
             retryAfter = 0;
             boolean success = true;

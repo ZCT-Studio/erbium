@@ -12,6 +12,9 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ### Fixed / 修复
 
+- Recognized key bindings mirrored by OneConfig for other mods. Click the OneConfig icon to open its interface.
+<br> 正确识别 OneConfig 为其他模组注册的按键。点击 OneConfig 图标即可打开其界面。
+
 - Enabled native handling for Amecs categories with the Amecs icon. OneConfig handles its own shortcuts directly. [Issue#103]
 <br> Amecs 分类支持切换原生接管并显示 Amecs 图标。OneConfig 的快捷键由 OneConfig 直接处理。
 

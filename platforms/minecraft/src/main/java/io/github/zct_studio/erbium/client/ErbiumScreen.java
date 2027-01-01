@@ -259,12 +259,12 @@ final class ErbiumScreen extends Screen {
 
 //? if mc >= 1.21.9
         @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
-            if (event.hasShiftDown() && clickCategoryIconAt(this, section, event.x(), event.y())) return;
+            if (clickCategoryIconWithLeftButton(this, section, event.x(), event.y(), event.hasShiftDown())) return;
             super.onClick(event, doubleClick);
         }
 //? else
 //?~         @Override public void onClick(double mouseX, double mouseY) {
-//?~             if (Screen.hasShiftDown() && clickCategoryIconAt(this, section, mouseX, mouseY)) return;
+//?~             if (clickCategoryIconWithLeftButton(this, section, mouseX, mouseY, Screen.hasShiftDown())) return;
 //?~             super.onClick(mouseX, mouseY);
 //?~         }
 //? end
@@ -307,7 +307,7 @@ final class ErbiumScreen extends Screen {
                     else drawBuiltinIcon(g, "erbium:connected", left + getWidth() - 18, top + 2);
                 } else if (remote) {
                     drawRemoteIcon(g, left + getWidth() - 18, top + 2, section, iconHovered);
-                } else if (section.badge() == SourceBadge.JEI) {
+                } else if (section.badge() == SourceBadge.JEI || section.badge() == SourceBadge.ONECONFIG) {
                     drawSourceBadgeIcon(g, left + getWidth() - 18, top + 2, section.badge());
                 } else {
                     drawShareIcon(g, left + getWidth() - 18, top + 2, iconHovered ? INK : active ? ACCENT : MUTED);
@@ -328,12 +328,12 @@ final class ErbiumScreen extends Screen {
 
 //? if mc >= 1.21.9
         @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
-            if (event.hasShiftDown() && clickCategoryIconAt(this, section, event.x(), event.y())) return;
+            if (clickCategoryIconWithLeftButton(this, section, event.x(), event.y(), event.hasShiftDown())) return;
             super.onClick(event, doubleClick);
         }
 //? else
 //?~         @Override public void onClick(double mouseX, double mouseY) {
-//?~             if (Screen.hasShiftDown() && clickCategoryIconAt(this, section, mouseX, mouseY)) return;
+//?~             if (clickCategoryIconWithLeftButton(this, section, mouseX, mouseY, Screen.hasShiftDown())) return;
 //?~             super.onClick(mouseX, mouseY);
 //?~         }
 //? end
@@ -1899,6 +1899,11 @@ final class ErbiumScreen extends Screen {
         setThemedTooltip(conflictFilter, mode);
     }
 
+    private boolean clickCategoryIconWithLeftButton(AbstractWidget button, Section section, double x, double y, boolean shift) {
+        return (shift || section != null && section.badge() == SourceBadge.ONECONFIG && section.configLink())
+            && clickCategoryIconAt(button, section, x, y);
+    }
+
     private boolean clickCategoryIconAt(AbstractWidget button, Section section, double x, double y) {
         if (button instanceof SidebarButton sidebarButton && !sidebarButton.hasIcon()) return false;
         if (!button.isMouseOver(x, y) || x < button.getX() + button.getWidth() - 20) return false;
@@ -1919,6 +1924,11 @@ final class ErbiumScreen extends Screen {
             return true;
         }
         if (section.configLink()) {
+            if (section.badge() == SourceBadge.ONECONFIG) {
+                if (!commitDrafts()) return true;
+                cancelCapture();
+                return OneConfigCompat.openScreen();
+            }
             String provider = section.badge() == SourceBadge.JEI ? "JEI" : section.externalProvider();
             return openExternalConfig(section.title(), provider);
         }
@@ -1943,6 +1953,7 @@ final class ErbiumScreen extends Screen {
     }
 
     private static boolean hasConfigLink(String modName, String provider, SourceBadge badge) {
+        if (badge == SourceBadge.ONECONFIG) return OneConfigCompat.hasScreen();
         if (badge == SourceBadge.JEI) return ModMenuConfig.hasScreen("jei");
         if (provider == null) return false;
         if (EmiKeys.providerName().equals(provider)) return EmiKeys.hasConfigScreen() || ModMenuConfig.hasScreen("emi");
@@ -1990,6 +2001,10 @@ final class ErbiumScreen extends Screen {
     }
 
     private void addCategoryIconHint(Section section, int x, int y) {
+        if (section.badge() == SourceBadge.ONECONFIG) {
+            clippedTexts.add(new ClippedText(clipArea, x, y, 20, 20, List.of(label("oneconfig.open_hint"))));
+            return;
+        }
         clippedTexts.add(new ClippedText(clipArea, x, y, 20, 20,
             List.of(label("category.icon_action"), categoryIconResult(section))));
     }
@@ -2113,7 +2128,7 @@ final class ErbiumScreen extends Screen {
             if (nativeId != null && nativeId.isEmpty()) nativeId = null;
             var first = entry.getValue().get(0);
             next.add(new Section(first.category(), entry.getValue(), top, provider, badge, collapsed, keys,
-                nativeId, (nativeId != null || badge == SourceBadge.ONECONFIG) && client.nativeOnly(first.vanilla()),
+                nativeId, nativeId != null && client.nativeOnly(first.vanilla()),
                 hasConfigLink(first.category(), provider, badge)));
             top += collapsed ? 28 : 24 + sectionRowsHeight(entry.getValue()) + 8;
         }
@@ -4204,7 +4219,7 @@ final class ErbiumScreen extends Screen {
         if (row.ref().startsWith("external:")) return SourceBadge.ERBIUM;
         if (row.vanilla() != null) {
             String category = KeyContexts.categoryId(row.vanilla());
-            if (OneConfigCompat.owns(row.vanilla())) return SourceBadge.ONECONFIG;
+            if (client.isOneConfig(row.vanilla())) return SourceBadge.ONECONFIG;
             if (row.ref().startsWith("minecraft:key.amecs.") || category.startsWith("amecs:")) return SourceBadge.AMECS;
             if (row.ref().startsWith("minecraft:key.jei.") || category.startsWith("jei:")
                     || category.equals("key.categories.jei") || row.vanilla().getClass().getName().startsWith("mezz.jei.")) {
@@ -4237,7 +4252,7 @@ final class ErbiumScreen extends Screen {
                 if (logo != null) ErbiumIcons.draw(g, logo, ACTIVE_THEME, x, y, 16);
                 else drawBuiltinIcon(g, "erbium:" + loaderId(), x, y);
             }
-            case ONECONFIG -> drawDisconnected(g, x, y);
+            case ONECONFIG -> drawBuiltinIcon(g, "erbium:oneconfig", x, y);
         }
     }
 
@@ -4762,17 +4777,24 @@ final class ErbiumScreen extends Screen {
         paneWidgets.add(delBtn);
     }
 
-    private void addDisconnectedBadge(int x, int y) {
-        var badge = new ThemedButton(x, y, 22, 20, Component.empty(), ignored -> {}, s -> s.get()) {
+    private void addNativeBadge(int x, int y, boolean oneConfig) {
+        var badge = new ThemedButton(x, y, 22, 20, Component.empty(), ignored -> {
+            if (oneConfig && commitDrafts()) {
+                cancelCapture();
+                OneConfigCompat.openScreen();
+            }
+        }, s -> s.get()) {
 //? if mc >= 26
             @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float delta) {
 //? else
 //?~             @Override protected void drawThemedContents(GuiGraphics g, int mx, int my, float delta) {
 //? end
-                drawDisconnected(g, getX() + 3, getY() + 2);
+                if (oneConfig) drawSourceBadgeIcon(g, getX() + 3, getY() + 2, SourceBadge.ONECONFIG);
+                else drawDisconnected(g, getX() + 3, getY() + 2);
             }
         };
-        badge.active = false;
+        badge.active = oneConfig && OneConfigCompat.hasScreen();
+        if (badge.active) setThemedTooltip(badge, label("oneconfig.open_hint"));
         addWidget(badge);
         paneWidgets.add(badge);
     }
@@ -4918,7 +4940,7 @@ final class ErbiumScreen extends Screen {
         int keyW = standardKeyWidth(left, right, 0);
         var keyBtn = bindingButton(row, advX - 4 - keyW, y, keyW);
         if (row.isReadOnly()) keyBtn.active = false;
-        if (client.nativeOnly(row.vanilla())) addDisconnectedBadge(advX, y);
+        if (client.nativeOnly(row.vanilla())) addNativeBadge(advX, y, client.isOneConfig(row.vanilla()));
         else addBindingOptionsButton(row, advX, y, hasOptions);
         if (client.differsFromDefaults(row)) {
             addRowReset(row, right - 16, y);

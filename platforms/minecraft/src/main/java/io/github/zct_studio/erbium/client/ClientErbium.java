@@ -1695,7 +1695,7 @@ public final class ClientErbium {
     }
 
     public Shortcut effectiveVanillaShortcut(KeyMapping mapping) {
-        if (OneConfigCompat.owns(mapping) && oneConfig.manages(mapping)) return oneConfig.shortcut(mapping);
+        if (oneConfig.owns(mapping) && oneConfig.manages(mapping)) return oneConfig.shortcut(mapping);
         if (nativeOnly(mapping)) return mappingShortcut(mapping, false);
         return KumaKeys.isManaged(mapping) ? KumaKeys.shortcut(mapping, false)
             : liveShortcut("minecraft:" + mapping.getName(), mappingShortcut(mapping, false));
@@ -1918,8 +1918,13 @@ public final class ClientErbium {
 
     private List<Row> vanillaRows(boolean displayAll, boolean includeJeiModifiers) {
         List<Row> rows = new ArrayList<>();
-        var mappings = displayAll ? KeyMappingMixin.erbium$all().values() : java.util.Arrays.asList(minecraft.options.keyMappings);
-        for (KeyMapping mapping : mappings.stream().distinct()
+        var mappings = java.util.Arrays.stream(minecraft.options.keyMappings);
+        if (displayAll) {
+            // OneConfig keeps mirrors in Options and removes them from Minecraft's global registry.
+            mappings = java.util.stream.Stream.concat(KeyMappingMixin.erbium$all().values().stream(),
+                mappings.filter(oneConfig::owns));
+        }
+        for (KeyMapping mapping : mappings.distinct()
                 .sorted(java.util.Comparator.comparing(KeyMapping::getName)).toList()) {
             rows.add(toVanillaRow(mapping, includeJeiModifiers));
         }
@@ -2488,10 +2493,7 @@ public final class ClientErbium {
         resetBindings();
     }
     List<ClientConfig.SubBinding> subBindings(String ref) {
-        if (nativeRefs.contains(ref) || ref.startsWith("minecraft:oneconfig.") || ref.startsWith("minecraft:key.oneconfig.")) {
-            return List.of();
-        }
-        return config.subBindings(ref);
+        return nativeRefs.contains(ref) ? List.of() : config.subBindings(ref);
     }
     void setSubBindings(String ref, List<ClientConfig.SubBinding> subs) throws IOException {
         config.setSubBindings(ref, subs);
@@ -2711,6 +2713,10 @@ public final class ClientErbium {
     }
 
     private final OneConfigCompat oneConfig = new OneConfigCompat();
+
+    boolean isOneConfig(KeyMapping mapping) {
+        return mapping != null && (oneConfig.owns(mapping) || KeyContexts.categoryId(mapping).startsWith("oneconfig:"));
+    }
     private boolean initializedThirdParty;
 
     private final NativeBindings nativeBindings = new NativeBindings();
@@ -2750,7 +2756,7 @@ public final class ClientErbium {
     }
 
     private boolean eligibleForNative(KeyMapping mapping) {
-        if (OneConfigCompat.owns(mapping) || oneConfig.manages(mapping) || KumaKeys.isManaged(mapping)) return false;
+        if (oneConfig.owns(mapping) || oneConfig.manages(mapping) || KumaKeys.isManaged(mapping)) return false;
         if (isVanillaMinecraftMapping(mapping)) return true;
         String name = mapping.getName().toLowerCase(java.util.Locale.ROOT);
         String category = KeyContexts.categoryId(mapping).toLowerCase(java.util.Locale.ROOT);
@@ -2808,7 +2814,7 @@ public final class ClientErbium {
             }
         }
         nativeBindings.sync(selected);
-        for (var mapping : selected.keySet()) {
+        for (var mapping : mappings) {
             if (nativeOnly(mapping)) nativeRefs.add("minecraft:" + mapping.getName());
         }
         nativeProfile = values;
@@ -2877,7 +2883,7 @@ public final class ClientErbium {
         var overrides = new LinkedHashMap<>(defaults.overrides());
         boolean changed = false;
         for (KeyMapping mapping : KeyMappingMixin.erbium$all().values()) {
-            if (OneConfigCompat.owns(mapping) || KumaKeys.isManaged(mapping) || !isVanillaMinecraftMapping(mapping)) continue;
+            if (oneConfig.owns(mapping) || KumaKeys.isManaged(mapping) || !isVanillaMinecraftMapping(mapping)) continue;
             if (nativeOnly(mapping)) {
                 // Preserve options.txt even when reset exits native mode and restores its original key.
                 if (!nativeBindings.originalIsDefault(mapping)) {

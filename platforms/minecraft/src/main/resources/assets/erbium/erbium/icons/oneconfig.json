@@ -1,0 +1,29 @@
+{
+  "size": "16x16",
+  "palette": {
+    "w": "#ffe4eaf8",
+    "n": "#ffd0daf8",
+    "o": "#ffa0bbed",
+    "d": "#ff0044b9",
+    "b": "#ff095bdf",
+    ".": null
+  },
+  "pixels": [
+    "..wwwwwwwwwwww..",
+    ".wwwwwwwwwwwwww.",
+    "wwwwwwwwwwwwwwww",
+    "wwwwwoddddowwwww",
+    "wwwwoddddddowwww",
+    "wwwwddowwoddwwww",
+    "wwwodwobbowdowww",
+    "wwwddwbbbbwddwww",
+    "nnnddnbbbbnddnnn",
+    "nnnddnobbonddnnn",
+    "nnnodonnnnodonnn",
+    "nnnnoobbbboonnnn",
+    "nnnnnobbbbonnnnn",
+    "nnnnnnnnnnnnnnnn",
+    ".nnnnnnnnnnnnnn.",
+    "..nnnnnnnnnnnn.."
+  ]
+}

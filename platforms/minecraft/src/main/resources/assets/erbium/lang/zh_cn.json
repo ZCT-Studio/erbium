@@ -184,6 +184,7 @@
   "erbium.unknown_scope_warning": "作用域未知警告",
   "erbium.external_library_conflicts": "外部库按键冲突检测",
   "erbium.external_open_hint": "打开第三方模组界面",
+  "erbium.oneconfig.open_hint": "打开 OneConfig",
   "erbium.conflict.unknown_scope": "作用域未知：%s",
   "erbium.enabled": "开启",
   "erbium.disabled": "关闭",

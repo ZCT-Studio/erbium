@@ -184,6 +184,7 @@
   "erbium.unknown_scope_warning": "Unknown Scope Warning",
   "erbium.external_library_conflicts": "External Library Conflict Detection",
   "erbium.external_open_hint": "Open the mod’s screen",
+  "erbium.oneconfig.open_hint": "Open OneConfig",
   "erbium.conflict.unknown_scope": "Unknown scope: %s",
   "erbium.enabled": "On",
   "erbium.disabled": "Off",
