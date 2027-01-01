@@ -7,7 +7,7 @@
   <a href="https://github.com/ZCT-Studio/erbium/releases"><img src="https://img.shields.io/github/downloads/ZCT-Studio/erbium/total?style=flat-square&amp;logo=github&amp;label=GitHub%20Downloads&amp;color=4c1" alt="GitHub Downloads" /></a>
   <a href="https://www.curseforge.com/minecraft/mc-mods/erbium-ukm"><img src="https://img.shields.io/curseforge/dt/1860729?style=flat-square&amp;logo=curseforge&amp;logoColor=white&amp;label=CurseForge&amp;color=f16436" alt="CurseForge Downloads" /></a>
   <a href="https://github.com/ZCT-Studio/erbium/stargazers"><img src="https://img.shields.io/github/stars/ZCT-Studio/erbium?style=flat-square&amp;logo=github&amp;color=dfb317" alt="Stars" /></a>
-  <a href="https://github.com/ZCT-Studio/erbium/blob/main/LICENSE.md"><img src="https://img.shields.io/github/license/ZCT-Studio/erbium?style=flat-square&amp;logo=opensourceinitiative&amp;logoColor=white" alt="License" /></a>
+  <a href="https://github.com/ZCT-Studio/erbium/blob/main/LICENSE.md"><img src="https://img.shields.io/badge/license-MPL--2.0%20%2B%20All%20Rights%20Reserved%20%28assets%29-007ec6?style=flat-square" alt="License: MPL-2.0 + All Rights Reserved (assets)" /></a>
 </p>
 
 <p align="center">
