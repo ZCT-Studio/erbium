@@ -256,7 +256,7 @@ final class ErbiumScreen extends Screen {
 
 //? if mc >= 1.21.9
         @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
-            if (event.button() == 0 && event.hasShiftDown() && clickCategoryIconAt(this, section, event.x(), event.y())) return;
+            if (event.hasShiftDown() && clickCategoryIconAt(this, section, event.x(), event.y())) return;
             super.onClick(event, doubleClick);
         }
 //? else
@@ -320,7 +320,7 @@ final class ErbiumScreen extends Screen {
 
 //? if mc >= 1.21.9
         @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
-            if (event.button() == 0 && event.hasShiftDown() && clickCategoryIconAt(this, section, event.x(), event.y())) return;
+            if (event.hasShiftDown() && clickCategoryIconAt(this, section, event.x(), event.y())) return;
             super.onClick(event, doubleClick);
         }
 //? else
