@@ -114,19 +114,18 @@ final class ErbiumIcons {
     Icon modLogo(String path) {
         if (modLogos.containsKey(path)) return modLogos.get(path);
         Icon icon = null;
-        // Loader logos live at the root of the installed mod, outside the resource pack.
+        // Sample installed mod artwork once. The resulting grid uses solid pixels and transparent gaps.
         try (InputStream input = ErbiumIcons.class.getClassLoader().getResourceAsStream(path)) {
             if (input != null) {
                 BufferedImage source = ImageIO.read(input);
                 if (source != null) {
                     var image = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
-                    var graphics = image.createGraphics();
-                    try {
-                        graphics.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
-                            java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-                        graphics.drawImage(source, 0, 0, 16, 16, null);
-                    } finally {
-                        graphics.dispose();
+                    for (int y = 0; y < 16; y++) {
+                        for (int x = 0; x < 16; x++) {
+                            int color = source.getRGB((2 * x + 1) * source.getWidth() / 32,
+                                (2 * y + 1) * source.getHeight() / 32);
+                            if ((color >>> 24) >= 128) image.setRGB(x, y, color | 0xff000000);
+                        }
                     }
                     icon = new ModLogo("erbium:mod_logo/" + path, image);
                 }

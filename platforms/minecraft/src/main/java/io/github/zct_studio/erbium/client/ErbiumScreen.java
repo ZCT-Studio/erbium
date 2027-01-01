@@ -300,15 +300,10 @@ final class ErbiumScreen extends Screen {
                 int iconHitLeft = left + getWidth() - 20;
                 boolean iconHovered = x >= iconHitLeft && x < left + getWidth() && y >= top && y < top + getHeight();
                 if (switchable) {
-                    if (section.badge() == SourceBadge.AMECS || section.badge() == SourceBadge.BALM) {
-                        drawSourceBadgeIcon(g, left + getWidth() - 18, top + 2, section.badge());
-                    }
-                    else if (section.disconnected()) drawDisconnected(g, left + getWidth() - 18, top + 2);
+                    if (section.disconnected()) drawDisconnected(g, left + getWidth() - 18, top + 2);
                     else drawBuiltinIcon(g, "erbium:connected", left + getWidth() - 18, top + 2);
                 } else if (remote) {
                     drawRemoteIcon(g, left + getWidth() - 18, top + 2, section, iconHovered);
-                } else if (section.badge() == SourceBadge.JEI || section.badge() == SourceBadge.ONECONFIG) {
-                    drawSourceBadgeIcon(g, left + getWidth() - 18, top + 2, section.badge());
                 } else {
                     drawShareIcon(g, left + getWidth() - 18, top + 2, iconHovered ? INK : active ? ACCENT : MUTED);
                 }
@@ -4229,6 +4224,8 @@ final class ErbiumScreen extends Screen {
                 return SourceBadge.BALM;
             }
         }
+        // Crafting Tweaks registers through Kuma, which is bundled with Balm.
+        if (client.isKumaBinding(row) && client.icons().modLogo("balm.png") != null) return SourceBadge.BALM;
         if (isMinecraftBinding(row)) return SourceBadge.MINECRAFT;
         if (row.vanilla() != null || row.kuma() != null) return LOADER_BADGE;
         return null;
@@ -4246,9 +4243,12 @@ final class ErbiumScreen extends Screen {
             case FABRIC -> drawBuiltinIcon(g, "erbium:fabric", x, y);
             case QUILT -> drawBuiltinIcon(g, "erbium:quilt", x, y);
             case ERBIUM -> drawBuiltinIcon(g, "erbium:erbium_api", x, y);
-            case AMECS -> drawBuiltinIcon(g, "erbium:amecs", x, y);
-            case BALM, JEI -> {
-                var logo = client.icons().modLogo(badge == SourceBadge.BALM ? "balm.png" : "jei-icon.png");
+            case AMECS, BALM, JEI -> {
+                var logo = client.icons().modLogo(switch (badge) {
+                    case AMECS -> "assets/amecs/logo.png";
+                    case BALM -> "balm.png";
+                    default -> "jei-icon.png";
+                });
                 if (logo != null) ErbiumIcons.draw(g, logo, ACTIVE_THEME, x, y, 16);
                 else drawBuiltinIcon(g, "erbium:" + loaderId(), x, y);
             }

@@ -7,16 +7,16 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ### Changed / 变更
 
-- Show Balm and JEI icons for their key bindings. The sidebar shows a configuration link only when a configuration screen is available.
-<br> 通过 Balm 注册的按键和 JEI 按键分别显示对应图标。侧栏仅在有可用配置页面时显示跳转入口。
+- Category headers show pixel icons for Amecs, Balm (including Kuma bindings), JEI and OneConfig. The sidebar uses action icons for configuration links and native handling.
+<br> 分类标题显示 Amecs、Balm（含 Kuma 按键）、JEI 和 OneConfig 的点阵图标。侧栏使用操作图标表示配置跳转和原生接管切换。
 
 ### Fixed / 修复
 
 - Recognized key bindings mirrored by OneConfig for other mods. Click the OneConfig icon to open its interface.
 <br> 正确识别 OneConfig 为其他模组注册的按键。点击 OneConfig 图标即可打开其界面。
 
-- Enabled native handling for Amecs categories with the Amecs icon. OneConfig handles its own shortcuts directly. [Issue#103]
-<br> Amecs 分类支持切换原生接管并显示 Amecs 图标。OneConfig 的快捷键由 OneConfig 直接处理。
+- Enabled native handling for Amecs categories. OneConfig handles its own shortcuts directly. [Issue#103]
+<br> Amecs 分类支持切换原生接管。OneConfig 的快捷键由 OneConfig 直接处理。
 
 - Fixed the original key still triggering an action after rebinding it with Amecs installed, including F1 for Toggle GUI. [Issue#102]
 <br> 修复安装 Amecs 后重绑按键仍会触发原键位的问题，包括默认用 F1 切换界面显示的操作。
