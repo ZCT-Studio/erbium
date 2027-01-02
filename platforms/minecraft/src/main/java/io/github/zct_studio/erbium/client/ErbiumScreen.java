@@ -364,7 +364,7 @@ final class ErbiumScreen extends Screen {
                 if (section.configLink()) addCategoryIconHint(section, iconHitLeft, top);
                 rightCursor = right - 22;
             } else if (section.badge() != null) {
-                drawSourceBadgeIcon(g, right - 18, top + 2, section.displayedBadge());
+                drawCategoryBadge(g, section, right - 18, top + 2);
                 if (section.nativeId() != null || section.configLink()) addCategoryIconHint(section, right - 20, top);
                 rightCursor = right - 22;
             }
@@ -4244,6 +4244,37 @@ final class ErbiumScreen extends Screen {
             default -> modId;
         };
         drawBuiltinIcon(g, "erbium:" + fallback, x, y);
+    }
+
+//? if mc >= 26
+    private void drawCategoryBadge(GuiGraphicsExtractor g, Section section, int x, int y) {
+//? else
+//?~     private void drawCategoryBadge(GuiGraphics g, Section section, int x, int y) {
+//? end
+        drawSourceBadgeIcon(g, x, y, section.displayedBadge());
+        if (section.nativeId() == null || section.disconnected()) return;
+        var logo = client.icons().loaded("erbium:erbium");
+        if (logo == null) return;
+        int size = 6;
+        int left = x + 16 - size;
+        // Sample the logo at pixel centers. Outline first so the mark stays legible on bright icons.
+        for (int pass = 0; pass < 2; pass++) {
+            for (int py = 0; py < size; py++) {
+                for (int px = 0; px < size; px++) {
+                    int color = logo.pixelColor((2 * px + 1) * logo.width() / (2 * size),
+                        (2 * py + 1) * logo.height() / (2 * size), ACTIVE_THEME);
+                    if ((color >>> 24) == 0) continue;
+                    int sx = left + px;
+                    int sy = y + py;
+                    if (pass == 0) {
+                        g.fill(sx - 1, sy, Math.min(x + 16, sx + 2), sy + 1, 0xff261622);
+                        g.fill(sx, Math.max(y, sy - 1), sx + 1, sy + 2, 0xff261622);
+                    } else {
+                        g.fill(sx, sy, sx + 1, sy + 1, color);
+                    }
+                }
+            }
+        }
     }
 
 //? if mc >= 26
@@ -9583,7 +9614,7 @@ final class ErbiumScreen extends Screen {
                 return true;
             }
             if (sec.badge() != null) {
-                drawSourceBadgeIcon(g, x, y, sec.displayedBadge());
+                drawCategoryBadge(g, sec, x, y);
                 return true;
             }
         }

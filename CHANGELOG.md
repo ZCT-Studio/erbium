@@ -7,6 +7,9 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ### Changed / 变更
 
+- Categories managed by Erbium now show a 6×6 Erbium mark in the upper-right corner of the category icon. The mark disappears when native handling is restored.
+<br> 由铒接管的分类会在图标右上角显示 6×6 的铒标记。切回原生接管后，标记消失。
+
 - Category headers use the icon declared by the mod that registers or manages the bindings. For example, Crafting Tweaks bindings managed by Balm show the Balm icon.
 <br> 折叠栏优先显示注册或管理按键的模组图标。例如，Balm 管理的 Crafting Tweaks 按键会显示 Balm 图标。
 
