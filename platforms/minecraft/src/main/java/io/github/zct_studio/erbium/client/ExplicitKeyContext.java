@@ -5,6 +5,4 @@ package io.github.zct_studio.erbium.client;
 
 public interface ExplicitKeyContext {
     boolean erbium$hasExplicitContext();
-    void erbium$markBalmRegistration();
-    boolean erbium$registeredByBalm();
 }

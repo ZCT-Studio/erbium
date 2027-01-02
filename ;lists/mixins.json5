@@ -6,7 +6,7 @@
     "MinecraftMixin",
     "GuiMixin",
     "KeyMappingMixin", "InputIndexMixin", "NativeOptionsMixin", "MinecraftInputMixin", "SyntheticKeyExtensionMixin", "KeyBindsParent", "ScreenSwitchMixin",
-    "OneConfigKeybindProviderMixin", "OneConfigVanillaPropertiesMixin", "BalmKeyMappingMixin", "CreateKeysMixin", "PonderKeybindsMixin", "CreateLegacyPonderMixin", "EffortlessWheelMixin", "MaLiLibWheelMixin", "MaLiLibInputMixin", "KumaWheelMixin",
+    "OneConfigKeybindProviderMixin", "OneConfigVanillaPropertiesMixin", "CreateKeysMixin", "PonderKeybindsMixin", "CreateLegacyPonderMixin", "EffortlessWheelMixin", "MaLiLibWheelMixin", "MaLiLibInputMixin", "KumaWheelMixin",
     "ClientBindingConnectionMixin", "ClientBindingConfigurationMixin",
     "temporary.patch.FancyMenuKeyMappingSyncPatch"
   ]

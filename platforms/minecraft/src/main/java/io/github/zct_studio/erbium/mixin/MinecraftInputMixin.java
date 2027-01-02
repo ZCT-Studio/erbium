@@ -46,16 +46,6 @@ abstract class MinecraftInputMixin implements ExplicitKeyContext {
     @Unique
     private boolean erbium$explicitContext;
 
-    @Unique private boolean erbium$balmRegistration;
-
-    @Override public void erbium$markBalmRegistration() {
-        erbium$balmRegistration = true;
-    }
-
-    @Override public boolean erbium$registeredByBalm() {
-        return erbium$balmRegistration;
-    }
-
     @Override
     public boolean erbium$hasExplicitContext() {
         return erbium$explicitContext;

@@ -194,7 +194,6 @@
   "erbium.tab.bindings": "绑定",
   "erbium.tab.personalization": "个性化",
   "erbium.tab.profiles": "档案",
-  "erbium.compat.provider": "%s （原生）",
   "erbium.category.icon_action": "Shift+左键或右键点击图标",
   "erbium.compat.switch": "从“%s”切换为“%s”接管",
   "erbium.compat.title": "关闭 %s 的 Erbium 支持",

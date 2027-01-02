@@ -180,7 +180,6 @@ final class ErbiumScreen extends Screen {
         SourceBadge nativeBadge() {
             return nativeId != null && AmecsKeys.handlesNativeInput() ? SourceBadge.AMECS : badge;
         }
-        SourceBadge displayedBadge() { return disconnected ? nativeBadge() : badge; }
         String id() { return (remote() ? remoteCategoryPrefix(rows.get(0)) : "local:") + title; }
         Section(String title, List<ClientErbium.Row> rows, int top) {
             this(title, rows, top, null, null, false, List.of(), null, false, false);
@@ -371,17 +370,21 @@ final class ErbiumScreen extends Screen {
 
             String providerText = section.remote() ? "Erbium SAPI"
                 : section.externalProvider() != null ? section.externalProvider()
-                : section.badge() != null ? section.displayedBadge().label() : null;
+                : section.badge() != null ? section.nativeBadge().label() : null;
             if (providerText != null) {
                 int maxProvider = Math.max(8, rightCursor - (left + 12));
-                Component providerComp = section.disconnected()
-                    ? label("compat.provider", providerText) : Component.literal(providerText);
+                Component providerComp = section.nativeId() != null && !section.disconnected()
+                    ? Component.literal("Erbiumed").withStyle(ChatFormatting.BOLD)
+                        .append(Component.literal(" " + providerText).withStyle(style -> style.withBold(false)))
+                    : Component.literal(providerText);
                 int drawW = Math.min(maxProvider, font.width(providerComp));
                 int providerX = Math.max(left + 12, rightCursor - drawW);
+                Component visibleProvider = font.width(providerComp) <= maxProvider ? providerComp
+                    : Component.literal(fitText(providerComp, maxProvider, providerX, top, drawW, 20, providerComp));
 //? if mc >= 26
-                g.text(font, fitText(providerComp, maxProvider, providerX, top, drawW, 20, providerComp), providerX, top + 8, MUTED, TEXT_SHADOW);
+                g.text(font, visibleProvider, providerX, top + 8, MUTED, TEXT_SHADOW);
 //? else
-//?~                 g.drawString(font, fitText(providerComp, maxProvider, providerX, top, drawW, 20, providerComp), providerX, top + 8, MUTED, TEXT_SHADOW);
+//?~                 g.drawString(font, visibleProvider, providerX, top + 8, MUTED, TEXT_SHADOW);
 //? end
                 rightCursor = providerX - 6;
             }
@@ -4190,7 +4193,6 @@ final class ErbiumScreen extends Screen {
     }
 
     private boolean isBalmBinding(ClientErbium.Row row) {
-        if (row.vanilla() instanceof ExplicitKeyContext tracked && tracked.erbium$registeredByBalm()) return true;
         // Crafting Tweaks registers through Kuma, which is bundled with Balm.
         return client.isKumaBinding(row) && BALM_INSTALLED;
     }
@@ -4251,7 +4253,7 @@ final class ErbiumScreen extends Screen {
 //? else
 //?~     private void drawCategoryBadge(GuiGraphics g, Section section, int x, int y) {
 //? end
-        drawSourceBadgeIcon(g, x, y, section.displayedBadge());
+        drawSourceBadgeIcon(g, x, y, section.nativeBadge());
         if (section.nativeId() == null || section.disconnected()) return;
         var logo = client.icons().loaded("erbium:erbium");
         if (logo == null) return;

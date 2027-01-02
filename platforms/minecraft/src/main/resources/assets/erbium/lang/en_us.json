@@ -194,7 +194,6 @@
   "erbium.tab.bindings": "Bindings",
   "erbium.tab.personalization": "Personalization",
   "erbium.tab.profiles": "Profiles",
-  "erbium.compat.provider": "%s (Native)",
   "erbium.category.icon_action": "Shift + left-click or right-click the icon",
   "erbium.compat.switch": "Switch control from “%s” to “%s”",
   "erbium.compat.title": "Disable Erbium support for %s",

@@ -7,14 +7,17 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ### Changed / 变更
 
+- Category headers now prefix the input handler with bold “Erbiumed” while Erbium is in control. Native handling shows only the handler name.
+<br> 铒接管时，折叠栏在接管方名称前显示粗体 Erbiumed。归还原生接管后只显示接管方名称。
+
 - Categories managed by Erbium now show a 6×6 Erbium mark in the upper-right corner of the category icon. The mark disappears when native handling is restored.
 <br> 由铒接管的分类会在图标右上角显示 6×6 的铒标记。切回原生接管后，标记消失。
 
 - Category headers use the icon declared by the mod that registers or manages the bindings. For example, Crafting Tweaks bindings managed by Balm show the Balm icon.
 <br> 折叠栏优先显示注册或管理按键的模组图标。例如，Balm 管理的 Crafting Tweaks 按键会显示 Balm 图标。
 
-- Disabled the advanced settings buttons for Balm and OneConfig bindings. Third-party links now name the category they open. With Amecs installed, native handoff prompts and category headers show Amecs as the input handler.
-<br> Balm 和 OneConfig 按键的高级设置按钮改为灰色禁用状态。第三方跳转提示显示分类名。安装 Amecs 后，原生接管提示和已切换的分类标题会显示 Amecs。
+- Disabled the advanced settings buttons for Kuma bindings bundled with Balm and for OneConfig bindings. Ordinary keys registered through Balm follow the loader's normal handling. Third-party links now name the category they open.
+<br> Balm 内置的 Kuma 按键和 OneConfig 按键的高级设置按钮改为灰色禁用状态。通过 Balm 注册的普通按键沿用加载器的处理逻辑。第三方跳转提示显示分类名。
 
 - OneConfig categories now use the same collapsible sections and configuration links as MaLiLib. OneConfig can edit Minecraft controls only for categories handed back to native handling.
 <br> OneConfig 分类采用与 MaLiLib 相同的折叠和配置跳转方式。由 Erbium 接管的分类在 OneConfig 中不可修改，切回原生接管后可再次编辑。

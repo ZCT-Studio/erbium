@@ -15,7 +15,7 @@
           "MinecraftMixin",
           "GuiMixin",
           "KeyMappingMixin", "InputIndexMixin", "NativeOptionsMixin", "MinecraftInputMixin", "SyntheticKeyExtensionMixin", "KeyBindsParent", "ScreenSwitchMixin",
-          "OneConfigKeybindProviderMixin", "OneConfigVanillaPropertiesMixin", "BalmKeyMappingMixin", "CreateKeysMixin", "PonderKeybindsMixin", "EffortlessWheelMixin",
+          "OneConfigKeybindProviderMixin", "OneConfigVanillaPropertiesMixin", "CreateKeysMixin", "PonderKeybindsMixin", "EffortlessWheelMixin",
           "ClientBindingConnectionMixin", "MaLiLibWheelMixin", "MaLiLibInputMixin", "KumaWheelMixin"
         ]
       }
