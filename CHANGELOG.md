@@ -5,7 +5,27 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ## [Unreleased / 未发布]
 
+### Added / 新增
+
+- Added the dynamic “Erbium Seasons” (`erbium_seasons`) theme with four cohesive seasonal color families, smooth 24-hour sky/celestial/horizon/particle transitions, ±5-day season boundary cross-fades, and a per-theme configuration side drawer (custom season/hour/minute, hemisphere auto-detection, and independent per-theme effect toggles).
+<br> 新增动态四季主题「Erbium Seasons」（`erbium_seasons`），提供春夏秋冬四套暗玻璃色系、24 小时平滑天空/天体/地平线/季节粒子过渡与换季前后 5 天自然衔接，并在主题配置侧板支持自定义季节与时刻、南北半球自动识别及各主题独立的特效细分开关。
+
+- Added the New Year 2027 seasonal festival theme inside Erbium Seasons with six smooth time-of-day variants, sunset horizon lantern lights, nighttime pixel fireworks, golden dust particles, a “Seasonal Festival Themes” toggle, and custom-time preview support.
+<br> 在四季主题中新增 2027 新年时令主题，包含 6 个时段的昼夜平滑过渡、黄昏远山灯火、夜间双环像素礼花与鎏金微尘粒子，并在侧板提供「启用时令主题」开关及自定义时刻预览。
+
+- Added independent per-category native mode toggles for JEI across Fabric (including Amecs), Forge, and NeoForge.
+<br> 为 JEI 新增按分类独立切换的原生模式支持，覆盖 Fabric（含 Amecs）、Forge 与 NeoForge。
+
 ### Changed / 变更
+
+- Redesigned the Themes settings tab into a searchable, drag-reorderable card grid with a locate-active button, renamed the default theme display name to “Erbium Classic” (`铒 · 经典`), and moved theme decoration toggles into each theme's own configuration side drawer.
+<br> 将主题设置页重构为支持搜索、拖拽排序与定位当前主题的卡片网格，默认主题显示名调整为「Erbium Classic / 铒 · 经典」，并将主题特效设置拆分至各主题独立的配置侧板。
+
+- Removed built-in pixel icons for third-party mods (`REI`, `EMI`, `MaLiLib`, `MaFgLib`, `libIPN`, `OneConfig`), unifying on mod-provided logos with a new wireframe cube fallback icon; the “Periodic Table” achievement now also uses Sodium's mod icon when installed.
+<br> 移除第三方模组（`REI`、`EMI`、`MaLiLib`、`MaFgLib`、`libIPN`、`OneConfig`）的内置点阵图标，统一读取模组自带图标并在缺失时回退至全新线框方块图标；「元素周期表」成就也改为优先使用 Sodium 模组图标。
+
+- Added Chinese category translations (`铒` and `铒（档案）`) for Erbium and Erbium Profiles bindings, and removed the redundant Bindings tab button from Settings (still accessible via Shift + left-click or right-click on the Erbium category icon).
+<br> 为 Erbium 与 Erbium Profiles 按键分类新增正式中文译名（「铒」与「铒（档案）」），并移除设置页顶部冗余的「按键绑定」标签按钮（仍可通过 Shift + 左键或右键点击铒分类图标打开）。
 
 - Use the 128×128 Erbium logo in the interface and category headers, with a gear for API and a cloud for SAPI.
 <br> 界面和分类栏统一使用 128×128 的 Erbium 图标，API 叠加齿轮，SAPI 叠加云朵。
@@ -19,9 +39,6 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 - Category headers now prefix the input handler with “Erbiumed” while Erbium is in control. Native handling shows only the handler name.
 <br> 铒接管时，折叠栏在接管方名称前显示 Erbiumed。归还原生接管后只显示接管方名称。
 
-- Categories managed by Erbium now show a 6×6 Erbium mark in the upper-right corner of the category icon. The mark disappears when native handling is restored.
-<br> 由铒接管的分类会在图标右上角显示 6×6 的铒标记。切回原生接管后，标记消失。
-
 - Category headers use the icon declared by the mod that registers or manages the bindings. For example, Crafting Tweaks bindings managed by Balm show the Balm icon.
 <br> 折叠栏优先显示注册或管理按键的模组图标。例如，Balm 管理的 Crafting Tweaks 按键会显示 Balm 图标。
 
@@ -31,10 +48,10 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 - OneConfig categories now use the same collapsible sections and configuration links as MaLiLib. OneConfig can edit Minecraft controls only for categories handed back to native handling.
 <br> OneConfig 分类采用与 MaLiLib 相同的折叠和配置跳转方式。由 Erbium 接管的分类在 OneConfig 中不可修改，切回原生接管后可再次编辑。
 
-- Category headers show pixel icons for Amecs, Balm (including Kuma bindings), JEI and OneConfig. The sidebar uses action icons for configuration links and native handling.
-<br> 分类标题显示 Amecs、Balm（含 Kuma 按键）、JEI 和 OneConfig 的点阵图标。侧栏使用操作图标表示配置跳转和原生接管切换。
-
 ### Fixed / 修复
+
+- Fixed JEI and FML `isActiveAndMatches` keybinds failing to trigger when rebound in Erbium to multi-key chords or when removing a default native modifier (such as rebinding `Ctrl + O` to a single key) on Forge, NeoForge, and Fabric.
+<br> 修复在 Forge、NeoForge 与 Fabric 下将 JEI 或 FML 按键改绑为多键组合或移除默认原生修饰键（如将 `Ctrl + O` 改为单键）后无法触发的问题。
 
 - Recognized key bindings mirrored by OneConfig for other mods. Erbium now displays and edits complete OneConfig shortcuts, including modifiers, multiple keys and mouse buttons.
 <br> 正确识别 OneConfig 为其他模组注册的按键。Erbium 现在可以显示和修改完整的 OneConfig 组合键，包括修饰键、多个键盘按键和鼠标按键。

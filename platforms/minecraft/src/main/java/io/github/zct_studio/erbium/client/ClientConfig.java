@@ -615,8 +615,10 @@ final class ClientConfig {
             hemisphere = io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.Hemisphere.valueOf(
                 settings.getProperty("seasons.hemisphere", "AUTO"));
         } catch (IllegalArgumentException ignored) {}
+        boolean festivalEnabled = Boolean.parseBoolean(settings.getProperty("seasons.festival", "true"));
+        String customFestival = settings.getProperty("seasons.festivalId", "");
         return new io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.SeasonsConfig(
-            customTime, season, hour, minute, hemisphere
+            customTime, season, hour, minute, hemisphere, festivalEnabled, customFestival
         ).normalized();
     }
 
@@ -631,6 +633,8 @@ final class ClientConfig {
         updated.setProperty("seasons.hour", Integer.toString(norm.hour()));
         updated.setProperty("seasons.minute", Integer.toString(norm.minute()));
         updated.setProperty("seasons.hemisphere", norm.hemisphere().name());
+        updated.setProperty("seasons.festival", Boolean.toString(norm.festivalEnabled()));
+        updated.setProperty("seasons.festivalId", norm.customFestival());
         writeProperties(settingsFile, updated);
         settings = updated;
     }

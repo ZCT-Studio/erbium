@@ -17,6 +17,10 @@ public final class ErbiumThemes {
         ERBIUM, ERBIUM_SEASONS, ER2O3, OPTICAL_FIBER, ERBIUM_ENCOUNTER, CHRISTMAS_ANNUAL
     );
 
+    static {
+        ErbiumSeasonsTheme.registerFestival(NewYear2027Festival.INSTANCE);
+    }
+
     private ErbiumThemes() {}
 
     public static List<ErbiumTheme> all() { return ALL; }

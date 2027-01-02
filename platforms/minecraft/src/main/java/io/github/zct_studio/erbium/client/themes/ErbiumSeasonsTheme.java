@@ -93,9 +93,11 @@ public final class ErbiumSeasonsTheme extends ErbiumTheme {
         Season season,
         int hour,
         int minute,
-        Hemisphere hemisphere
+        Hemisphere hemisphere,
+        boolean festivalEnabled,
+        String customFestival
     ) {
-        public static final SeasonsConfig DEFAULT = new SeasonsConfig(false, Season.SPRING, 12, 0, Hemisphere.AUTO);
+        public static final SeasonsConfig DEFAULT = new SeasonsConfig(false, Season.SPRING, 12, 0, Hemisphere.AUTO, true, "");
 
         public SeasonsConfig normalized() {
             return new SeasonsConfig(
@@ -103,7 +105,9 @@ public final class ErbiumSeasonsTheme extends ErbiumTheme {
                 season == null ? Season.SPRING : season,
                 Math.floorMod(hour, 24),
                 Math.max(0, Math.min(59, minute)),
-                hemisphere == null ? Hemisphere.AUTO : hemisphere
+                hemisphere == null ? Hemisphere.AUTO : hemisphere,
+                festivalEnabled,
+                customFestival == null ? "" : customFestival
             );
         }
     }
@@ -199,9 +203,17 @@ public final class ErbiumSeasonsTheme extends ErbiumTheme {
      */
     public interface FestivalOverride {
         String id();
+        default Component label() { return Component.literal(id()); }
         boolean matches(LocalDateTime now);
         Component titleSuffix(Period period, LocalDateTime now);
         default Palette palette(Period period, Season season) { return null; }
+        //? if mc >= 26
+        default void renderBackground(GuiGraphicsExtractor g, int width, int height, float hourOfDay, float sunHeight, float realTime, Palette palette) {}
+        default boolean renderParticles(GuiGraphicsExtractor g, int width, int height, float hourOfDay, float sunHeight, float realTime, Palette palette) { return false; }
+        //? else
+//?~         default void renderBackground(GuiGraphics g, int width, int height, float hourOfDay, float sunHeight, float realTime, Palette palette) {}
+//?~         default boolean renderParticles(GuiGraphics g, int width, int height, float hourOfDay, float sunHeight, float realTime, Palette palette) { return false; }
+        //? end
 
         static Builder builder(String id, Predicate<LocalDate> dateMatcher) {
             return new Builder(id, dateMatcher);
@@ -299,6 +311,14 @@ public final class ErbiumSeasonsTheme extends ErbiumTheme {
 
     public static List<FestivalOverride> registeredFestivals() {
         return List.copyOf(FESTIVALS);
+    }
+
+    public static FestivalOverride findFestival(String id) {
+        if (id == null || id.isEmpty()) return null;
+        for (FestivalOverride candidate : FESTIVALS) {
+            if (candidate.id().equals(id)) return candidate;
+        }
+        return null;
     }
 
     // =========================================================================
@@ -522,6 +542,9 @@ public final class ErbiumSeasonsTheme extends ErbiumTheme {
             primary = cfg.season();
             secondary = primary;
             period = Period.of(cfg.hour());
+            if (cfg.festivalEnabled() && !cfg.customFestival().isEmpty()) {
+                festival = findFestival(cfg.customFestival());
+            }
         } else {
             hour = now.getHour() + now.getMinute() / 60f + now.getSecond() / 3600f;
             boolean southern = cfg.hemisphere().isSouthern();
@@ -546,10 +569,12 @@ public final class ErbiumSeasonsTheme extends ErbiumTheme {
                 seasonBlend = smoothstep((5f - daysFromEdge) / 10f);
                 secondary = primary.prev();
             }
-            for (FestivalOverride candidate : FESTIVALS) {
-                if (candidate.matches(now)) {
-                    festival = candidate;
-                    break;
+            if (cfg.festivalEnabled()) {
+                for (FestivalOverride candidate : FESTIVALS) {
+                    if (candidate.matches(now)) {
+                        festival = candidate;
+                        break;
+                    }
                 }
             }
         }
@@ -863,22 +888,29 @@ public final class ErbiumSeasonsTheme extends ErbiumTheme {
             renderHorizonSilhouette(g, width, height, s, pal);
         }
 
-        // 5. Continuous night sky stars + occasional subtle shooting star
+        // 5. Continuous night sky stars + occasional subtle shooting star + optional festival sky overlay
         if (showCelestial) {
             float nightWeight = smoothstep((-s.sunHeight() - 0.02f) / 0.42f);
             if (nightWeight > 0.03f) {
                 renderStarfield(g, width, height, realTime, pal, nightWeight);
             }
         }
+        if (s.festival() != null && (showSky || showCelestial)) {
+            s.festival().renderBackground(g, width, height, s.hourOfDay(), s.sunHeight(), realTime, pal);
+        }
 
         // 6. Seasonal particle ecology with smooth ±5-day cross-fade across season boundaries
         if (showParticles) {
-            float primaryWeight = 1f - s.seasonBlend();
-            if (primaryWeight > 0.02f) {
-                renderSeasonParticles(g, width, height, realTime, s.primarySeason(), s.hourOfDay(), s.sunHeight(), pal, primaryWeight);
-            }
-            if (s.seasonBlend() > 0.02f && s.secondarySeason() != s.primarySeason()) {
-                renderSeasonParticles(g, width, height, realTime, s.secondarySeason(), s.hourOfDay(), s.sunHeight(), pal, s.seasonBlend());
+            boolean handledByFestival = s.festival() != null
+                && s.festival().renderParticles(g, width, height, s.hourOfDay(), s.sunHeight(), realTime, pal);
+            if (!handledByFestival) {
+                float primaryWeight = 1f - s.seasonBlend();
+                if (primaryWeight > 0.02f) {
+                    renderSeasonParticles(g, width, height, realTime, s.primarySeason(), s.hourOfDay(), s.sunHeight(), pal, primaryWeight);
+                }
+                if (s.seasonBlend() > 0.02f && s.secondarySeason() != s.primarySeason()) {
+                    renderSeasonParticles(g, width, height, realTime, s.secondarySeason(), s.hourOfDay(), s.sunHeight(), pal, s.seasonBlend());
+                }
             }
         }
     }

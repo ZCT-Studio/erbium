@@ -9622,12 +9622,26 @@ final class ErbiumScreen extends Screen {
             addPopupLabel(label("themes.drawer.seasons_time"), lx, y, lw);
             y += 16;
             var cfg = client.seasonsConfig();
+            boolean festivalEnabled = cfg.festivalEnabled();
+            addPopupCheckbox(label("themes.seasons.festival"), lx, y, lw, festivalEnabled, () -> {
+                themeDrawerOpenDropdown = null;
+                update(() -> {
+                    client.saveSeasonsConfig(new io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.SeasonsConfig(
+                        cfg.customTime(), cfg.season(), cfg.hour(), cfg.minute(), cfg.hemisphere(),
+                        !festivalEnabled, festivalEnabled ? "" : cfg.customFestival()));
+                    applyThemeColors();
+                    buildPopup();
+                });
+            });
+            y += 24;
+
             boolean custom = cfg.customTime();
             addPopupCheckbox(label("themes.seasons.custom_time"), lx, y, lw, custom, () -> {
                 themeDrawerOpenDropdown = null;
                 update(() -> {
                     client.saveSeasonsConfig(new io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.SeasonsConfig(
-                        !custom, cfg.season(), cfg.hour(), cfg.minute(), cfg.hemisphere()));
+                        !custom, cfg.season(), cfg.hour(), cfg.minute(), cfg.hemisphere(),
+                        cfg.festivalEnabled(), cfg.customFestival()));
                     applyThemeColors();
                     buildPopup();
                 });
@@ -9638,11 +9652,17 @@ final class ErbiumScreen extends Screen {
             int dropX = lx + lw - dropW;
             int lblW = Math.max(24, dropX - lx - 6);
 
-            // Season dropdown (active only when custom time is ON)
+            // Season / festival dropdown (active only when custom time is ON)
             int seasonY = y;
             addPopupLabel(label("themes.seasons.season"), lx, seasonY + 6, lblW);
+            var activeFestival = festivalEnabled && !cfg.customFestival().isEmpty()
+                ? io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.findFestival(cfg.customFestival())
+                : null;
+            Component seasonLabel = activeFestival != null
+                ? activeFestival.label()
+                : label("theme.erbium_seasons.season." + cfg.season().key());
             var seasonBtn = new OutlineButton(
-                label("theme.erbium_seasons.season." + cfg.season().key()),
+                seasonLabel,
                 dropX, seasonY, dropW, ButtonStyle.DROPDOWN, () -> {
                     themeDrawerOpenDropdown = "season".equals(themeDrawerOpenDropdown) ? null : "season";
                     buildPopup();
@@ -9670,13 +9690,15 @@ final class ErbiumScreen extends Screen {
             var minSlider = new MinuteSlider(lx, y, lw, cfg.minute(), custom, m -> {
                 var latest = client.seasonsConfig();
                 var next = new io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.SeasonsConfig(
-                    latest.customTime(), latest.season(), latest.hour(), m, latest.hemisphere());
+                    latest.customTime(), latest.season(), latest.hour(), m, latest.hemisphere(),
+                    latest.festivalEnabled(), latest.customFestival());
                 io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.setConfig(next);
                 applyThemeColors();
             }, m -> update(() -> {
                 var latest = client.seasonsConfig();
                 client.saveSeasonsConfig(new io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.SeasonsConfig(
-                    latest.customTime(), latest.season(), latest.hour(), m, latest.hemisphere()));
+                    latest.customTime(), latest.season(), latest.hour(), m, latest.hemisphere(),
+                    latest.festivalEnabled(), latest.customFestival()));
                 applyThemeColors();
             }));
             addWidget(minSlider);
@@ -9699,19 +9721,39 @@ final class ErbiumScreen extends Screen {
             // Render open dropdown menu on top
             if ("season".equals(themeDrawerOpenDropdown) && custom) {
                 var seasons = io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.Season.values();
+                var festivals = festivalEnabled
+                    ? io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.registeredFestivals()
+                    : List.<io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.FestivalOverride>of();
                 int itemH = 19;
+                int totalItems = seasons.length + festivals.size();
                 int menuTop = seasonY + 20;
-                int menuH = seasons.length * itemH + 2;
-                themeDropX = dropX; themeDropY = seasonY; themeDropW = dropW; themeDropH = 20 + menuH;
+                int menuH = totalItems * itemH + 2;
+                if (menuTop + menuH > height - 6) menuTop = Math.max(popupY + 28, seasonY - menuH);
+                themeDropX = dropX; themeDropY = Math.min(seasonY, menuTop); themeDropW = dropW; themeDropH = Math.max(seasonY + 20, menuTop + menuH) - themeDropY;
                 addOpaqueDropdownBackdrop(dropX, menuTop, dropW, menuH, -1);
                 int my = menuTop + 1;
                 for (var s : seasons) {
                     addOpaqueDropdownOption(label("theme.erbium_seasons.season." + s.key()),
-                        dropX + 1, my, dropW - 2, itemH, s == cfg.season(), () -> {
+                        dropX + 1, my, dropW - 2, itemH, activeFestival == null && s == cfg.season(), () -> {
                             themeDrawerOpenDropdown = null;
                             update(() -> {
                                 client.saveSeasonsConfig(new io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.SeasonsConfig(
-                                    cfg.customTime(), s, cfg.hour(), cfg.minute(), cfg.hemisphere()));
+                                    cfg.customTime(), s, cfg.hour(), cfg.minute(), cfg.hemisphere(),
+                                    cfg.festivalEnabled(), ""));
+                                applyThemeColors();
+                                buildPopup();
+                            });
+                        });
+                    my += itemH;
+                }
+                for (var fest : festivals) {
+                    addOpaqueDropdownOption(fest.label(),
+                        dropX + 1, my, dropW - 2, itemH, activeFestival != null && fest.id().equals(activeFestival.id()), () -> {
+                            themeDrawerOpenDropdown = null;
+                            update(() -> {
+                                client.saveSeasonsConfig(new io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.SeasonsConfig(
+                                    cfg.customTime(), cfg.season(), cfg.hour(), cfg.minute(), cfg.hemisphere(),
+                                    cfg.festivalEnabled(), fest.id()));
                                 applyThemeColors();
                                 buildPopup();
                             });
@@ -9740,7 +9782,8 @@ final class ErbiumScreen extends Screen {
                             themeDrawerOpenDropdown = null;
                             update(() -> {
                                 client.saveSeasonsConfig(new io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.SeasonsConfig(
-                                    cfg.customTime(), cfg.season(), chosenHour, cfg.minute(), cfg.hemisphere()));
+                                    cfg.customTime(), cfg.season(), chosenHour, cfg.minute(), cfg.hemisphere(),
+                                    cfg.festivalEnabled(), cfg.customFestival()));
                                 applyThemeColors();
                                 buildPopup();
                             });
@@ -9761,7 +9804,8 @@ final class ErbiumScreen extends Screen {
                             themeDrawerOpenDropdown = null;
                             update(() -> {
                                 client.saveSeasonsConfig(new io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.SeasonsConfig(
-                                    cfg.customTime(), cfg.season(), cfg.hour(), cfg.minute(), h));
+                                    cfg.customTime(), cfg.season(), cfg.hour(), cfg.minute(), h,
+                                    cfg.festivalEnabled(), cfg.customFestival()));
                                 applyThemeColors();
                                 buildPopup();
                             });
