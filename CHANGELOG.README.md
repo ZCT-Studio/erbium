@@ -20,6 +20,7 @@ Put the scope marker on the English bullet line. Unmarked entries appear in mod 
 
 Sections appear in this order when applicable: **Added / 新增**, **Changed / 变更**, **Deprecated / 弃用**, **Removed / 移除**, **Fixed / 修复**, **Security / 安全**. Performance improvements are listed under **Changed / 变更**.
 <br> 各分类按以上顺序排列，空分类省略；性能优化归入 **Changed / 变更**。
+
 ## Unreleased fragments / 未发布片段
 
 A pull request that changes Unreleased must add or update a fragment named after its own PR number. For PR #42, use `changelogs/unreleased/pr42.fixed.md` for fixes and `changelogs/unreleased/pr42.added.md` for additions. Use one file per category. Valid suffixes are `added`, `changed`, `deprecated`, `removed`, `fixed`, and `security`. All entries use the same fragment directory.

@@ -8,7 +8,7 @@
 
 ## 构建维护
 
-构建目录结构、Gradle 目标与 CI 入口持续对照同级的 `BaruSikoZako`。Erbium 的跨版本合包沿用同一构建入口，按照最低 Minecraft 版本命名，并从构建目标动态确定最新包。
+Erbium 的跨版本合包沿用同一构建入口，按照最低 Minecraft 版本命名，并从构建目标动态确定最新包。
 
 ## Agent 共享数据目录
 
@@ -51,7 +51,7 @@
 - 直接提交也建议使用片段。若没有 PR 编号，可以直接更新对应 changelog 的 `## [Unreleased / 未发布]`。
 - 片段只放条目。每条先用 `- ` 写英文，下一行用 `<br> ` 写简体中文。缺失翻译可用 `[TODO]`，两种语言不能同时缺失，发布前补齐。
 - 分类顺序为 Added / 新增、Changed / 变更、Deprecated / 弃用、Removed / 移除、Fixed / 修复、Security / 安全。性能优化记入 Changed，空分类省略。
-- 关联项写成 `[Issue#1]` 或 `[PR#2]`，由脚本在 Unreleased 末尾生成链接定义。
+- 关联项写成 `[Issue#1]` 或 `[PR#2]`（在中文后另起一行`  - [Issue#1] [PR#2]`，由脚本在 Unreleased 末尾生成链接定义。
 - 在仓库根目录运行 `python changelogs/unreleased/0.merge_changelogs`，将片段合入对应的 Unreleased 并移除已合并片段。维护者在直接提交时运行合并，发布前完成这一步。
 - 发布时保留 Unreleased 占位并将本次内容移至 `## [版本号] - YYYY-MM-DD`。版本号与项目配置一致，已发布条目仅可纠错，创建或移动 Git 标签须显式授权。
 - 维护结束后可将旧版移至 `changelogs/v<major>/<major>.<minor>.md` 。保留原版本号、日期、双语条目及引用，并确认不破坏 CI 的发布说明提取。
