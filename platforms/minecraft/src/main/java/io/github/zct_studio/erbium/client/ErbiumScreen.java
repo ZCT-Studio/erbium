@@ -4262,7 +4262,7 @@ final class ErbiumScreen extends Screen {
                 String id = badge.name().toLowerCase(Locale.ROOT);
                 var logo = client.icons().modLogo(id);
                 if (logo != null) ErbiumIcons.draw(g, logo, ACTIVE_THEME, x, y, 16);
-                else drawBuiltinIcon(g, "erbium:" + loaderId(), x, y);
+                else client.icons().drawGlyph(g, "erbium:keyboard", x, y, symbol -> MUTED);
             }
         }
     }
