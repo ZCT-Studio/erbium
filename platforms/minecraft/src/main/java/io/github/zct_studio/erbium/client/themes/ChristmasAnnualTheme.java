@@ -46,6 +46,10 @@ final class ChristmasAnnualTheme extends ErbiumTheme {
         super("christmas_annual", "theme.christmas_annual.name", "theme.christmas_annual.unlock", false);
     }
 
+    @Override public java.util.List<EffectOption> effectOptions() {
+        return java.util.List.of(new EffectOption("snow", "theme.effect.christmas.snow"));
+    }
+
     @Override public int warning() { return 0xffb87a14; }
     @Override public int ink() { return 0xff123628; }
     @Override public int muted() { return 0xff2f5646; }
@@ -98,7 +102,7 @@ final class ChristmasAnnualTheme extends ErbiumTheme {
 //? else
 //?~     @Override public void renderBackgroundDecor(GuiGraphics g, int width, int height) {
 //? end
-        if (width <= 0 || height <= 0) return;
+        if (width <= 0 || height <= 0 || !effectEnabled("snow")) return;
         float t = (System.nanoTime() - EPOCH_NANOS) * 1.0e-9f;
         int spanH = height + 8;
         for (int i = 0; i < FLAKE_COUNT; i++) {

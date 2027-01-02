@@ -6,7 +6,6 @@ package io.github.zct_studio.erbium.client;
 import io.github.zct_studio.erbium.buildlogic.Json5;
 import io.github.zct_studio.erbium.client.themes.ErbiumTheme;
 import io.github.zct_studio.erbium.core.ErbiumLog;
-import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -18,14 +17,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import javax.imageio.ImageIO;
+import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 //? if mc >= 26
-import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.resources.Identifier;
 //? else
 //?~ import net.minecraft.client.gui.GuiGraphics;
+//? end
+//? if mc >= 1.21.11
+import net.minecraft.resources.Identifier;
 //? end
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -102,6 +102,131 @@ final class ErbiumIcons {
         }
     }
 
+    private final Map<String, Icon> modLogos = new java.util.HashMap<>();
+    private Icon embedLogo;
+
+    Icon embedLogo() {
+        if (embedLogo != null) return embedLogo;
+        var id = textureId("proprietary/erbium_embed.png");
+        var resource = minecraft.getResourceManager().getResource(id);
+        if (resource.isEmpty()) return null;
+        try (var stream = resource.get().open()) {
+            embedLogo = parsePng("erbium:erbium", "erbium", id, stream);
+        } catch (IOException | IllegalArgumentException failure) {
+            ErbiumLog.warn("Could not load the Erbium embed logo", failure);
+        }
+        return embedLogo;
+    }
+
+    Icon modLogo(String modId) {
+        if (modLogos.containsKey(modId)) return modLogos.get(modId);
+        Icon icon = null;
+        // Keep the source resolution and alpha. Only the GUI blit scales the texture.
+        try (InputStream input = openModLogo(modId)) {
+            if (input != null) {
+                var image = NativeImage.read(input);
+                int width = image.getWidth();
+                int height = image.getHeight();
+                if (width > 4096 || height > 4096) {
+                    image.close();
+                    throw new IOException("Oversized mod icon");
+                }
+                var id = textureId("mod_logo/" + modId);
+                //? if mc >= 26
+                if (registerGpuTexture(id, image)) {
+                    icon = new PngIcon("erbium:mod_logo/" + modId, "erbium", width, height, id);
+                }
+                //? else
+//?~                 //? if mc >= 1.21.9
+//?~                 var texture = new net.minecraft.client.renderer.texture.DynamicTexture(id::toString, image);
+//?~                 //? else
+//?~ //?~                 var texture = new net.minecraft.client.renderer.texture.DynamicTexture(image);
+//?~                 //? end
+//?~                 minecraft.getTextureManager().register(id, texture);
+//?~                 icon = new PngIcon("erbium:mod_logo/" + modId, "erbium", width, height, id);
+                //? end
+            }
+        } catch (IOException | ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            ErbiumLog.warn("Could not load mod logo " + modId, failure);
+        }
+        modLogos.put(modId, icon);
+        return icon;
+    }
+
+    //? if mc >= 1.21.11
+    private static Identifier textureId(String path) {
+        return Identifier.fromNamespaceAndPath("erbium", path);
+    }
+    //? else
+//?~     private static net.minecraft.resources.ResourceLocation textureId(String path) {
+//?~         //? if mc >= 1.21
+//?~         return net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("erbium", path);
+//?~         //? else
+//?~ //?~         return new net.minecraft.resources.ResourceLocation("erbium", path);
+//?~         //? end
+//?~     }
+    //? end
+
+    private static InputStream openModLogo(String modId) throws IOException, ReflectiveOperationException {
+        InputStream fabric = openFabricModLogo(modId);
+        if (fabric != null) return fabric;
+        InputStream neoforge = openFmlModLogo(modId, "net.neoforged.", "net.neoforged.neoforgespi.");
+        if (neoforge != null) return neoforge;
+        return openFmlModLogo(modId, "net.minecraftforge.", "net.minecraftforge.forgespi.");
+    }
+
+    private static InputStream openFabricModLogo(String modId) throws IOException, ReflectiveOperationException {
+        Class<?> loaderType;
+        try {
+            loaderType = Class.forName("net.fabricmc.loader.api.FabricLoader");
+        } catch (ClassNotFoundException absent) {
+            return null;
+        }
+        Class<?> containerType = Class.forName("net.fabricmc.loader.api.ModContainer");
+        Class<?> metadataType = Class.forName("net.fabricmc.loader.api.metadata.ModMetadata");
+        Object loader = loaderType.getMethod("getInstance").invoke(null);
+        var container = (java.util.Optional<?>) loaderType.getMethod("getModContainer", String.class).invoke(loader, modId);
+        if (container.isEmpty()) return null;
+        Object mod = container.get();
+        Object metadata = containerType.getMethod("getMetadata").invoke(mod);
+        var iconPath = (java.util.Optional<?>) metadataType.getMethod("getIconPath", int.class).invoke(metadata, 16);
+        if (iconPath.isEmpty()) return null;
+        var resolved = (java.util.Optional<?>) containerType.getMethod("findPath", String.class).invoke(mod, iconPath.get());
+        if (resolved.isEmpty()) return null;
+        return java.nio.file.Files.newInputStream((java.nio.file.Path) resolved.get());
+    }
+
+    private static InputStream openFmlModLogo(String modId, String root, String spi) throws IOException, ReflectiveOperationException {
+        Class<?> listType;
+        try {
+            listType = Class.forName(root + "fml.ModList");
+        } catch (ClassNotFoundException absent) {
+            return null;
+        }
+        Object list = listType.getMethod("get").invoke(null);
+        if (list == null) return null;
+        Class<?> infoType = Class.forName(spi + "language.IModInfo");
+        for (Object info : (List<?>) listType.getMethod("getMods").invoke(list)) {
+            if (!modId.equals(infoType.getMethod("getModId").invoke(info))) continue;
+            var logo = (java.util.Optional<?>) infoType.getMethod("getLogoFile").invoke(info);
+            if (logo.isEmpty()) return null;
+            String name = (String) logo.get();
+            Object owner = infoType.getMethod("getOwningFile").invoke(info);
+            Object file = Class.forName(spi + "language.IModFileInfo").getMethod("getFile").invoke(owner);
+            Class<?> fileType = Class.forName(spi + "locating.IModFile");
+            try {
+                var path = (java.nio.file.Path) fileType.getMethod("findResource", String[].class)
+                    .invoke(file, (Object) new String[]{name});
+                return java.nio.file.Files.isRegularFile(path) ? java.nio.file.Files.newInputStream(path) : null;
+            } catch (NoSuchMethodException newerNeoForge) {
+                var getContents = fileType.getMethod("getContents");
+                Object contents = getContents.invoke(file);
+                return (InputStream) getContents.getReturnType().getMethod("openFile", String.class).invoke(contents, name);
+            }
+        }
+        return null;
+    }
+
     private record PngIcon(String id, String namespace, int width, int height, Object textureId) implements Icon {
         @Override public int pixelColor(int x, int y, ErbiumTheme theme) { return 0; }
     }
@@ -152,6 +277,8 @@ final class ErbiumIcons {
     }
 
     Icon loaded(String id) {
+        // Preserve saved wheel selections and explicit resource-pack overrides.
+        if ("erbium:crystal".equals(id) && !icons.containsKey(id)) return icons.get("erbium:erbium");
         return icons.get(id);
     }
 
@@ -258,6 +385,7 @@ final class ErbiumIcons {
         var packs = minecraft.getResourceManager().listPacks().toList();
         if (packs.equals(loadedPacks)) return;
         loadedPacks = packs;
+        embedLogo = null;
         icons.clear();
         icons.put(PLAYER_HEAD_ID, new PlayerHeadIcon(PLAYER_HEAD_ID, "erbium", this));
 //? if mc >= 26
@@ -344,6 +472,8 @@ final class ErbiumIcons {
                 ErbiumLog.warn("Could not load wheel icon " + baseId + ext, failure);
             }
         }
+        Icon logo = embedLogo();
+        if (logo != null) icons.putIfAbsent(logo.id(), logo);
     }
 
     private static void collectResource(Map<String, IoSupplier<InputStream>> target, String resource, IoSupplier<InputStream> input) {
@@ -825,6 +955,15 @@ final class ErbiumIcons {
                 g.fill(px, py, px + 2, py + 2, overlay);
             }
         }
+    }
+
+//? if mc >= 26
+    void drawEmbedOverlay(GuiGraphicsExtractor g, ErbiumTheme theme, int x, int y, String id) {
+//? else
+//?~     void drawEmbedOverlay(GuiGraphics g, ErbiumTheme theme, int x, int y, String id) {
+//? end
+        draw(g, embedLogo(), theme, x, y, 16);
+        draw(g, loaded(id), theme, x, y, 16);
     }
 
 //? if mc >= 26

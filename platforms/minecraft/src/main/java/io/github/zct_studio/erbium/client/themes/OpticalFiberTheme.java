@@ -20,6 +20,14 @@ public final class OpticalFiberTheme extends ErbiumTheme {
         super("optical_fiber", "theme.optical_fiber.name", "theme.optical_fiber.unlock", false);
     }
 
+    @Override public java.util.List<EffectOption> effectOptions() {
+        return java.util.List.of(
+            new EffectOption("fibers", "theme.effect.fiber.strands"),
+            new EffectOption("logo_pulse", "theme.effect.fiber.logo_pulse"),
+            new EffectOption("controls", "theme.effect.fiber.controls")
+        );
+    }
+
     @Override public int warning() { return 0xffffdf57; }
     @Override public int ink() { return 0xffedf0ff; }
     @Override public int muted() { return 0xff8690c4; }
@@ -85,6 +93,7 @@ public final class OpticalFiberTheme extends ErbiumTheme {
     }
 
     @Override public LogoEffect logoEffect() {
+        if (!effectEnabled("logo_pulse")) return super.logoEffect();
         double seconds = System.nanoTime() * 1.0e-9;
         int pulseIdx = (int) Math.floorMod((long) Math.floor(seconds * 5.0), LOGO_PULSE_PATH.length);
         int pr = LOGO_PULSE_PATH[pulseIdx][0];
@@ -104,7 +113,7 @@ public final class OpticalFiberTheme extends ErbiumTheme {
 //? else
 //?~     @Override public void renderBackgroundDecor(GuiGraphics g, int width, int height) {
 //? end
-        if (width <= 80 || height <= 60) return;
+        if (width <= 80 || height <= 60 || !effectEnabled("fibers")) return;
         double seconds = System.nanoTime() * 1.0e-9;
         // 3 graceful dark-tech optical fiber arcs with traveling ice-blue <-> violet pulses
         double[][] strands = {
@@ -157,6 +166,7 @@ public final class OpticalFiberTheme extends ErbiumTheme {
 //? else
 //?~     @Override public boolean drawSelectedCardFill(GuiGraphics g, int left, int top, int right, int bottom) {
 //? end
+        if (!effectEnabled("controls")) return false;
         double seconds = System.nanoTime() * 1.0e-9;
         int w = Math.max(1, right - left);
         int segs = 10;
@@ -174,7 +184,7 @@ public final class OpticalFiberTheme extends ErbiumTheme {
 //? else
 //?~     @Override public boolean drawControlFill(GuiGraphics g, int left, int top, int right, int bottom, boolean highlighted, boolean selected) {
 //? end
-        if (!highlighted && !selected) return false;
+        if (!effectEnabled("controls") || (!highlighted && !selected)) return false;
         double seconds = System.nanoTime() * 1.0e-9;
         int rgb = fiberIridescentRgb(seconds * 0.22 + (selected ? 0.15 : 0.0));
         g.fill(left, top, right, bottom, selected ? 0xcc192242 : 0xd0141a32);
@@ -187,6 +197,7 @@ public final class OpticalFiberTheme extends ErbiumTheme {
 //? else
 //?~     @Override public boolean drawInputFill(GuiGraphics g, int left, int top, int right, int bottom, boolean focused) {
 //? end
+        if (!effectEnabled("controls")) return false;
         g.fill(left, top, right, bottom, focused ? 0xf20b0f1e : 0xe4080a12);
         if (focused) {
             double seconds = System.nanoTime() * 1.0e-9;

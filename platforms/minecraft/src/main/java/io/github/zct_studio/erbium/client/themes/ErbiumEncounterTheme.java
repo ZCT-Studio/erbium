@@ -42,6 +42,14 @@ final class ErbiumEncounterTheme extends ErbiumTheme {
         super("erbium_encounter", "theme.erbium_encounter.name", "theme.erbium_encounter.unlock", true);
     }
 
+    @Override public java.util.List<EffectOption> effectOptions() {
+        return java.util.List.of(
+            new EffectOption("confetti", "theme.effect.encounter.confetti"),
+            new EffectOption("logo_sheen", "theme.effect.logo_sheen"),
+            new EffectOption("controls", "theme.effect.gradient_controls")
+        );
+    }
+
     @Override public int warning() { return 0xffa85f10; }
     @Override public int ink() { return 0xff594636; }
     @Override public int muted() { return 0xff876c54; }
@@ -145,6 +153,7 @@ final class ErbiumEncounterTheme extends ErbiumTheme {
 //? else
 //?~     @Override public boolean drawSelectedCardFill(GuiGraphics g, int left, int top, int right, int bottom) {
 //? end
+        if (!effectEnabled("controls")) return false;
         fillHorizontalGradient3(g, left, top, right, bottom, 0xf2e4c8, 0xf9efdb, 0xe8d3b3, 0xec000000);
         if (right - left > 4) g.fill(left, top, left + 3, bottom, 0xffb39560);
         if (bottom - top > 3) {
@@ -161,6 +170,7 @@ final class ErbiumEncounterTheme extends ErbiumTheme {
 //?~     @Override public boolean drawControlFill(GuiGraphics g, int left, int top, int right, int bottom,
 //?~                                              boolean highlighted, boolean selected) {
 //? end
+        if (!effectEnabled("controls")) return false;
         if (selected) {
             fillHorizontalGradient3(g, left, top, right, bottom, 0xf2e4c8, 0xf9efdb, 0xe8d3b3, 0xe8000000);
             if (bottom - top > 3) {
@@ -182,6 +192,7 @@ final class ErbiumEncounterTheme extends ErbiumTheme {
 //? else
 //?~     @Override public boolean drawInputFill(GuiGraphics g, int left, int top, int right, int bottom, boolean focused) {
 //? end
+        if (!effectEnabled("controls")) return false;
         if (focused) {
             fillVerticalGradient2(g, left, top, right, bottom, 0xfffcf4, 0xfaf1df, 0xee000000);
             if (bottom - top > 2) g.fill(left, top + 1, right, top + 2, 0x20aa8953);
@@ -193,6 +204,7 @@ final class ErbiumEncounterTheme extends ErbiumTheme {
     }
 
     @Override public LogoEffect logoEffect() {
+        if (!effectEnabled("logo_sheen")) return super.logoEffect();
         double seconds = (System.nanoTime() - EPOCH_NANOS) * 1.0e-9;
         double cycle = seconds % 5.2;
         int sheenDiag = cycle < 0.7 ? (int) Math.round((cycle / 0.7) * 10.0) + 6 : -100;
@@ -208,7 +220,7 @@ final class ErbiumEncounterTheme extends ErbiumTheme {
 //? else
 //?~     @Override public void renderBackgroundDecor(GuiGraphics g, int width, int height) {
 //? end
-        if (width <= 0 || height <= 0) return;
+        if (width <= 0 || height <= 0 || !effectEnabled("confetti")) return;
         float t = (System.nanoTime() - EPOCH_NANOS) * 1.0e-9f;
         int spanH = height + 10;
         for (int i = 0; i < CONFETTI_COUNT; i++) {

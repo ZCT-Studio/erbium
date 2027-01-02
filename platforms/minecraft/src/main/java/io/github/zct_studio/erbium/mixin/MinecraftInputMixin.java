@@ -317,7 +317,8 @@ abstract class MinecraftInputMixin implements ExplicitKeyContext {
         ClientErbium client = ClientErbium.existing();
         if (client == null) return;
         KeyMapping self = (KeyMapping) (Object) this;
-        if (client.dispatchingSynthetic() == self) {
+        if (client.dispatchingSynthetic() == self
+                || (client.hasVanillaOverride(self) && !io.github.zct_studio.erbium.compats.jei.JeiKeys.resolvingNative())) {
             Object none = io.github.zct_studio.erbium.client.SyntheticInputBridge.noneKeyModifier();
             if (none != null) callback.setReturnValue(none);
         }

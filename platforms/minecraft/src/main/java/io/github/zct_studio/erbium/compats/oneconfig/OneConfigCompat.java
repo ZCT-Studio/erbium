@@ -30,6 +30,55 @@ public final class OneConfigCompat {
     private Method unbind;
     private Method reset;
 
+    private final Map<KeyMapping, Object> mirrors = new java.util.IdentityHashMap<>();
+
+    private record ComboAccess(Method keys, Method buttons, Method mods, Method defaults) {}
+    private static final ClassValue<ComboAccess> COMBOS = new ClassValue<>() {
+        @Override protected ComboAccess computeValue(Class<?> type) {
+            try {
+                return new ComboAccess(type.getMethod("getKeyCodes"), type.getMethod("getMouseBtns"),
+                    type.getMethod("getMods"), type.getMethod("getDefaultKeybind"));
+            } catch (NoSuchMethodException unavailable) {
+                return null;
+            }
+        }
+    };
+    private static final Method OPEN_UI = findOpenUi();
+
+    private static Method findOpenUi() {
+        try {
+            return Class.forName("org.polyfrost.oneconfig.api.ui.v1.OneConfigUI", false,
+                OneConfigCompat.class.getClassLoader()).getMethod("open");
+        } catch (ReflectiveOperationException | LinkageError unavailable) {
+            return null;
+        }
+    }
+
+    public static boolean hasScreen() { return OPEN_UI != null; }
+
+    public static boolean openScreen() {
+        if (OPEN_UI == null) return false;
+        try {
+            OPEN_UI.invoke(null);
+            return true;
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            ErbiumLog.warn("Could not open OneConfig", failure);
+            return false;
+        }
+    }
+
+    public boolean owns(KeyMapping mapping) {
+        if (mapping == null) return false;
+        if (mirrors.containsKey(mapping)) return true;
+        String name = mapping.getName();
+        return name.startsWith("oneconfig.") || name.startsWith("key.oneconfig.")
+            || mapping.getClass().getName().startsWith("org.polyfrost.oneconfig.");
+    }
+
+    public boolean hasNativeBridge(KeyMapping mapping) {
+        return instance != null && owns(mapping);
+    }
+
     public boolean manages(KeyMapping mapping) {
         return applied.containsKey(mapping);
     }
@@ -45,7 +94,41 @@ public final class OneConfigCompat {
     }
 
     public Shortcut shortcut(KeyMapping mapping) {
-        return Shortcut.parse(applied.get(mapping).value());
+        String value = applied.get(mapping).value();
+        return value == null || value.isEmpty() ? null : Shortcut.parse(value);
+    }
+
+    // The vanilla mirror carries only the primary key. Read the full OneConfig binding instead.
+    public Shortcut combo(KeyMapping mapping, boolean defaults, Shortcut fallback) {
+        Object bind = mirrors.get(mapping);
+        if (bind == null) return fallback;
+        ComboAccess access = COMBOS.get(bind.getClass());
+        if (access == null) return fallback;
+        try {
+            if (defaults) {
+                bind = access.defaults().invoke(bind);
+                if (bind == null) return fallback;
+            }
+            int[] keys = (int[]) access.keys().invoke(bind);
+            int[] buttons = (int[]) access.buttons().invoke(bind);
+            int mask = ((Number) access.mods().invoke(bind)).intValue();
+            var modifiers = java.util.EnumSet.noneOf(Shortcut.Modifier.class);
+            if ((mask & 1) != 0) modifiers.add(Shortcut.Modifier.SHIFT);
+            if ((mask & 2) != 0) modifiers.add(Shortcut.Modifier.CTRL);
+            if ((mask & 4) != 0) modifiers.add(Shortcut.Modifier.ALT);
+            if ((mask & 8) != 0) modifiers.add(Shortcut.Modifier.SUPER);
+            var inputs = new java.util.LinkedHashSet<String>();
+            if (keys != null) {
+                var keyboard = InputConstants.getKey("key.keyboard.a").getType();
+                for (int code : keys) inputs.add(keyboard.getOrCreate(code).getName());
+            }
+            if (buttons != null) {
+                for (int code : buttons) inputs.add(InputConstants.Type.MOUSE.getOrCreate(code).getName());
+            }
+            return inputs.isEmpty() ? null : new Shortcut(new ArrayList<>(inputs), modifiers);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            return fallback;
+        }
     }
 
     public void trigger(KeyMapping mapping, boolean pressed) {
@@ -73,13 +156,24 @@ public final class OneConfigCompat {
             }
             Object bridge = instance.invoke(null);
             if (bridge == null) return false;
+            // OneConfig mirrors other mods' keys as plain KeyMappings with the original names.
+            if (!Arrays.equals(mappings, previousMappings)) {
+                var registered = new java.util.IdentityHashMap<KeyMapping, Object>();
+                for (KeyMapping mapping : mappings) {
+                    Object bind = bindFor.invoke(bridge, mapping);
+                    if (bind != null) registered.put(mapping, bind);
+                }
+                changed = !registered.equals(mirrors);
+                mirrors.clear();
+                mirrors.putAll(registered);
+            }
             previousMappings = null;
             retryAfter = 0;
             boolean success = true;
             for (KeyMapping mapping : mappings) {
                 String id = "minecraft:" + mapping.getName();
                 String value = overrides.get(id);
-                Gesture gesture = gestures.getOrDefault(id, Gesture.SINGLE);
+                Gesture gesture = owns(mapping) ? Gesture.SINGLE : gestures.getOrDefault(id, Gesture.SINGLE);
                 Binding old = applied.get(mapping);
                 if (value == null && gesture == Gesture.SINGLE && old == null) continue;
                 String nativeValue = nativeKey(mapping);
@@ -94,7 +188,7 @@ public final class OneConfigCompat {
                         applied.remove(mapping);
                     } else {
                         Consumer<Boolean> action = null;
-                        if (!value.isEmpty() && (gesture != Gesture.SINGLE || Shortcut.parse(value).keys().stream()
+                        if (!owns(mapping) && !value.isEmpty() && (gesture != Gesture.SINGLE || Shortcut.parse(value).keys().stream()
                                 .anyMatch(key -> key.startsWith("key.mouse.scroll.") || key.startsWith("scancode.")))) {
                             Shortcut.parse(value);
                             action = actionFor(mapping, bind);
@@ -169,6 +263,28 @@ public final class OneConfigCompat {
         };
     }
 
+    public static Shortcut normalize(Shortcut shortcut) {
+        if (shortcut == null) return null;
+        var inputs = new ArrayList<String>();
+        var modifiers = java.util.EnumSet.noneOf(Shortcut.Modifier.class);
+        modifiers.addAll(shortcut.modifiers());
+        for (String key : shortcut.keys()) {
+            if (key.startsWith("scancode.") || key.startsWith("key.mouse.scroll.")) {
+                throw new IllegalArgumentException("Unsupported OneConfig input: " + key);
+            }
+            switch (key) {
+                case "key.keyboard.left.control", "key.keyboard.right.control" -> modifiers.add(Shortcut.Modifier.CTRL);
+                case "key.keyboard.left.shift", "key.keyboard.right.shift" -> modifiers.add(Shortcut.Modifier.SHIFT);
+                case "key.keyboard.left.alt", "key.keyboard.right.alt" -> modifiers.add(Shortcut.Modifier.ALT);
+                case "key.keyboard.left.win", "key.keyboard.right.win",
+                     "key.keyboard.left.super", "key.keyboard.right.super" -> modifiers.add(Shortcut.Modifier.SUPER);
+                default -> inputs.add(key);
+            }
+        }
+        // OneConfig preserves physical keys when the entire chord consists of modifiers.
+        return inputs.isEmpty() ? shortcut : new Shortcut(inputs, modifiers);
+    }
+
     private boolean apply(Object bridge, KeyMapping mapping, String value) throws ReflectiveOperationException {
         if (value.isEmpty()) return (boolean) unbind.invoke(bridge, mapping);
         Shortcut shortcut = Shortcut.parse(value);
@@ -194,6 +310,7 @@ public final class OneConfigCompat {
             }
             if (key.getType() == InputConstants.Type.MOUSE) buttons.add(key.getValue());
             else if (name.startsWith("key.keyboard.")) keys.add(key.getValue());
+            else if (owns(mapping)) return (boolean) unbind.invoke(bridge, mapping);
             else return false;
         }
         return (boolean) rebind.invoke(bridge, mapping, keys.stream().mapToInt(Integer::intValue).toArray(),

@@ -214,7 +214,10 @@ public final class ClientErbium {
     private final ErbiumUserData userData = new ErbiumUserData();
     private boolean seasonalAchievementsChecked;
     final ThirdPartyProfiles thirdParty;
-    static final String PROFILE_SHORTCUT_CATEGORY = "Erbium Profiles";
+    static final String ERBIUM_CATEGORY_KEY = "erbium.category.erbium";
+    static final String PROFILE_SHORTCUT_CATEGORY_KEY = "erbium.category.profiles";
+    static String erbiumCategory() { return Translations.label("category.erbium").getString(); }
+    static String profileCategory() { return Translations.label("category.profiles").getString(); }
     private static final String PROFILE_SHORTCUT_OWNER = "erbium-profiles";
     private static final String PROFILE_SHORTCUT_PREFIX = "external:" + PROFILE_SHORTCUT_OWNER + ":switch/";
     static final String PROFILE_WHEEL_REF = "external:" + PROFILE_SHORTCUT_OWNER + ":wheel";
@@ -270,6 +273,9 @@ public final class ClientErbium {
         keyContexts = new KeyContexts(minecraft);
         icons = new ErbiumIcons(minecraft);
         config = new ClientConfig(minecraft.gameDirectory.toPath());
+        ErbiumTheme.setEffectResolver(this::themeEffectEnabled);
+        io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.setConfig(config.seasonsConfig());
+        AmecsKeys.registerMatcher();
         dispatcher.setWheelListener(new InputDispatcher.WheelListener() {
             @Override public void open(Shortcut shortcut, List<InputDispatcher.Binding> bindings) {
                 if (currentScreen() != null || minecraft.player == null) return;
@@ -288,7 +294,7 @@ public final class ClientErbium {
                             var switchBinding = new InputDispatcher.Binding(profileShortcutRef(card), shortcut, Gesture.SINGLE,
                                 () -> switchProfileInGame(card), () -> {});
                             items.add(new WheelOverlay.Entry(profileShortcutRef(card), card.name(),
-                                PROFILE_SHORTCUT_CATEGORY, iconId, card.id().equals(shortTarget), switchBinding));
+                                profileCategory(), iconId, card.id().equals(shortTarget), switchBinding));
                         }
                         continue;
                     }
@@ -1034,6 +1040,15 @@ public final class ClientErbium {
 //?~     }
     //? end
 
+    public boolean matchesVanillaKey(KeyMapping mapping, InputConstants.Key key) {
+        if (key == null || key.equals(InputConstants.UNKNOWN)) return false;
+        //? if mc >= 1.21.9
+        return matchesVanilla(mapping, key.getName(), null);
+        //? else
+//?~         return matchesVanilla(mapping, key.getName(), -1);
+        //? end
+    }
+
     public boolean matchesNativeVanilla(KeyMapping mapping, String keyName) {
         Shortcut nativeShortcut = KumaKeys.isManaged(mapping) ? KumaKeys.shortcut(mapping, false) : mappingShortcut(mapping, false);
         if (nativeShortcut == null) return false;
@@ -1694,6 +1709,10 @@ public final class ClientErbium {
     }
 
     public Shortcut effectiveVanillaShortcut(KeyMapping mapping) {
+        if (oneConfig.hasNativeBridge(mapping)) {
+            Shortcut fallback = oneConfig.manages(mapping) ? oneConfig.shortcut(mapping) : mappingShortcut(mapping, false);
+            return oneConfig.combo(mapping, false, fallback);
+        }
         if (nativeOnly(mapping)) return mappingShortcut(mapping, false);
         return KumaKeys.isManaged(mapping) ? KumaKeys.shortcut(mapping, false)
             : liveShortcut("minecraft:" + mapping.getName(), mappingShortcut(mapping, false));
@@ -1817,9 +1836,11 @@ public final class ClientErbium {
 
     List<Row> rows(boolean displayAll) {
         List<Row> rows = new ArrayList<>();
-        rows.add(new Row("manager", Translations.label("open").getString(), "Erbium", config.values().manager(),
+        String erbiumCategory = erbiumCategory();
+        String profileCategory = profileCategory();
+        rows.add(new Row("manager", Translations.label("open").getString(), erbiumCategory, config.values().manager(),
             config.defaults().manager(), null, null, gesture("manager"), defaultGesture("manager", Gesture.SINGLE)));
-        rows.add(new Row(SCREEN_VANILLA_CONTROLS, Translations.label("minecraft").getString(), "Erbium",
+        rows.add(new Row(SCREEN_VANILLA_CONTROLS, Translations.label("minecraft").getString(), erbiumCategory,
             SCREEN_DEFAULTS.get(SCREEN_VANILLA_CONTROLS), SCREEN_DEFAULTS.get(SCREEN_VANILLA_CONTROLS), null, null, Gesture.SINGLE));
         addScreenShortcutRow(rows, SCREEN_FOCUS_SEARCH, "shortcut.focus_search");
         addScreenShortcutRow(rows, SCREEN_UNFOCUS_SEARCH, "shortcut.unfocus_search");
@@ -1833,7 +1854,7 @@ public final class ClientErbium {
         }
         Shortcut profileWheel = config.profileShortcut(PROFILE_WHEEL_REF);
         rows.add(new Row(PROFILE_WHEEL_REF, Translations.label("profiles.wheel").getString(),
-            PROFILE_SHORTCUT_CATEGORY, profileWheel, null, null, null,
+            profileCategory, profileWheel, null, null, null,
             !InputDispatcher.supportsWheelShortcut(profileWheel) || profileWheelShortTarget().isEmpty()
                 ? Gesture.WHEEL : Gesture.WHEEL_DEFAULT, Gesture.WHEEL));
         for (var binding : external.entries()) {
@@ -1841,7 +1862,7 @@ public final class ClientErbium {
             var profile = profileShortcuts.get(ref);
             if (profile != null) {
                 rows.add(new Row(ref, Translations.label("profiles.switch_to", profile.card().name()).getString(),
-                    PROFILE_SHORTCUT_CATEGORY, config.profileShortcut(ref), null, null, null, Gesture.SINGLE));
+                    profileCategory, config.profileShortcut(ref), null, null, null, Gesture.SINGLE));
             } else {
                 var shortcut = shortcut(ref, binding.defaultShortcut());
                 rows.add(new Row(ref, Component.translatable(binding.name()).getString(),
@@ -1867,7 +1888,7 @@ public final class ClientErbium {
 
     private void addScreenShortcutRow(List<Row> rows, String ref, String labelKey) {
         Shortcut defaults = SCREEN_DEFAULTS.get(ref);
-        rows.add(new Row(ref, Translations.label(labelKey).getString(), "Erbium",
+        rows.add(new Row(ref, Translations.label(labelKey).getString(), erbiumCategory(),
             shortcut(ref, defaults), defaultShortcut(ref, defaults), null, null, Gesture.SINGLE));
     }
 
@@ -1916,8 +1937,13 @@ public final class ClientErbium {
 
     private List<Row> vanillaRows(boolean displayAll, boolean includeJeiModifiers) {
         List<Row> rows = new ArrayList<>();
-        var mappings = displayAll ? KeyMappingMixin.erbium$all().values() : java.util.Arrays.asList(minecraft.options.keyMappings);
-        for (KeyMapping mapping : mappings.stream().distinct()
+        var mappings = java.util.Arrays.stream(minecraft.options.keyMappings);
+        if (displayAll) {
+            // OneConfig keeps mirrors in Options and removes them from Minecraft's global registry.
+            mappings = java.util.stream.Stream.concat(KeyMappingMixin.erbium$all().values().stream(),
+                mappings.filter(oneConfig::owns));
+        }
+        for (KeyMapping mapping : mappings.distinct()
                 .sorted(java.util.Comparator.comparing(KeyMapping::getName)).toList()) {
             rows.add(toVanillaRow(mapping, includeJeiModifiers));
         }
@@ -1981,7 +2007,7 @@ public final class ClientErbium {
         }
         if (nativeOnly(mapping)) {
             return new Row(id, Component.translatable(mapping.getName()).getString(), categoryLabel,
-                mappingShortcut(mapping, false), mappingShortcut(mapping, true), null, mapping, Gesture.SINGLE, Gesture.SINGLE);
+                effectiveVanillaShortcut(mapping), oneConfig.combo(mapping, true, defaults), null, mapping, Gesture.SINGLE, Gesture.SINGLE);
         }
         var shortcut = kumaManaged ? current : shortcut(id, current);
         return new Row(id, Component.translatable(mapping.getName()).getString(), categoryLabel,
@@ -2317,7 +2343,7 @@ public final class ClientErbium {
                 continue;
             }
             var registration = Api.registerKey(this, PROFILE_SHORTCUT_OWNER, profileShortcutPath(card),
-                "erbium.profiles.bind_shortcut", PROFILE_SHORTCUT_CATEGORY, null, Erbium.Trigger.SINGLE);
+                "erbium.profiles.bind_shortcut", PROFILE_SHORTCUT_CATEGORY_KEY, null, Erbium.Trigger.SINGLE);
             if (registration.binding() != null) current.put(ref, new ProfileShortcut(card, registration.binding()));
         }
         profileShortcuts.forEach((ref, binding) -> {
@@ -2453,8 +2479,42 @@ public final class ClientErbium {
     boolean autoHideScrollbars() { return config.autoHideScrollbars(); }
     void setAutoHideScrollbars(boolean value) throws IOException { config.setAutoHideScrollbars(value); }
 
-    boolean themeDecorations() { return config.themeDecorations(); }
-    void setThemeDecorations(boolean value) throws IOException { config.setThemeDecorations(value); }
+    List<ErbiumTheme> orderedUnlockedThemes() {
+        List<ErbiumTheme> unlocked = new ArrayList<>();
+        for (ErbiumTheme t : ErbiumThemes.all()) {
+            if (hasTheme(t.id())) unlocked.add(t);
+        }
+        List<String> order = config.themeOrder();
+        if (order.isEmpty()) return List.copyOf(unlocked);
+        Map<String, Integer> rank = new HashMap<>();
+        for (int i = 0; i < order.size(); i++) rank.put(order.get(i), i);
+        unlocked.sort((a, b) -> {
+            int ra = rank.getOrDefault(a.id(), Integer.MAX_VALUE);
+            int rb = rank.getOrDefault(b.id(), Integer.MAX_VALUE);
+            if (ra != rb) return Integer.compare(ra, rb);
+            return Integer.compare(ErbiumThemes.all().indexOf(a), ErbiumThemes.all().indexOf(b));
+        });
+        return List.copyOf(unlocked);
+    }
+
+    void saveThemeOrder(List<String> ids) throws IOException { config.saveThemeOrder(ids); }
+
+    boolean themeEffectEnabled(String themeId, String effectKey) {
+        return config.themeEffectEnabled(themeId, effectKey);
+    }
+
+    void setThemeEffectEnabled(String themeId, String effectKey, boolean value) throws IOException {
+        config.setThemeEffectEnabled(themeId, effectKey, value);
+    }
+
+    io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.SeasonsConfig seasonsConfig() {
+        return config.seasonsConfig();
+    }
+
+    void saveSeasonsConfig(io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.SeasonsConfig cfg) throws IOException {
+        config.saveSeasonsConfig(cfg);
+        io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.setConfig(config.seasonsConfig());
+    }
     boolean tooltipShowBindings() { return config.tooltipShowBindings(); }
     void setTooltipShowBindings(boolean value) throws IOException { config.setTooltipShowBindings(value); }
     ErbiumIcons icons() { return icons; }
@@ -2485,7 +2545,9 @@ public final class ClientErbium {
         settingsRevision++;
         resetBindings();
     }
-    List<ClientConfig.SubBinding> subBindings(String ref) { return nativeRefs.contains(ref) ? List.of() : config.subBindings(ref); }
+    List<ClientConfig.SubBinding> subBindings(String ref) {
+        return nativeRefs.contains(ref) ? List.of() : config.subBindings(ref);
+    }
     void setSubBindings(String ref, List<ClientConfig.SubBinding> subs) throws IOException {
         config.setSubBindings(ref, subs);
         settingsRevision++;
@@ -2704,6 +2766,10 @@ public final class ClientErbium {
     }
 
     private final OneConfigCompat oneConfig = new OneConfigCompat();
+
+    boolean isOneConfig(KeyMapping mapping) {
+        return mapping != null && (oneConfig.owns(mapping) || KeyContexts.categoryId(mapping).startsWith("oneconfig:"));
+    }
     private boolean initializedThirdParty;
 
     private final NativeBindings nativeBindings = new NativeBindings();
@@ -2731,7 +2797,12 @@ public final class ClientErbium {
     }
 
     public boolean nativeOnly(KeyMapping mapping) {
-        return mapping != null && nativeBindings.contains(mapping);
+        return mapping != null && (nativeBindings.contains(mapping) || oneConfig.hasNativeBridge(mapping));
+    }
+
+    public boolean protectsFromOneConfig(KeyMapping mapping) {
+        if (mapping == null || nativeOnly(mapping) || isOneConfig(mapping)) return false;
+        return eligibleForNative(mapping) || isCustomVanilla(mapping);
     }
 
     void setNativeCategory(String id, boolean enabled) throws IOException {
@@ -2743,13 +2814,13 @@ public final class ClientErbium {
     }
 
     private boolean eligibleForNative(KeyMapping mapping) {
-        if (oneConfig.manages(mapping) || KumaKeys.isManaged(mapping)) return false;
+        if (oneConfig.owns(mapping) || oneConfig.manages(mapping) || KumaKeys.isManaged(mapping)) return false;
         if (isVanillaMinecraftMapping(mapping)) return true;
         String name = mapping.getName().toLowerCase(java.util.Locale.ROOT);
         String category = KeyContexts.categoryId(mapping).toLowerCase(java.util.Locale.ROOT);
         String type = mapping.getClass().getName().toLowerCase(java.util.Locale.ROOT);
-        for (String id : List.of("jei", "rei", "roughlyenoughitems", "emi", "ipn", "inventoryprofilesnext",
-                "malilib", "mafglib", "oneconfig", "amecs", "kuma")) {
+        for (String id : List.of("rei", "roughlyenoughitems", "emi", "ipn", "inventoryprofilesnext",
+                "malilib", "mafglib", "oneconfig", "kuma")) {
             if (name.startsWith("key." + id + ".") || name.startsWith(id + ".")
                     || category.startsWith(id + ":") || category.equals("key.categories." + id)
                     || type.contains("." + id + ".")) return false;
@@ -2769,11 +2840,12 @@ public final class ClientErbium {
     }
 
     private void saveNativeKey(Row row, Shortcut shortcut) throws IOException {
-        Shortcut normalized = NativeBindings.normalize(shortcut);
+        Shortcut normalized = oneConfig.hasNativeBridge(row.vanilla())
+            ? OneConfigCompat.normalize(shortcut) : NativeBindings.normalize(row.vanilla(), shortcut);
         if (shortcut != null && normalized == null) {
             throw new IllegalArgumentException(Translations.label("compat.single").getString());
         }
-        if (normalized != null) validateBindingKey(normalized.key());
+        if (normalized != null) normalized.keys().forEach(ClientErbium::validateBindingKey);
         var values = config.values();
         var overrides = new LinkedHashMap<>(values.overrides());
         overrides.put(row.ref(), normalized == null ? "" : normalized.toString());
@@ -2801,7 +2873,7 @@ public final class ClientErbium {
             }
         }
         nativeBindings.sync(selected);
-        for (var mapping : selected.keySet()) {
+        for (var mapping : mappings) {
             if (nativeOnly(mapping)) nativeRefs.add("minecraft:" + mapping.getName());
         }
         nativeProfile = values;
@@ -2870,7 +2942,7 @@ public final class ClientErbium {
         var overrides = new LinkedHashMap<>(defaults.overrides());
         boolean changed = false;
         for (KeyMapping mapping : KeyMappingMixin.erbium$all().values()) {
-            if (KumaKeys.isManaged(mapping) || !isVanillaMinecraftMapping(mapping)) continue;
+            if (oneConfig.owns(mapping) || KumaKeys.isManaged(mapping) || !isVanillaMinecraftMapping(mapping)) continue;
             if (nativeOnly(mapping)) {
                 // Preserve options.txt even when reset exits native mode and restores its original key.
                 if (!nativeBindings.originalIsDefault(mapping)) {

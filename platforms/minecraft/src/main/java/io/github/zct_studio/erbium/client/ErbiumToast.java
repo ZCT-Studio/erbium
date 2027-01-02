@@ -225,7 +225,7 @@ final class ErbiumToast implements Toast {
     static ErbiumToast theme(ErbiumTheme theme) {
         return new ErbiumToast(
             Translations.label("toast.theme_unlocked"),
-            Translations.label(theme.nameKey()),
+            theme.displayName(),
             Translations.label(theme.unlockHintKey()),
             ErbiumAchievement.DEFAULT_TITLE_COLOR,
             null,
@@ -540,6 +540,15 @@ final class ErbiumToast implements Toast {
         if (icon == ErbiumAchievement.Icon.CHRISTMAS_TREE) {
             drawChristmasTreeIcon(g, x + 3, y + 2);
             return;
+        }
+        if (icon == ErbiumAchievement.Icon.SODIUM) {
+            var logo = client.icons().modLogo("sodium");
+            if (logo == null) logo = client.icons().modLogo("embeddium");
+            if (logo != null) {
+                ErbiumIcons.draw(g, logo, client.activeTheme(), x, y, 16);
+                if (locked) g.fill(x, y, x + 16, y + 16, 0x99181219);
+                return;
+            }
         }
         String id = "erbium:achievement/" + icon.name().toLowerCase(java.util.Locale.ROOT);
         if (locked) {
