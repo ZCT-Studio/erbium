@@ -178,7 +178,7 @@ final class ErbiumScreen extends Screen {
         boolean remote() { return !remoteKeys.isEmpty(); }
         boolean thirdPartyLink() { return configLink && !"Erbium".equals(externalProvider); }
         SourceBadge nativeBadge() {
-            return nativeId != null && AmecsKeys.handlesNativeInput() ? SourceBadge.AMECS : badge;
+            return badge != SourceBadge.JEI && nativeId != null && AmecsKeys.handlesNativeInput() ? SourceBadge.AMECS : badge;
         }
         String id() { return (remote() ? remoteCategoryPrefix(rows.get(0)) : "local:") + title; }
         Section(String title, List<ClientErbium.Row> rows, int top) {
@@ -259,7 +259,7 @@ final class ErbiumScreen extends Screen {
             if (serverReview && section.remote()) return true;
             var mode = client.sidebarIcons();
             return mode == ClientConfig.SidebarIcons.ALL
-                || (mode == ClientConfig.SidebarIcons.LINKS && section.configLink());
+                || (mode == ClientConfig.SidebarIcons.LINKS && section.configLink() && section.nativeId() == null);
         }
 
 //? if mc >= 1.21.9
@@ -1525,6 +1525,7 @@ final class ErbiumScreen extends Screen {
     private String activeSection;
     private String recording;
     private boolean nativeCapture;
+    private net.minecraft.client.KeyMapping nativeCaptureMapping;
     private boolean oneConfigCapture;
     private boolean redirectTarget;
     private Button recordingButton;
@@ -1935,11 +1936,14 @@ final class ErbiumScreen extends Screen {
             toggleRemoteGroup(section);
             return true;
         }
+        if (section.nativeId() != null) {
+            return toggleNativeCategory(section);
+        }
         if (section.configLink()) {
             String provider = section.badge() == SourceBadge.JEI ? "JEI" : section.externalProvider();
             return openExternalConfig(section.title(), provider);
         }
-        return toggleNativeCategory(section);
+        return false;
     }
 
     private Component categoryIconResult(Section section) {
@@ -5487,6 +5491,7 @@ final class ErbiumScreen extends Screen {
         recording = row.ref();
         oneConfigCapture = client.isOneConfig(row.vanilla()) && client.nativeOnly(row.vanilla());
         nativeCapture = !oneConfigCapture && client.nativeOnly(row.vanilla());
+        nativeCaptureMapping = nativeCapture ? row.vanilla() : null;
         redirectTarget = output;
         held.clear();
         captured.clear();
@@ -5593,12 +5598,15 @@ final class ErbiumScreen extends Screen {
         }
         if (action != InputConstants.PRESS || key.equals(InputConstants.UNKNOWN.getName())
                 || key.startsWith("key.mouse.scroll.")) return true;
-        // Forge can bind a modifier on its own or combine it with the first non-modifier key.
-        if (NativeBindings.isModifierKey(key)) {
-            held.clear();
-            captured.clear();
+        // Forge can bind a single modifier or combine it with the first non-modifier key;
+        // JEI Fabric supports combining multiple modifiers with a non-modifier key.
+        if (NativeBindings.isModifierKey(nativeCaptureMapping, key)) {
+            if (!NativeBindings.isFabricJei(nativeCaptureMapping)) {
+                held.clear();
+                captured.clear();
+            }
             held.add(key);
-            captured.add(key);
+            if (!captured.contains(key)) captured.add(key);
             if (recordingButton != null) recordingButton.setMessage(captureLabel());
         } else {
             if (key.equals(Shortcut.ESCAPE)) captured.clear();
@@ -5669,6 +5677,7 @@ final class ErbiumScreen extends Screen {
         if (!isCapturing()) return;
         recording = null;
         nativeCapture = false;
+        nativeCaptureMapping = null;
         oneConfigCapture = false;
         redirectTarget = false;
         held.clear();

@@ -37,6 +37,9 @@ abstract class SyntheticKeyExtensionMixin {
         if (ModernUiCompat.isOpenCenter(self) && ModernUiCompat.available()) {
             return false;
         }
+        if (client != null && client.isCustomVanilla(self)) {
+            return SyntheticInputBridge.isConflictContextActive(self) && client.matchesVanillaKey(self, keyCode);
+        }
         return SyntheticInputBridge.invokeNativeIsActiveAndMatches(self, keyCode, MethodHandles.lookup());
     }
 }

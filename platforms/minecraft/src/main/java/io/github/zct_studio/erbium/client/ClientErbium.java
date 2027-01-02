@@ -1037,6 +1037,15 @@ public final class ClientErbium {
 //?~     }
     //? end
 
+    public boolean matchesVanillaKey(KeyMapping mapping, InputConstants.Key key) {
+        if (key == null || key.equals(InputConstants.UNKNOWN)) return false;
+        //? if mc >= 1.21.9
+        return matchesVanilla(mapping, key.getName(), null);
+        //? else
+//?~         return matchesVanilla(mapping, key.getName(), -1);
+        //? end
+    }
+
     public boolean matchesNativeVanilla(KeyMapping mapping, String keyName) {
         Shortcut nativeShortcut = KumaKeys.isManaged(mapping) ? KumaKeys.shortcut(mapping, false) : mappingShortcut(mapping, false);
         if (nativeShortcut == null) return false;
@@ -2805,7 +2814,7 @@ public final class ClientErbium {
         String name = mapping.getName().toLowerCase(java.util.Locale.ROOT);
         String category = KeyContexts.categoryId(mapping).toLowerCase(java.util.Locale.ROOT);
         String type = mapping.getClass().getName().toLowerCase(java.util.Locale.ROOT);
-        for (String id : List.of("jei", "rei", "roughlyenoughitems", "emi", "ipn", "inventoryprofilesnext",
+        for (String id : List.of("rei", "roughlyenoughitems", "emi", "ipn", "inventoryprofilesnext",
                 "malilib", "mafglib", "oneconfig", "kuma")) {
             if (name.startsWith("key." + id + ".") || name.startsWith(id + ".")
                     || category.startsWith(id + ":") || category.equals("key.categories." + id)
@@ -2827,7 +2836,7 @@ public final class ClientErbium {
 
     private void saveNativeKey(Row row, Shortcut shortcut) throws IOException {
         Shortcut normalized = oneConfig.hasNativeBridge(row.vanilla())
-            ? OneConfigCompat.normalize(shortcut) : NativeBindings.normalize(shortcut);
+            ? OneConfigCompat.normalize(shortcut) : NativeBindings.normalize(row.vanilla(), shortcut);
         if (shortcut != null && normalized == null) {
             throw new IllegalArgumentException(Translations.label("compat.single").getString());
         }

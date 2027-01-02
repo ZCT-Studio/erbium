@@ -5,6 +5,7 @@ package io.github.zct_studio.erbium.compats.jei;
 
 import io.github.zct_studio.erbium.api.Shortcut.Modifier;
 import io.github.zct_studio.erbium.api.KeyContext;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.EnumSet;
 import java.util.Locale;
@@ -17,8 +18,10 @@ import net.minecraft.client.input.InputQuirks;
 public final class JeiKeys {
     private static final String FABRIC = "mezz.jei.fabric.input.";
     private static final String FML_CONTEXT = "mezz.jei.neoforge.input.JeiForgeKeyConflictContexts";
+    private static final ThreadLocal<Integer> NATIVE_READ_DEPTH = ThreadLocal.withInitial(() -> 0);
 
     private record Access(Method modifiers, Method defaults) {}
+    private record ContextAccess(Field contextField, Method isActiveMethod) {}
 
     private static final ClassValue<Access> ACCESS = new ClassValue<>() {
         @Override protected Access computeValue(Class<?> type) {
@@ -31,7 +34,47 @@ public final class JeiKeys {
         }
     };
 
+    private static final ClassValue<ContextAccess> FABRIC_CONTEXT = new ClassValue<>() {
+        @Override protected ContextAccess computeValue(Class<?> type) {
+            if (!type.getName().startsWith(FABRIC)) return new ContextAccess(null, null);
+            try {
+                Field field = type.getDeclaredField("context");
+                field.setAccessible(true);
+                Method isActive = field.getType().getMethod("isActive");
+                return new ContextAccess(field, isActive);
+            } catch (ReflectiveOperationException e) {
+                return new ContextAccess(null, null);
+            }
+        }
+    };
+
     private JeiKeys() {}
+
+    public static boolean resolvingNative() {
+        return NATIVE_READ_DEPTH.get() > 0;
+    }
+
+    public static void beginNativeRead() {
+        NATIVE_READ_DEPTH.set(NATIVE_READ_DEPTH.get() + 1);
+    }
+
+    public static void endNativeRead() {
+        int depth = NATIVE_READ_DEPTH.get() - 1;
+        if (depth <= 0) NATIVE_READ_DEPTH.remove();
+        else NATIVE_READ_DEPTH.set(depth);
+    }
+
+    public static boolean isFabricContextActive(KeyMapping mapping) {
+        if (mapping == null) return true;
+        ContextAccess access = FABRIC_CONTEXT.get(mapping.getClass());
+        if (access.contextField() == null || access.isActiveMethod() == null) return true;
+        try {
+            Object context = access.contextField().get(mapping);
+            return context == null || Boolean.TRUE.equals(access.isActiveMethod().invoke(context));
+        } catch (ReflectiveOperationException e) {
+            return true;
+        }
+    }
 
     public static KeyContext nativeContext(String key, Object context, KeyContext kind) {
         if (!key.startsWith("key.jei.")) return kind;
@@ -48,6 +91,7 @@ public final class JeiKeys {
         Access access = ACCESS.get(mapping.getClass());
         Method getter = defaults ? access.defaults() : access.modifiers();
         if (getter == null) return Set.of();
+        beginNativeRead();
         try {
             Object value = getter.invoke(mapping);
             if (value instanceof Set<?> values) {
@@ -64,6 +108,8 @@ public final class JeiKeys {
             return modifier == null ? Set.of() : Set.of(modifier);
         } catch (ReflectiveOperationException e) {
             return Set.of();
+        } finally {
+            endNativeRead();
         }
     }
 
