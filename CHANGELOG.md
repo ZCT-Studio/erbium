@@ -7,6 +7,15 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ### Changed / 变更
 
+- Use the 128×128 Erbium logo in the interface and category headers, with a gear for API and a cloud for SAPI.
+<br> 界面和分类栏统一使用 128×128 的 Erbium 图标，API 叠加齿轮，SAPI 叠加云朵。
+
+- The wheel now uses the Erbium logo for saved selections of the old Erbium and Crystal icons.
+<br> 快捷轮盘中已选用的旧版 Erbium 和水晶图标统一显示为新版 Erbium 图标。
+
+- Third-party category icons now render from their original textures. The 6×6 handoff mark uses the transparent Erbium Embed logo.
+<br> 第三方分类图标改为直接绘制原图纹理。右上角的 6×6 接管标记使用透明底 Erbium Embed 图标。
+
 - Category headers now prefix the input handler with “Erbiumed” while Erbium is in control. Native handling shows only the handler name.
 <br> 铒接管时，折叠栏在接管方名称前显示 Erbiumed。归还原生接管后只显示接管方名称。
 

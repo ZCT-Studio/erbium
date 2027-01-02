@@ -1772,7 +1772,7 @@ final class ErbiumScreen extends Screen {
                 if (ACTIVE_THEME.replacesLogo()) {
                     client.icons().drawThemeLogo(g, ACTIVE_THEME, getX(), getY());
                 } else {
-                    ErbiumIcons.draw(g, client.icons().loaded("erbium:crystal"), ACTIVE_THEME, getX(), getY(), 26);
+                    ErbiumIcons.draw(g, client.icons().embedLogo(), ACTIVE_THEME, getX(), getY(), 26);
                 }
                 if (ACTIVE_THEME.id().equals("christmas_annual")) {
                     ErbiumIcons.draw(g, client.icons().loaded("erbium:christmas_hat"), ACTIVE_THEME, getX() - 2, getY() - 6, 22);
@@ -2803,7 +2803,7 @@ final class ErbiumScreen extends Screen {
 //? end
                 return;
             }
-            ErbiumIcons.draw(g, client.icons().loaded("erbium:crystal"), ACTIVE_THEME, getX() + 10, getY() + 8, 26);
+            ErbiumIcons.draw(g, client.icons().embedLogo(), ACTIVE_THEME, getX() + 10, getY() + 8, 26);
 //? if mc >= 1.21.6
             g.pose().pushMatrix().translate(getX() + 40, getY() + 6).scale(1.5f, 1.5f);
 //? else
@@ -4218,7 +4218,7 @@ final class ErbiumScreen extends Screen {
 //?~     private void drawExternalIcon(GuiGraphics g, String provider, int x, int y) {
 //? end
         if ("Erbium".equals(provider)) {
-            drawBuiltinIcon(g, "erbium:erbium", x, y);
+            ErbiumIcons.draw(g, client.icons().embedLogo(), ACTIVE_THEME, x, y, 16);
             return;
         }
         // Pick the registration library, never the mod named by the category.
@@ -4254,28 +4254,7 @@ final class ErbiumScreen extends Screen {
 //? end
         drawSourceBadgeIcon(g, x, y, section.nativeBadge());
         if (section.nativeId() == null || section.disconnected()) return;
-        var logo = client.icons().loaded("erbium:erbium");
-        if (logo == null) return;
-        int size = 6;
-        int left = x + 16 - size;
-        // Sample the logo at pixel centers. Outline first so the mark stays legible on bright icons.
-        for (int pass = 0; pass < 2; pass++) {
-            for (int py = 0; py < size; py++) {
-                for (int px = 0; px < size; px++) {
-                    int color = logo.pixelColor((2 * px + 1) * logo.width() / (2 * size),
-                        (2 * py + 1) * logo.height() / (2 * size), ACTIVE_THEME);
-                    if ((color >>> 24) == 0) continue;
-                    int sx = left + px;
-                    int sy = y + py;
-                    if (pass == 0) {
-                        g.fill(sx - 1, sy, Math.min(x + 16, sx + 2), sy + 1, 0xff261622);
-                        g.fill(sx, Math.max(y, sy - 1), sx + 1, sy + 2, 0xff261622);
-                    } else {
-                        g.fill(sx, sy, sx + 1, sy + 1, color);
-                    }
-                }
-            }
-        }
+        ErbiumIcons.draw(g, client.icons().embedLogo(), ACTIVE_THEME, x + 10, y, 6);
     }
 
 //? if mc >= 26
@@ -4289,7 +4268,7 @@ final class ErbiumScreen extends Screen {
             case FORGE -> drawBuiltinIcon(g, "erbium:forge", x, y);
             case FABRIC -> drawBuiltinIcon(g, "erbium:fabric", x, y);
             case QUILT -> drawBuiltinIcon(g, "erbium:quilt", x, y);
-            case ERBIUM -> drawBuiltinIcon(g, "erbium:erbium_api", x, y);
+            case ERBIUM -> client.icons().drawEmbedOverlay(g, ACTIVE_THEME, x, y, "erbium:erbium_api");
             case AMECS, BALM, JEI -> {
                 String id = badge.name().toLowerCase(Locale.ROOT);
                 var logo = client.icons().modLogo(id);
@@ -4305,8 +4284,8 @@ final class ErbiumScreen extends Screen {
 //?~     private void drawRemoteIcon(GuiGraphics g, int x, int y, Section section, boolean hovered) {
 //? end
         boolean enabled = section.remoteKeys().stream().anyMatch(client.remote()::selected);
-        if (enabled) drawBuiltinIcon(g, "erbium:sapi_on", x, y);
-        else drawBuiltinIcon(g, hovered ? "erbium:sapi_off_hover" : "erbium:sapi_off", x, y);
+        String id = enabled ? "erbium:sapi_on" : hovered ? "erbium:sapi_off_hover" : "erbium:sapi_off";
+        client.icons().drawEmbedOverlay(g, ACTIVE_THEME, x, y, id);
     }
 
     private Button toolbarIcon(String message, int x, boolean check, Runnable click) {
@@ -9625,7 +9604,14 @@ final class ErbiumScreen extends Screen {
             return true;
         }
         if (row.ref().startsWith("ipn:")) { drawBuiltinIcon(g, "erbium:libipn", x, y); return true; }
-        if (row.ref().startsWith("external:") || row.ref().startsWith("user:")) { drawBuiltinIcon(g, "erbium:erbium", x, y); return true; }
+        if (row.ref().startsWith("external:") || row.ref().startsWith("user:")) {
+            if (row.externalProvider() == null && row.ref().startsWith("external:")) {
+                drawSourceBadgeIcon(g, x, y, SourceBadge.ERBIUM);
+            } else {
+                drawExternalIcon(g, "Erbium", x, y);
+            }
+            return true;
+        }
         drawSourceBadgeIcon(g, x, y, SourceBadge.MINECRAFT);
         return true;
     }
