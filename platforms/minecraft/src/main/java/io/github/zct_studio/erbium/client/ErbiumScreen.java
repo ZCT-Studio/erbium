@@ -1859,6 +1859,9 @@ final class ErbiumScreen extends Screen {
         cancelCapture();
         collapseAutoExpanded(null);
         boolean returningToProfiles = page != Page.SETTINGS && target == Page.SETTINGS && settingsTab == SettingsTab.PROFILES;
+        if (page == Page.SETTINGS && target != Page.SETTINGS && settingsTab == SettingsTab.BINDINGS) {
+            settingsTab = SettingsTab.GENERAL;
+        }
         page = target;
         if (returningToProfiles) scanProfileImports();
         scroll = 0;
@@ -3914,6 +3917,7 @@ final class ErbiumScreen extends Screen {
             int w = right - left;
             int tabX = left;
             for (var tab : SettingsTab.values()) {
+                if (tab == SettingsTab.BINDINGS) continue;
                 var tabBtn = new SettingsTabButton(tab, tabX, contentTop() + 4);
                 setThemedTooltip(tabBtn, tabBtn.getMessage());
                 addWidget(tabBtn);

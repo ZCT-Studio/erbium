@@ -541,6 +541,15 @@ final class ErbiumToast implements Toast {
             drawChristmasTreeIcon(g, x + 3, y + 2);
             return;
         }
+        if (icon == ErbiumAchievement.Icon.SODIUM) {
+            var logo = client.icons().modLogo("sodium");
+            if (logo == null) logo = client.icons().modLogo("embeddium");
+            if (logo != null) {
+                ErbiumIcons.draw(g, logo, client.activeTheme(), x, y, 16);
+                if (locked) g.fill(x, y, x + 16, y + 16, 0x99181219);
+                return;
+            }
+        }
         String id = "erbium:achievement/" + icon.name().toLowerCase(java.util.Locale.ROOT);
         if (locked) {
             client.icons().drawGlyph(g, id, x, y, ErbiumToast::lockedPixelColor);
