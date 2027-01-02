@@ -127,7 +127,7 @@ final class ErbiumScreen extends Screen {
         QUILT("Quilt"),
         ERBIUM("Erbium API"),
         AMECS("Amecs"),
-        BALM("Balm"),
+        BALM("Balm - Kuma API"),
         JEI("JEI");
 
         private final String label;
