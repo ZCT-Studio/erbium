@@ -1477,6 +1477,17 @@ final class ErbiumScreen extends Screen {
     private List<ProfileFooterButton> profileFooterButtons = List.of();
     private SearchField profileSearch;
     private String profileQuery = "";
+    private SearchField themeSearch;
+    private String themeQuery = "";
+    private ProfileFooterButton themeLocateButton;
+    private String dragCandidateThemeId;
+    private String draggingThemeId;
+    private int themeDragGridLeft, themeDragGridTop, themeDragCardW, themeDragColumns, themeDragTargetIndex = -1;
+    private double themeDragStartX, themeDragStartY, themeDragMouseX, themeDragMouseY;
+    private ErbiumTheme themeDrawerTarget;
+    private boolean themeDrawerRight = true;
+    private String themeDrawerOpenDropdown; // "season", "hour", "hemisphere", or null
+    private int themeDropX, themeDropY, themeDropW, themeDropH;
     private boolean profileRefreshPending;
     private boolean vanillaControlsPending;
     private List<FormattedCharSequence> confirmationLines = List.of();
@@ -1640,9 +1651,12 @@ final class ErbiumScreen extends Screen {
 //?~     }
 //? end
 
+    private int activeThemeRevision;
+
     private void applyThemeColors() {
         ErbiumTheme theme = client.activeTheme();
         ACTIVE_THEME = theme;
+        activeThemeRevision = theme.dynamicRevision();
         WARNING = theme.warning();
         INK = theme.ink();
         MUTED = theme.muted();
@@ -1672,6 +1686,7 @@ final class ErbiumScreen extends Screen {
         MOUSE_BODY_FILL = theme.mouseBodyFill();
         if (search != null) search.refreshTheme();
         if (profileSearch != null) profileSearch.refreshTheme();
+        if (themeSearch != null) themeSearch.refreshTheme();
         if (profilePromptField != null) profilePromptField.refreshTheme();
         if (visualKeyboardOpen) buildVisualKeyboardDrawer();
     }
@@ -1812,6 +1827,19 @@ final class ErbiumScreen extends Screen {
         });
         profileSearch.show(onProfilesPage());
         addRenderableWidget(profileSearch);
+        themeLocateButton = addRenderableWidget(new ProfileFooterButton(width - 34, "themes.locate", ProfileFooterIcon.LOCATE, this::locateActiveTheme));
+        setThemedTooltip(themeLocateButton, themeLocateButton.getMessage());
+        themeLocateButton.show(onThemesPage());
+        int themeSearchW = Math.min(profileCardW, Math.max(48, width - 44 - (sidebar + 12)));
+        themeSearch = new SearchField(sidebar + 12, height - 28, themeSearchW, 20, label("themes.search"));
+        themeSearch.setValue(themeQuery);
+        themeSearch.setResponder(value -> {
+            themeQuery = value;
+            scroll = 0;
+            rebuild(false);
+        });
+        themeSearch.show(onThemesPage());
+        addRenderableWidget(themeSearch);
         navWidgets.clear();
         settingsTabWidgets.clear();
         paneWidgets.clear();
@@ -2121,8 +2149,8 @@ final class ErbiumScreen extends Screen {
                 case CONFLICTS -> 192;
                 case PROFILES -> profileGridHeight();
                 case BINDINGS -> 14 + erbiumBindings().size() * ROW;
-                case PERSONALIZATION -> 270;
-                case THEMES -> 28 + client.unlockedThemeCount() * 48;
+                case PERSONALIZATION -> 244;
+                case THEMES -> themeGridHeight();
                 case ACHIEVEMENTS -> 28 + ErbiumAchievements.all().size() * 54;
             };
         } else if (page == Page.ABOUT) {
@@ -2638,7 +2666,7 @@ final class ErbiumScreen extends Screen {
 
     private int paneBottom() {
         if (page == Page.ABOUT) return Math.max(paneTop(), bodyBottom - ABOUT_FOOTER);
-        return onProfilesPage() ? Math.max(paneTop(), height - 32) : bodyBottom;
+        return (onProfilesPage() || onThemesPage()) ? Math.max(paneTop(), height - 32) : bodyBottom;
     }
 
     private List<ClientErbium.Row> erbiumBindings() {
@@ -2833,6 +2861,60 @@ final class ErbiumScreen extends Screen {
     }
 
     private boolean onProfilesPage() { return page == Page.SETTINGS && settingsTab == SettingsTab.PROFILES; }
+
+    private boolean onThemesPage() { return page == Page.SETTINGS && settingsTab == SettingsTab.THEMES; }
+
+    private List<ErbiumTheme> visibleThemes() {
+        List<ErbiumTheme> ordered = client.orderedUnlockedThemes();
+        if (themeQuery == null || themeQuery.isBlank()) return ordered;
+        String needle = themeQuery.trim().toLowerCase(Locale.ROOT);
+        List<ErbiumTheme> filtered = new ArrayList<>();
+        for (ErbiumTheme t : ordered) {
+            String name = t.displayName().getString().toLowerCase(Locale.ROOT);
+            String hint = label(t.unlockHintKey()).getString().toLowerCase(Locale.ROOT);
+            if (name.contains(needle) || hint.contains(needle) || t.id().toLowerCase(Locale.ROOT).contains(needle)
+                    || JechSearch.contains(name, needle) || JechSearch.contains(hint, needle)) {
+                filtered.add(t);
+            }
+        }
+        return filtered;
+    }
+
+    private int themeGridHeight() {
+        int available = Math.max(120, width - sidebar - 26);
+        int cols = profileColumns(available);
+        int count = visibleThemes().size();
+        int rows = Math.max(1, (count + cols - 1) / cols);
+        return 24 + rows * (PROFILE_CARD_HEIGHT + PROFILE_CARD_GAP) + 8;
+    }
+
+    private void locateActiveTheme() {
+        String activeId = ACTIVE_THEME.id();
+        List<ErbiumTheme> shown = visibleThemes();
+        int idx = indexOfTheme(shown, activeId);
+        if (idx < 0 && !themeQuery.isBlank()) {
+            if (themeSearch != null) themeSearch.setValue("");
+            else {
+                themeQuery = "";
+                rebuild(false);
+            }
+            shown = visibleThemes();
+            idx = indexOfTheme(shown, activeId);
+        }
+        if (idx < 0) return;
+        int columns = profileColumns(width - sidebar - 26);
+        int row = idx / columns;
+        paneWheel.cancel();
+        scroll = clamp(20 + row * (PROFILE_CARD_HEIGHT + PROFILE_CARD_GAP), maxScroll());
+        buildPane();
+    }
+
+    private static int indexOfTheme(List<ErbiumTheme> themes, String id) {
+        for (int i = 0; i < themes.size(); i++) {
+            if (themes.get(i).id().equals(id)) return i;
+        }
+        return -1;
+    }
 
     @Override public void onFilesDrop(List<java.nio.file.Path> paths) {
         if (onProfilesPage() && !popupOpen() && !serverReview) client.importDroppedProfiles(paths);
@@ -3774,6 +3856,12 @@ final class ErbiumScreen extends Screen {
             profileSearch.show(show);
             if (!show && getFocused() == profileSearch) setFocused(null);
         }
+        if (themeLocateButton != null) themeLocateButton.show(onThemesPage());
+        if (themeSearch != null) {
+            boolean show = onThemesPage();
+            themeSearch.show(show);
+            if (!show && getFocused() == themeSearch) setFocused(null);
+        }
         int left = sidebar + 12;
         int right = width - 14;
         if (serverReview && hasReviewableKeys(page)) buildServerControls(left, right);
@@ -3970,22 +4058,17 @@ final class ErbiumScreen extends Screen {
                             () -> update(() -> client.setRememberCategoryCollapse(!client.rememberCategoryCollapse())));
                     }
                     if (visible(top + 130)) {
-                        checkbox(label("theme_decorations"), left, top + 130, w,
-                            client.themeDecorations(),
-                            () -> update(() -> client.setThemeDecorations(!client.themeDecorations())));
-                    }
-                    if (visible(top + 156)) {
-                        var bindingBox = checkbox(label("tooltip_show_bindings"), left, top + 156, w,
+                        var bindingBox = checkbox(label("tooltip_show_bindings"), left, top + 130, w,
                             client.tooltipShowBindings(),
                             () -> update(() -> client.setTooltipShowBindings(!client.tooltipShowBindings())));
                         setThemedTooltip(bindingBox, label("tooltip_show_bindings_hint"));
                     }
-                    if (visible(top + 182)) {
-                        checkbox(label("thick_scrollbars"), left, top + 182, w, client.thickScrollbars(),
+                    if (visible(top + 156)) {
+                        checkbox(label("thick_scrollbars"), left, top + 156, w, client.thickScrollbars(),
                             () -> update(() -> client.setThickScrollbars(!client.thickScrollbars())));
                     }
-                    if (visible(top + 208)) {
-                        checkbox(label("auto_hide_scrollbars"), left, top + 208, w, client.autoHideScrollbars(),
+                    if (visible(top + 182)) {
+                        checkbox(label("auto_hide_scrollbars"), left, top + 182, w, client.autoHideScrollbars(),
                             () -> update(() -> client.setAutoHideScrollbars(!client.autoHideScrollbars())));
                     }
                 }
@@ -5067,6 +5150,9 @@ final class ErbiumScreen extends Screen {
             refreshProfileCards();
             rebuild();
         }
+        if (ACTIVE_THEME != null && ACTIVE_THEME.dynamicRevision() != activeThemeRevision) {
+            applyThemeColors();
+        }
         super.tick();
         if (isCapturing() && !captured.isEmpty()) {
             held.removeIf(k -> !client.isKeyPhysicallyDown(k));
@@ -5444,7 +5530,9 @@ final class ErbiumScreen extends Screen {
             }
             return false;
         }
-        if (search.clearOnRightClick(x, y) || profileSearch.clearOnRightClick(x, y)) return true;
+        if (search.clearOnRightClick(x, y)
+                || (profileSearch != null && profileSearch.clearOnRightClick(x, y))
+                || (themeSearch != null && themeSearch.clearOnRightClick(x, y))) return true;
         if (x < sidebar) {
             if (y < BODY_TOP || y >= navBottom) return false;
             for (var widget : navWidgets) {
@@ -5912,9 +6000,95 @@ final class ErbiumScreen extends Screen {
 //? end
     }
 
+    private boolean handleThemeDrag(double mx, double my) {
+        if (dragCandidateThemeId == null && draggingThemeId == null) return false;
+        themeDragMouseX = mx;
+        themeDragMouseY = my;
+        if (draggingThemeId == null && Math.hypot(mx - themeDragStartX, my - themeDragStartY) >= 5.0) {
+            draggingThemeId = dragCandidateThemeId;
+        }
+        List<ErbiumTheme> shown = visibleThemes();
+        if (draggingThemeId != null && themeDragColumns > 0 && themeDragCardW > 0 && shown.size() > 1) {
+            int stepX = themeDragCardW + PROFILE_CARD_GAP;
+            int stepY = PROFILE_CARD_HEIGHT + PROFILE_CARD_GAP;
+            int col = Math.max(0, Math.min(themeDragColumns - 1, (int) Math.floor((mx - themeDragGridLeft) / stepX)));
+            int row = Math.max(0, (int) Math.floor((my - themeDragGridTop) / stepY));
+            int idx = row * themeDragColumns + col;
+            themeDragTargetIndex = Math.max(0, Math.min(shown.size() - 1, idx));
+        }
+        return true;
+    }
+
+    private boolean finishThemeDrag() {
+        if (draggingThemeId != null) {
+            String movedId = draggingThemeId;
+            int targetIdx = themeDragTargetIndex;
+            draggingThemeId = null;
+            dragCandidateThemeId = null;
+            themeDragTargetIndex = -1;
+            List<ErbiumTheme> ordered = client.orderedUnlockedThemes();
+            if (ordered.size() > 1 && targetIdx >= 0) {
+                List<String> ids = new ArrayList<>();
+                for (ErbiumTheme t : ordered) ids.add(t.id());
+                int from = ids.indexOf(movedId);
+                int to = Math.max(0, Math.min(ids.size() - 1, targetIdx));
+                if (from >= 0 && from != to) {
+                    ids.remove(from);
+                    ids.add(to, movedId);
+                    update(() -> client.saveThemeOrder(ids));
+                }
+            }
+            return true;
+        }
+        if (dragCandidateThemeId != null) {
+            String clickedId = dragCandidateThemeId;
+            dragCandidateThemeId = null;
+            themeDragTargetIndex = -1;
+            if (!ACTIVE_THEME.id().equals(clickedId)) {
+                update(() -> {
+                    client.selectTheme(clickedId);
+                    applyThemeColors();
+                });
+            }
+            return true;
+        }
+        return false;
+    }
+
+//? if mc >= 26
+    private void renderDraggedThemeCard(GuiGraphicsExtractor g) {
+//? else
+//?~     private void renderDraggedThemeCard(GuiGraphics g) {
+//? end
+        if (draggingThemeId == null || !onThemesPage() || popupOpen()) return;
+        ErbiumTheme theme = ErbiumThemes.byId(draggingThemeId);
+        if (theme == null) return;
+        int w = Math.max(80, themeDragCardW);
+        int h = PROFILE_CARD_HEIGHT;
+        int x = (int) Math.round(themeDragMouseX - w / 2.0);
+        int y = (int) Math.round(themeDragMouseY - h / 2.0);
+        g.fill(x + 2, y + 2, x + w + 2, y + h + 2, 0x55000000);
+        g.fill(x, y, x + w, y + h, (ACTIVE_FILL & 0x00ffffff) | 0xd8000000);
+        g.fill(x, y, x + w, y + 1, ACCENT);
+        g.fill(x, y + h - 1, x + w, y + h, ACCENT);
+        g.fill(x, y + 1, x + 1, y + h - 1, ACCENT);
+        g.fill(x + w - 1, y + 1, x + w, y + h - 1, ACCENT);
+        ErbiumToast.drawThemeSwatchIcon(g, theme.previewColors(), x + 8, y + 10);
+        int textX = x + 30;
+        int nameW = Math.max(16, w - 38);
+//? if mc >= 26
+        g.text(font, fitText(theme.displayName(), nameW), textX, y + 12, ACCENT, TEXT_SHADOW);
+        g.text(font, fitText(label(theme.unlockHintKey()), w - 16), x + 8, y + 34, MUTED, TEXT_SHADOW);
+//? else
+//?~         g.drawString(font, fitText(theme.displayName(), nameW), textX, y + 12, ACCENT, TEXT_SHADOW);
+//?~         g.drawString(font, fitText(label(theme.unlockHintKey()), w - 16), x + 8, y + 34, MUTED, TEXT_SHADOW);
+//? end
+    }
+
 //? if mc >= 1.21.9
     @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
         if (handleProfileDrag(event.x(), event.y())) return true;
+        if (handleThemeDrag(event.x(), event.y())) return true;
         if (!draggingNav && !draggingPane) return super.mouseDragged(event, dx, dy);
         dragScrollbar(event.y());
         return true;
@@ -5922,6 +6096,7 @@ final class ErbiumScreen extends Screen {
 
     @Override public boolean mouseReleased(MouseButtonEvent event) {
         if (finishProfileDrag()) return true;
+        if (finishThemeDrag()) return true;
         pressedProfile = null;
         if (!draggingNav && !draggingPane) return super.mouseReleased(event);
         long now = System.currentTimeMillis();
@@ -5934,6 +6109,7 @@ final class ErbiumScreen extends Screen {
 //? else
 //?~     @Override public boolean mouseDragged(double mouseX, double mouseY, int button, double dx, double dy) {
 //?~         if (handleProfileDrag(mouseX, mouseY)) return true;
+//?~         if (handleThemeDrag(mouseX, mouseY)) return true;
 //?~         if (!draggingNav && !draggingPane) return super.mouseDragged(mouseX, mouseY, button, dx, dy);
 //?~         dragScrollbar(mouseY);
 //?~         return true;
@@ -5941,6 +6117,7 @@ final class ErbiumScreen extends Screen {
 //?~
 //?~     @Override public boolean mouseReleased(double mouseX, double mouseY, int button) {
 //?~         if (finishProfileDrag()) return true;
+//?~         if (finishThemeDrag()) return true;
 //?~         pressedProfile = null;
 //?~         if (!draggingNav && !draggingPane) return super.mouseReleased(mouseX, mouseY, button);
 //?~         long now = System.currentTimeMillis();
@@ -6008,9 +6185,30 @@ final class ErbiumScreen extends Screen {
 //? if mc >= 1.21.9
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (popupOpen()) {
+            if (themeDrawerTarget != null && isInThemeDrawerTab(event.x(), event.y())) {
+                playUiClick();
+                themeDrawerRight = !themeDrawerRight;
+                themeDrawerOpenDropdown = null;
+                setFocused(null);
+                buildPopup();
+                return true;
+            }
             if (event.x() < popupX || event.x() >= popupX + popupW || event.y() < popupY || event.y() >= popupY + popupH) {
                 setFocused(null);
+                if (themeDrawerTarget != null && themeDrawerOpenDropdown != null) {
+                    themeDrawerOpenDropdown = null;
+                    buildPopup();
+                    return true;
+                }
                 dismissPopup();
+                return true;
+            }
+            if (themeDrawerTarget != null && themeDrawerOpenDropdown != null
+                    && (event.x() < themeDropX || event.x() >= themeDropX + themeDropW
+                        || event.y() < themeDropY || event.y() >= themeDropY + themeDropH)) {
+                themeDrawerOpenDropdown = null;
+                setFocused(null);
+                buildPopup();
                 return true;
             }
             if (triggerDropdownOpen && (event.x() < triggerMenuX || event.x() >= triggerMenuX + triggerMenuW
@@ -6072,6 +6270,14 @@ final class ErbiumScreen extends Screen {
                 return true;
             }
             if (profileFooterButtons.stream().anyMatch(button -> button.mouseClicked(event, doubleClick))) return true;
+        }
+        if (onThemesPage()) {
+            if (themeSearch != null && themeSearch.mouseClicked(event, doubleClick)) {
+                setFocused(themeSearch);
+                setDragging(true);
+                return true;
+            }
+            if (themeLocateButton != null && themeLocateButton.mouseClicked(event, doubleClick)) return true;
         }
         if (event.y() >= BODY_TOP) {
             if (isInVisualDrawer(event.x(), event.y())) {
@@ -6136,9 +6342,30 @@ final class ErbiumScreen extends Screen {
 //?~         lastClickX = mouseX;
 //?~         lastClickY = mouseY;
 //?~         if (popupOpen()) {
+//?~             if (themeDrawerTarget != null && isInThemeDrawerTab(mouseX, mouseY)) {
+//?~                 playUiClick();
+//?~                 themeDrawerRight = !themeDrawerRight;
+//?~                 themeDrawerOpenDropdown = null;
+//?~                 setFocused(null);
+//?~                 buildPopup();
+//?~                 return true;
+//?~             }
 //?~             if (mouseX < popupX || mouseX >= popupX + popupW || mouseY < popupY || mouseY >= popupY + popupH) {
 //?~                 setFocused(null);
+//?~                 if (themeDrawerTarget != null && themeDrawerOpenDropdown != null) {
+//?~                     themeDrawerOpenDropdown = null;
+//?~                     buildPopup();
+//?~                     return true;
+//?~                 }
 //?~                 dismissPopup();
+//?~                 return true;
+//?~             }
+//?~             if (themeDrawerTarget != null && themeDrawerOpenDropdown != null
+//?~                     && (mouseX < themeDropX || mouseX >= themeDropX + themeDropW
+//?~                         || mouseY < themeDropY || mouseY >= themeDropY + themeDropH)) {
+//?~                 themeDrawerOpenDropdown = null;
+//?~                 setFocused(null);
+//?~                 buildPopup();
 //?~                 return true;
 //?~             }
 //?~             if (triggerDropdownOpen && (mouseX < triggerMenuX || mouseX >= triggerMenuX + triggerMenuW
@@ -6200,6 +6427,14 @@ final class ErbiumScreen extends Screen {
 //?~                 return true;
 //?~             }
 //?~             if (profileFooterButtons.stream().anyMatch(control -> control.mouseClicked(mouseX, mouseY, button))) return true;
+//?~         }
+//?~         if (onThemesPage()) {
+//?~             if (themeSearch != null && themeSearch.mouseClicked(mouseX, mouseY, button)) {
+//?~                 setFocused(themeSearch);
+//?~                 setDragging(true);
+//?~                 return true;
+//?~             }
+//?~             if (themeLocateButton != null && themeLocateButton.mouseClicked(mouseX, mouseY, button)) return true;
 //?~         }
 //?~         if (mouseY >= BODY_TOP) {
 //?~             if (isInVisualDrawer(mouseX, mouseY)) {
@@ -6496,7 +6731,7 @@ final class ErbiumScreen extends Screen {
         graphics.fill(sidebar, 0, sidebar + 1, height, BORDER);
         graphics.fill(sidebar + 1, 0, width, BODY_TOP - 1, TOOLBAR_SURFACE);
         graphics.fill(sidebar + 1, BODY_TOP - 1, width, BODY_TOP, BORDER);
-        if (client.themeDecorations()) ACTIVE_THEME.renderBackgroundDecor(graphics, width, height);
+        ACTIVE_THEME.renderBackgroundDecor(graphics, width, height);
         renderError(graphics);
         graphicsLine(graphics, 0, sidebar, BODY_TOP - 1);
         int bgMouseX = popupOpen() ? -1 : mouseX;
@@ -6560,6 +6795,7 @@ final class ErbiumScreen extends Screen {
             renderVisualKeyboardDrawer(graphics, bgMouseX, bgMouseY, delta);
         }
         renderDraggedProfileCard(graphics);
+        renderDraggedThemeCard(graphics);
         clipArea = ClipArea.POPUP;
         renderPopup(graphics, mouseX, mouseY, delta);
         clipArea = ClipArea.FREE;
@@ -6627,7 +6863,7 @@ final class ErbiumScreen extends Screen {
 
     private boolean iconPickerOpen() { return wheelIconRow != null || profileIconCard != null; }
 
-    private boolean popupOpen() { return confirmation != null || popupRef != null || profileMenu != null || profilePrompt != null || iconPickerOpen(); }
+    private boolean popupOpen() { return confirmation != null || popupRef != null || profileMenu != null || profilePrompt != null || iconPickerOpen() || themeDrawerTarget != null; }
 
     private void dismissPopup() {
         if (profileIconCard != null) {
@@ -6687,6 +6923,8 @@ final class ErbiumScreen extends Screen {
         popupRow = null;
         wheelIconRow = null;
         profileIconCard = null;
+        themeDrawerTarget = null;
+        themeDrawerOpenDropdown = null;
         wheelIconPage = 0;
         triggerDropdownOpen = false;
         contextDropdownOpen = false;
@@ -6707,6 +6945,10 @@ final class ErbiumScreen extends Screen {
         popupRow = null;
         if (profilePrompt != null) {
             buildProfilePrompt();
+            return;
+        }
+        if (themeDrawerTarget != null) {
+            buildThemeConfigDrawer(themeDrawerTarget);
             return;
         }
         if (profileIconCard != null) {
@@ -7937,23 +8179,33 @@ final class ErbiumScreen extends Screen {
 //?~         g.pose().pushPose();
 //?~         g.pose().translate(0, 0, 200);
 //? end
-        g.fill(0, 0, width, height, 0x55000000);
+        if (themeDrawerTarget == null) {
+            g.fill(0, 0, width, height, 0x55000000);
+        }
         g.fill(popupX, popupY, popupX + popupW, popupY + popupH, TOOLTIP_SURFACE);
         g.fill(popupX, popupY, popupX + popupW, popupY + 1, TOOLTIP_BORDER);
         g.fill(popupX, popupY + popupH - 1, popupX + popupW, popupY + popupH, TOOLTIP_BORDER);
         g.fill(popupX, popupY + 1, popupX + 1, popupY + popupH - 1, TOOLTIP_BORDER);
         g.fill(popupX + popupW - 1, popupY + 1, popupX + popupW, popupY + popupH - 1, TOOLTIP_BORDER);
+        if (themeDrawerTarget != null) {
+            renderThemeDrawerTab(g, mouseX, mouseY);
+        }
         graphicsLine(g, popupX + 8, popupX + popupW - 8, popupY + 26);
         var row = popupRow;
         int maxTitle = Math.max(16, popupW - 36);
         Component titleComp = iconPickerOpen() ? Component.empty()
+            : themeDrawerTarget != null ? themeDrawerTarget.displayName()
             : profilePrompt != null ? profilePrompt.title()
             : profileMenu != null ? Component.literal(label("profiles.title_prefix").getString() + " | " + profileMenu.name())
             : confirmation != null ? confirmation.title()
             : Component.literal(row.category() + " | " + row.name());
         int titleX = popupX + 10;
         if (!iconPickerOpen()) {
-            if (profileMenu != null) {
+            if (themeDrawerTarget != null) {
+                ErbiumToast.drawThemeSwatchIcon(g, themeDrawerTarget.previewColors(), popupX + 8, popupY + 5);
+                titleX = popupX + 28;
+                maxTitle = Math.max(16, maxTitle - 20);
+            } else if (profileMenu != null) {
                 if (client.icons().loaded(SettingsTab.PROFILES.iconId) != null) {
                     client.icons().drawGlyph(g, SettingsTab.PROFILES.iconId, popupX + 8, popupY + 6, symbol -> ACCENT);
                     titleX = popupX + 26;
@@ -9255,23 +9507,411 @@ final class ErbiumScreen extends Screen {
         }
     }
 
-    private void buildThemesTab(int left, int top, int width) {
-        int y = top + 20;
-        for (ErbiumTheme theme : ErbiumThemes.all()) {
-            if (!client.hasTheme(theme.id())) continue;
-            if (visible(y, 42)) {
-                boolean active = ACTIVE_THEME.id().equals(theme.id());
-                var card = new ThemeCardButton(theme, left, y, width, 42, true, active, () -> {
-                    if (active) return;
-                    update(() -> {
-                        client.selectTheme(theme.id());
-                        applyThemeColors();
-                    });
-                });
-                addWidget(card);
-                paneWidgets.add(card);
+    private static final int THEME_TAB_W = 14;
+    private static final int THEME_TAB_H = 56;
+
+    private void playUiClick() {
+        if (done != null) done.playDownSound(minecraft.getSoundManager());
+    }
+
+    private void openThemeDrawer(ErbiumTheme theme) {
+        if (theme == null || !theme.hasConfigDrawer()) return;
+        commitDrafts();
+        cancelCapture();
+        closePopup();
+        themeDrawerTarget = theme;
+        themeDrawerOpenDropdown = null;
+        buildPopup();
+    }
+
+    private int themeDrawerTabX() {
+        return themeDrawerRight ? popupX - THEME_TAB_W : popupX + popupW;
+    }
+
+    private int themeDrawerTabY() {
+        return popupY + (popupH - THEME_TAB_H) / 2;
+    }
+
+    private boolean isInThemeDrawerTab(double mx, double my) {
+        if (themeDrawerTarget == null) return false;
+        int tx = themeDrawerTabX();
+        int ty = themeDrawerTabY();
+        return mx >= tx && mx < tx + THEME_TAB_W && my >= ty && my < ty + THEME_TAB_H;
+    }
+
+//? if mc >= 26
+    private void renderThemeDrawerTab(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+//? else
+//?~     private void renderThemeDrawerTab(GuiGraphics g, int mouseX, int mouseY) {
+//? end
+        int tx = themeDrawerTabX();
+        int ty = themeDrawerTabY();
+        boolean hot = isInThemeDrawerTab(mouseX, mouseY);
+        int fill = hot ? BUTTON_HOVER : TOOLTIP_SURFACE;
+        int stroke = hot ? ACCENT : TOOLTIP_BORDER;
+        int bevel = 8;
+        for (int dy = 0; dy < THEME_TAB_H; dy++) {
+            int inset = dy < bevel ? (bevel - dy) * THEME_TAB_W / bevel
+                : dy >= THEME_TAB_H - bevel ? (dy - (THEME_TAB_H - bevel) + 1) * THEME_TAB_W / bevel
+                : 0;
+            inset = Math.min(THEME_TAB_W - 2, inset);
+            int x0 = themeDrawerRight ? tx + inset : tx;
+            int x1 = themeDrawerRight ? tx + THEME_TAB_W : tx + THEME_TAB_W - inset;
+            if (x1 <= x0) continue;
+            g.fill(x0, ty + dy, x1, ty + dy + 1, fill);
+            if (dy == 0 || dy == THEME_TAB_H - 1) {
+                g.fill(x0, ty + dy, x1, ty + dy + 1, stroke);
+            } else if (themeDrawerRight) {
+                g.fill(x0, ty + dy, x0 + 1, ty + dy + 1, stroke);
+            } else {
+                g.fill(x1 - 1, ty + dy, x1, ty + dy + 1, stroke);
             }
-            y += 48;
+        }
+        String arrow = themeDrawerRight ? "<" : ">";
+        int ax = tx + (THEME_TAB_W - font.width(arrow)) / 2;
+        int ay = ty + (THEME_TAB_H - font.lineHeight) / 2;
+//? if mc >= 26
+        g.text(font, arrow, ax, ay, hot ? ACCENT : INK, TEXT_SHADOW);
+//? else
+//?~         g.drawString(font, arrow, ax, ay, hot ? ACCENT : INK, TEXT_SHADOW);
+//? end
+    }
+
+    private void buildThemeConfigDrawer(ErbiumTheme theme) {
+        popupW = Math.min(256, Math.max(204, width * 32 / 100));
+        popupH = height;
+        popupY = 0;
+        popupX = themeDrawerRight ? Math.max(0, width - popupW) : 0;
+
+        var closeBtn = new OutlineButton(Component.literal("×"), popupX + popupW - 24, popupY + 4, 20, ButtonStyle.STANDARD, this::closePopup);
+        addWidget(closeBtn);
+        popupWidgets.add(closeBtn);
+
+        int lx = popupX + 10;
+        int lw = popupW - 20;
+        int y = popupY + 34;
+
+        var effects = theme.effectOptions();
+        if (!effects.isEmpty()) {
+            addPopupLabel(label("themes.drawer.effects"), lx, y, lw);
+            y += 16;
+            for (var eff : effects) {
+                boolean enabled = client.themeEffectEnabled(theme.id(), eff.key());
+                addPopupCheckbox(label(eff.labelKey()), lx, y, lw, enabled, () -> update(() -> {
+                    client.setThemeEffectEnabled(theme.id(), eff.key(), !enabled);
+                    applyThemeColors();
+                    buildPopup();
+                }));
+                y += 24;
+            }
+        }
+
+        if (theme == ErbiumThemes.ERBIUM_SEASONS) {
+            y += 4;
+            addPopupLabel(label("themes.drawer.seasons_time"), lx, y, lw);
+            y += 16;
+            var cfg = client.seasonsConfig();
+            boolean custom = cfg.customTime();
+            addPopupCheckbox(label("themes.seasons.custom_time"), lx, y, lw, custom, () -> {
+                themeDrawerOpenDropdown = null;
+                update(() -> {
+                    client.saveSeasonsConfig(new io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.SeasonsConfig(
+                        !custom, cfg.season(), cfg.hour(), cfg.minute(), cfg.hemisphere()));
+                    applyThemeColors();
+                    buildPopup();
+                });
+            });
+            y += 24;
+
+            int dropW = Math.max(76, lw * 52 / 100);
+            int dropX = lx + lw - dropW;
+            int lblW = Math.max(24, dropX - lx - 6);
+
+            // Season dropdown (active only when custom time is ON)
+            int seasonY = y;
+            addPopupLabel(label("themes.seasons.season"), lx, seasonY + 6, lblW);
+            var seasonBtn = new OutlineButton(
+                label("theme.erbium_seasons.season." + cfg.season().key()),
+                dropX, seasonY, dropW, ButtonStyle.DROPDOWN, () -> {
+                    themeDrawerOpenDropdown = "season".equals(themeDrawerOpenDropdown) ? null : "season";
+                    buildPopup();
+                });
+            seasonBtn.active = custom;
+            addWidget(seasonBtn);
+            popupWidgets.add(seasonBtn);
+            y += 24;
+
+            // Hour dropdown (00-23, active only when custom time is ON)
+            int hourY = y;
+            addPopupLabel(label("themes.seasons.hour"), lx, hourY + 6, lblW);
+            var hourBtn = new OutlineButton(
+                Component.literal(String.format("%02d:00", cfg.hour())),
+                dropX, hourY, dropW, ButtonStyle.DROPDOWN, () -> {
+                    themeDrawerOpenDropdown = "hour".equals(themeDrawerOpenDropdown) ? null : "hour";
+                    buildPopup();
+                });
+            hourBtn.active = custom;
+            addWidget(hourBtn);
+            popupWidgets.add(hourBtn);
+            y += 24;
+
+            // Minute slider (0-59, active only when custom time is ON)
+            var minSlider = new MinuteSlider(lx, y, lw, cfg.minute(), custom, m -> {
+                var latest = client.seasonsConfig();
+                var next = new io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.SeasonsConfig(
+                    latest.customTime(), latest.season(), latest.hour(), m, latest.hemisphere());
+                io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.setConfig(next);
+                applyThemeColors();
+            }, m -> update(() -> {
+                var latest = client.seasonsConfig();
+                client.saveSeasonsConfig(new io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.SeasonsConfig(
+                    latest.customTime(), latest.season(), latest.hour(), m, latest.hemisphere()));
+                applyThemeColors();
+            }));
+            addWidget(minSlider);
+            popupWidgets.add(minSlider);
+            y += 26;
+
+            // Hemisphere dropdown (Auto / North / South; DISABLED when custom time is ON)
+            int hemiY = y;
+            addPopupLabel(label("themes.seasons.hemisphere"), lx, hemiY + 6, lblW);
+            var hemiBtn = new OutlineButton(
+                label("themes.seasons.hemisphere." + cfg.hemisphere().key()),
+                dropX, hemiY, dropW, ButtonStyle.DROPDOWN, () -> {
+                    themeDrawerOpenDropdown = "hemisphere".equals(themeDrawerOpenDropdown) ? null : "hemisphere";
+                    buildPopup();
+                });
+            hemiBtn.active = !custom;
+            addWidget(hemiBtn);
+            popupWidgets.add(hemiBtn);
+
+            // Render open dropdown menu on top
+            if ("season".equals(themeDrawerOpenDropdown) && custom) {
+                var seasons = io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.Season.values();
+                int itemH = 19;
+                int menuTop = seasonY + 20;
+                int menuH = seasons.length * itemH + 2;
+                themeDropX = dropX; themeDropY = seasonY; themeDropW = dropW; themeDropH = 20 + menuH;
+                addOpaqueDropdownBackdrop(dropX, menuTop, dropW, menuH, -1);
+                int my = menuTop + 1;
+                for (var s : seasons) {
+                    addOpaqueDropdownOption(label("theme.erbium_seasons.season." + s.key()),
+                        dropX + 1, my, dropW - 2, itemH, s == cfg.season(), () -> {
+                            themeDrawerOpenDropdown = null;
+                            update(() -> {
+                                client.saveSeasonsConfig(new io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.SeasonsConfig(
+                                    cfg.customTime(), s, cfg.hour(), cfg.minute(), cfg.hemisphere()));
+                                applyThemeColors();
+                                buildPopup();
+                            });
+                        });
+                    my += itemH;
+                }
+            } else if ("hour".equals(themeDrawerOpenDropdown) && custom) {
+                int cols = 4, rows = 6, cellH = 18;
+                int menuW = Math.max(dropW, 136);
+                int menuX = Math.min(popupX + popupW - menuW - 6, Math.max(popupX + 6, dropX + dropW - menuW));
+                int menuTop = hourY + 20;
+                int menuH = rows * cellH + 2;
+                if (menuTop + menuH > height - 6) menuTop = Math.max(popupY + 28, hourY - menuH);
+                themeDropX = menuX; themeDropY = Math.min(hourY, menuTop); themeDropW = menuW; themeDropH = Math.max(hourY + 20, menuTop + menuH) - themeDropY;
+                addOpaqueDropdownBackdrop(menuX, menuTop, menuW, menuH, -1);
+                int cellW = (menuW - 2) / cols;
+                for (int h = 0; h < 24; h++) {
+                    int col = h % cols;
+                    int row = h / cols;
+                    int cx = menuX + 1 + col * cellW;
+                    int cy = menuTop + 1 + row * cellH;
+                    int cw = col == cols - 1 ? (menuX + menuW - 1 - cx) : cellW;
+                    int chosenHour = h;
+                    addOpaqueDropdownOption(Component.literal(String.format("%02d", h)),
+                        cx, cy, cw, cellH, h == cfg.hour(), () -> {
+                            themeDrawerOpenDropdown = null;
+                            update(() -> {
+                                client.saveSeasonsConfig(new io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.SeasonsConfig(
+                                    cfg.customTime(), cfg.season(), chosenHour, cfg.minute(), cfg.hemisphere()));
+                                applyThemeColors();
+                                buildPopup();
+                            });
+                        });
+                }
+            } else if ("hemisphere".equals(themeDrawerOpenDropdown) && !custom) {
+                var hemis = io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.Hemisphere.values();
+                int itemH = 19;
+                int menuTop = hemiY + 20;
+                int menuH = hemis.length * itemH + 2;
+                if (menuTop + menuH > height - 6) menuTop = Math.max(popupY + 28, hemiY - menuH);
+                themeDropX = dropX; themeDropY = Math.min(hemiY, menuTop); themeDropW = dropW; themeDropH = Math.max(hemiY + 20, menuTop + menuH) - themeDropY;
+                addOpaqueDropdownBackdrop(dropX, menuTop, dropW, menuH, -1);
+                int my = menuTop + 1;
+                for (var h : hemis) {
+                    addOpaqueDropdownOption(label("themes.seasons.hemisphere." + h.key()),
+                        dropX + 1, my, dropW - 2, itemH, h == cfg.hemisphere(), () -> {
+                            themeDrawerOpenDropdown = null;
+                            update(() -> {
+                                client.saveSeasonsConfig(new io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.SeasonsConfig(
+                                    cfg.customTime(), cfg.season(), cfg.hour(), cfg.minute(), h));
+                                applyThemeColors();
+                                buildPopup();
+                            });
+                        });
+                    my += itemH;
+                }
+            }
+        }
+    }
+
+    private final class MinuteSlider extends SettingsSlider {
+        private int minute;
+        private final java.util.function.IntConsumer onPreview;
+        private final java.util.function.IntConsumer onCommit;
+        private boolean sliding;
+
+        MinuteSlider(int x, int y, int width, int minute, boolean enabled,
+                     java.util.function.IntConsumer onPreview, java.util.function.IntConsumer onCommit) {
+            super(x, y, width, label("themes.seasons.minute"));
+            this.minute = Math.max(0, Math.min(59, minute));
+            this.onPreview = onPreview;
+            this.onCommit = onCommit;
+            this.active = enabled;
+        }
+
+        private void slide(double x) {
+            double r = Math.max(0.0, Math.min(1.0, (x - trackLeft()) / trackSpan()));
+            int next = Math.max(0, Math.min(59, (int) Math.round(r * 59.0)));
+            if (next != minute) {
+                minute = next;
+                onPreview.accept(minute);
+            }
+        }
+
+//? if mc >= 26
+//? if mc >= 26.4
+        @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
+//? else
+//?~         @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+//? end
+//? else
+//?~         @Override public void renderWidget(GuiGraphics g, int mouseX, int mouseY, float delta) {
+//? end
+            boolean highlighted = active && (isHovered() || isFocused() || sliding);
+            int left = getX(), top = getY(), right = left + getWidth(), bottom = top + getHeight();
+            fillControl(g, left, top, right, bottom, highlighted, false, highlighted ? BUTTON_HOVER : BUTTON_SURFACE);
+            int stroke = !active ? (BORDER & 0x00ffffff) | 0x48000000
+                : (0x40000000 | ((highlighted ? (HILITE & 0xffffff) : ACCENT) & 0xffffff));
+            g.fill(left, top, right, top + 1, stroke);
+            g.fill(left, bottom - 1, right, bottom, stroke);
+            g.fill(left, top + 1, left + 1, bottom - 1, stroke);
+            g.fill(right - 1, top + 1, right, bottom - 1, stroke);
+
+            int tLeft = trackLeft();
+            int tRight = trackRight();
+            int span = trackSpan();
+            int cy = top + getHeight() / 2;
+            int thumbX = tLeft + (int) Math.round(span * (minute / 59.0));
+            int textCol = active ? INK : (MUTED & 0x00ffffff) | 0x80000000;
+            int fillCol = active ? ACCENT : (MUTED & 0x00ffffff) | 0x60000000;
+
+//? if mc >= 26
+            g.text(font, fitText(this, getMessage(), Math.max(8, tLeft - left - 12)), left + 8, top + 6, textCol, TEXT_SHADOW);
+//? else
+//?~             g.drawString(font, fitText(this, getMessage(), Math.max(8, tLeft - left - 12)), left + 8, top + 6, textCol, TEXT_SHADOW);
+//? end
+            g.fill(tLeft, cy - 1, tRight, cy + 1, BORDER);
+            if (thumbX > tLeft) g.fill(tLeft, cy - 1, thumbX, cy + 1, fillCol);
+            g.fill(thumbX - 2, cy - 5, thumbX + 3, cy + 5, !active ? fillCol : highlighted ? HILITE : ACCENT);
+            drawValue(g, Component.literal(String.format("%02d", minute)), textCol);
+        }
+
+        @Override protected void updateWidgetNarration(NarrationElementOutput output) {
+            defaultButtonNarrationText(output);
+        }
+
+//? if mc >= 1.21.9
+        @Override public void onClick(MouseButtonEvent event, boolean doubleClick) {
+            if (!active) return;
+            if (event.x() >= trackLeft() - 4 && event.x() <= trackRight() + 4) {
+                sliding = true;
+                slide(event.x());
+            }
+        }
+
+        @Override protected void onDrag(MouseButtonEvent event, double dx, double dy) {
+            if (active && sliding) slide(event.x());
+        }
+
+        @Override public void onRelease(MouseButtonEvent event) {
+            if (!sliding) return;
+            sliding = false;
+            onCommit.accept(minute);
+        }
+//? else
+//?~         @Override public void onClick(double mouseX, double mouseY) {
+//?~             if (!active) return;
+//?~             if (mouseX >= trackLeft() - 4 && mouseX <= trackRight() + 4) {
+//?~                 sliding = true;
+//?~                 slide(mouseX);
+//?~             }
+//?~         }
+//?~
+//?~         @Override protected void onDrag(double mouseX, double mouseY, double dx, double dy) {
+//?~             if (active && sliding) slide(mouseX);
+//?~         }
+//?~
+//?~         @Override public void onRelease(double mouseX, double mouseY) {
+//?~             if (!sliding) return;
+//?~             sliding = false;
+//?~             onCommit.accept(minute);
+//?~         }
+//? end
+    }
+
+    private void buildThemesTab(int left, int top, int available) {
+        int gridTop = top + 20;
+        int columns = profileColumns(available);
+        int cardWidth = Math.max(48, (available - (columns - 1) * PROFILE_CARD_GAP) / columns);
+        int step = PROFILE_CARD_HEIGHT + PROFILE_CARD_GAP;
+        themeDragGridLeft = left;
+        themeDragGridTop = gridTop;
+        themeDragCardW = cardWidth;
+        themeDragColumns = columns;
+        List<ErbiumTheme> shown = visibleThemes();
+        for (int i = 0; i < shown.size(); i++) {
+            int x = left + i % columns * (cardWidth + PROFILE_CARD_GAP);
+            int y = gridTop + i / columns * step;
+            if (!visible(y, PROFILE_CARD_HEIGHT)) continue;
+            ErbiumTheme theme = shown.get(i);
+            boolean active = ACTIVE_THEME.id().equals(theme.id());
+            var card = new ThemeCardButton(theme, i, x, y, cardWidth, PROFILE_CARD_HEIGHT, true, active);
+            addWidget(card);
+            paneWidgets.add(card);
+
+            boolean canConfigure = theme.hasConfigDrawer();
+            var cfgBtn = new ThemedButton(x + cardWidth - 22, y + 4, 18, 18, Component.empty(), ignored -> {
+                if (!canConfigure) return;
+                openThemeDrawer(theme);
+            }, s -> s.get()) {
+//? if mc >= 26
+                @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float delta) {
+//? else
+//?~                 @Override protected void drawThemedContents(GuiGraphics g, int mx, int my, float delta) {
+//? end
+                    int bx = getX(), by = getY(), br = bx + getWidth(), bb = by + getHeight();
+                    boolean hot = active && (isHovered() || isFocused());
+                    g.fill(bx, by, br, bb, hot ? BUTTON_HOVER : SURFACE);
+                    int bc = !active ? (BORDER & 0x00ffffff) | 0x48000000 : hot ? ACCENT : BORDER;
+                    g.fill(bx, by, br, by + 1, bc);
+                    g.fill(bx, bb - 1, br, bb, bc);
+                    g.fill(bx, by + 1, bx + 1, bb - 1, bc);
+                    g.fill(br - 1, by + 1, br, bb - 1, bc);
+                    int col = !active ? (MUTED & 0x00ffffff) | 0x60000000 : hot ? ACCENT : INK;
+                    client.icons().drawGlyph(g, "erbium:advanced", bx + 3, by + 4, symbol -> symbol == 'B' ? bc : col);
+                }
+            };
+            cfgBtn.active = canConfigure;
+            setThemedTooltip(cfgBtn, label(canConfigure ? "themes.configure" : "themes.no_options"));
+            addWidget(cfgBtn);
+            paneWidgets.add(0, cfgBtn);
         }
     }
 
@@ -10033,17 +10673,58 @@ final class ErbiumScreen extends Screen {
 
     private final class ThemeCardButton extends ThemedButton {
         private final ErbiumTheme theme;
+        private final int index;
         private final boolean unlocked;
         private final boolean selected;
 
-        ThemeCardButton(ErbiumTheme theme, int x, int y, int width, int height,
-                        boolean unlocked, boolean selected, Runnable click) {
-            super(x, y, width, height, label(theme.nameKey()), ignored -> click.run(), DEFAULT_NARRATION);
+        ThemeCardButton(ErbiumTheme theme, int index, int x, int y, int width, int height,
+                        boolean unlocked, boolean selected) {
+            super(x, y, width, height, theme.displayName(), ignored -> {
+                if (!themeQuery.isBlank() && !selected) {
+                    update(() -> {
+                        client.selectTheme(theme.id());
+                        applyThemeColors();
+                    });
+                }
+            }, DEFAULT_NARRATION);
             this.theme = theme;
+            this.index = index;
             this.unlocked = unlocked;
             this.selected = selected;
             this.active = unlocked;
         }
+
+//? if mc >= 1.21.9
+        @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+            if (unlocked && themeQuery.isBlank() && isMouseOver(event.x(), event.y())
+                    && "key.mouse.left".equals(InputConstants.Type.MOUSE.getOrCreate(event.button()).getName())) {
+                playDownSound(minecraft.getSoundManager());
+                ErbiumScreen.this.setFocused(null);
+                dragCandidateThemeId = theme.id();
+                draggingThemeId = null;
+                themeDragStartX = themeDragMouseX = event.x();
+                themeDragStartY = themeDragMouseY = event.y();
+                themeDragTargetIndex = index;
+                return true;
+            }
+            return super.mouseClicked(event, doubleClick);
+        }
+//? else
+//?~         @Override public boolean mouseClicked(double mouseX, double mouseY, int button) {
+//?~             if (unlocked && themeQuery.isBlank() && isMouseOver(mouseX, mouseY)
+//?~                     && "key.mouse.left".equals(InputConstants.Type.MOUSE.getOrCreate(button).getName())) {
+//?~                 playDownSound(minecraft.getSoundManager());
+//?~                 ErbiumScreen.this.setFocused(null);
+//?~                 dragCandidateThemeId = theme.id();
+//?~                 draggingThemeId = null;
+//?~                 themeDragStartX = themeDragMouseX = mouseX;
+//?~                 themeDragStartY = themeDragMouseY = mouseY;
+//?~                 themeDragTargetIndex = index;
+//?~                 return true;
+//?~             }
+//?~             return super.mouseClicked(mouseX, mouseY, button);
+//?~         }
+//? end
 
 //? if mc >= 26
         @Override protected void extractContents(GuiGraphicsExtractor g, int x, int y, float delta) {
@@ -10051,46 +10732,48 @@ final class ErbiumScreen extends Screen {
 //?~         @Override protected void drawThemedContents(GuiGraphics g, int x, int y, float delta) {
 //? end
             int left = getX(), top = getY(), right = left + getWidth(), bottom = top + getHeight();
-            boolean hover = unlocked && (isHovered() || isFocused());
-            int fill = selected ? ACTIVE_FILL : hover ? BUTTON_HOVER : BUTTON_SURFACE;
-            int stroke = selected ? ACCENT : hover ? HOVER_STROKE : BORDER;
-            fillControl(g, left, top, right, bottom, hover, selected, fill);
+            boolean isDraggingSelf = draggingThemeId != null && draggingThemeId.equals(theme.id());
+            boolean isDropTarget = draggingThemeId != null && !isDraggingSelf && themeDragTargetIndex == index;
+            boolean hover = unlocked && draggingThemeId == null && (isHovered() || isFocused());
+            int fill = isDraggingSelf ? (SURFACE & 0x00ffffff) | 0x44000000
+                : selected ? ACTIVE_FILL : hover ? BUTTON_HOVER : BUTTON_SURFACE;
+            int stroke = isDropTarget ? ACCENT : selected ? ACCENT : hover ? HOVER_STROKE : BORDER;
+            fillControl(g, left, top, right, bottom, hover, selected && !isDraggingSelf, fill);
             g.fill(left, top, right, top + 1, stroke);
             g.fill(left, bottom - 1, right, bottom, stroke);
             g.fill(left, top + 1, left + 1, bottom - 1, stroke);
             g.fill(right - 1, top + 1, right, bottom - 1, stroke);
-            if (selected) g.fill(left + 1, top + 1, left + 3, bottom - 1, ACCENT);
+            if (isDropTarget) g.fill(left, top, left + 3, bottom, ACCENT);
+            else if (selected && !isDraggingSelf) g.fill(left + 1, top + 1, left + 3, bottom - 1, ACCENT);
 
-            ErbiumToast.drawThemeSwatchIcon(g, theme.previewColors(), left + 10, top + (getHeight() - 16) / 2);
+            ErbiumToast.drawThemeSwatchIcon(g, theme.previewColors(), left + 8, top + 8);
+
+            int textX = left + 30;
+            int titleW = Math.max(16, (right - 26) - textX);
+            Component nameComp = theme.displayName();
+            if (selected) nameComp = nameComp.copy().withStyle(ChatFormatting.BOLD);
+            String fittedName = fitText(nameComp, titleW, textX, top + 8, titleW, 12, nameComp);
+//? if mc >= 26
+            g.text(font, fittedName, textX, top + 10, unlocked ? (selected ? ACCENT : INK) : MUTED, TEXT_SHADOW);
+//? else
+//?~             g.drawString(font, fittedName, textX, top + 10, unlocked ? (selected ? ACCENT : INK) : MUTED, TEXT_SHADOW);
+//? end
+
+            int descW = Math.max(16, right - left - 16);
+            Component hintComp = label(theme.unlockHintKey());
+            String fittedHint = fitText(hintComp, descW, left + 8, top + 28, descW, 12, hintComp);
+//? if mc >= 26
+            g.text(font, fittedHint, left + 8, top + 30, MUTED, TEXT_SHADOW);
+//? else
+//?~             g.drawString(font, fittedHint, left + 8, top + 30, MUTED, TEXT_SHADOW);
+//? end
 
             Component status = label(selected ? "themes.active" : unlocked ? "themes.owned" : "themes.locked");
-            int statusW = font.width(status);
-            int statusX = right - statusW - 10;
-            int statusColor = selected ? ACCENT : unlocked ? INK : MUTED;
+            int statusColor = selected ? ACCENT : MUTED;
 //? if mc >= 26
-            g.text(font, status, statusX, top + 8, statusColor, TEXT_SHADOW);
+            g.text(font, status, left + 8, top + 45, statusColor, TEXT_SHADOW);
 //? else
-//?~             g.drawString(font, status, statusX, top + 8, statusColor, TEXT_SHADOW);
-//? end
-
-            int textX = left + 34;
-            int titleW = Math.max(16, statusX - textX - 8);
-            Component nameComp = label(theme.nameKey());
-            if (selected) nameComp = nameComp.copy().withStyle(ChatFormatting.BOLD);
-            String fittedName = fitText(nameComp, titleW, textX, top + 6, titleW, 12, nameComp);
-//? if mc >= 26
-            g.text(font, fittedName, textX, top + 8, unlocked ? (selected ? ACCENT : INK) : MUTED, TEXT_SHADOW);
-//? else
-//?~             g.drawString(font, fittedName, textX, top + 8, unlocked ? (selected ? ACCENT : INK) : MUTED, TEXT_SHADOW);
-//? end
-
-            int descW = Math.max(16, right - textX - 10);
-            Component hintComp = label(theme.unlockHintKey());
-            String fittedHint = fitText(hintComp, descW, textX, top + 22, descW, 12, hintComp);
-//? if mc >= 26
-            g.text(font, fittedHint, textX, top + 24, MUTED, TEXT_SHADOW);
-//? else
-//?~             g.drawString(font, fittedHint, textX, top + 24, MUTED, TEXT_SHADOW);
+//?~             g.drawString(font, status, left + 8, top + 45, statusColor, TEXT_SHADOW);
 //? end
         }
     }

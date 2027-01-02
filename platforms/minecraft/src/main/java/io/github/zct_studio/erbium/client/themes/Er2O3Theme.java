@@ -19,6 +19,14 @@ final class Er2O3Theme extends ErbiumTheme {
         super("er2o3", "theme.er2o3.name", "theme.er2o3.unlock", false);
     }
 
+    @Override public java.util.List<EffectOption> effectOptions() {
+        return java.util.List.of(
+            new EffectOption("particles", "theme.effect.er2o3.particles"),
+            new EffectOption("logo_sheen", "theme.effect.logo_sheen"),
+            new EffectOption("controls", "theme.effect.gradient_controls")
+        );
+    }
+
     @Override public int warning() { return 0xffb06200; }
     @Override public int ink() { return 0xff492b3c; }
     @Override public int muted() { return 0xff7f526c; }
@@ -178,6 +186,7 @@ final class Er2O3Theme extends ErbiumTheme {
 //?~     @Override public boolean drawControlFill(GuiGraphics g, int left, int top, int right, int bottom,
 //?~                                              boolean highlighted, boolean selected) {
 //? end
+        if (!effectEnabled("controls")) return false;
         int w = right - left;
         boolean compact = w <= 96;
         if (selected) {
@@ -211,6 +220,7 @@ final class Er2O3Theme extends ErbiumTheme {
 //? else
 //?~     @Override public boolean drawInputFill(GuiGraphics g, int left, int top, int right, int bottom, boolean focused) {
 //? end
+        if (!effectEnabled("controls")) return false;
         if (focused) {
             fillHorizontalGradient3(g, left, top, right, bottom, 0xf5e2ed, 0xfcf5f9, 0xefe2f7, 0xec000000);
             if (bottom - top > 2) g.fill(left, top + 1, right, top + 2, 0x1ea84a7c);
@@ -224,6 +234,7 @@ final class Er2O3Theme extends ErbiumTheme {
     @Override public int logoOffsetY() { return 1; }
 
     @Override public LogoEffect logoEffect() {
+        if (!effectEnabled("logo_sheen")) return super.logoEffect();
         double seconds = System.nanoTime() * 1.0e-9;
         double cycle = seconds % 4.6;
         int sheenDiag = cycle < 0.75 ? (int) Math.round((cycle / 0.75) * 26.0) - 3 : -100;
@@ -238,7 +249,7 @@ final class Er2O3Theme extends ErbiumTheme {
 //? else
 //?~     @Override public void renderBackgroundDecor(GuiGraphics g, int width, int height) {
 //? end
-        if (width <= 0 || height <= 0) return;
+        if (width <= 0 || height <= 0 || !effectEnabled("particles")) return;
         double seconds = System.nanoTime() * 1.0e-9;
         int[] palette = { 0xf8edf3, 0xf3dce8, 0xe5cff4 };
         // Sparse gently drifting pearl light motes

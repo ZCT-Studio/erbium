@@ -270,6 +270,8 @@ public final class ClientErbium {
         keyContexts = new KeyContexts(minecraft);
         icons = new ErbiumIcons(minecraft);
         config = new ClientConfig(minecraft.gameDirectory.toPath());
+        ErbiumTheme.setEffectResolver(this::themeEffectEnabled);
+        io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.setConfig(config.seasonsConfig());
         AmecsKeys.registerMatcher();
         dispatcher.setWheelListener(new InputDispatcher.WheelListener() {
             @Override public void open(Shortcut shortcut, List<InputDispatcher.Binding> bindings) {
@@ -2463,8 +2465,42 @@ public final class ClientErbium {
     boolean autoHideScrollbars() { return config.autoHideScrollbars(); }
     void setAutoHideScrollbars(boolean value) throws IOException { config.setAutoHideScrollbars(value); }
 
-    boolean themeDecorations() { return config.themeDecorations(); }
-    void setThemeDecorations(boolean value) throws IOException { config.setThemeDecorations(value); }
+    List<ErbiumTheme> orderedUnlockedThemes() {
+        List<ErbiumTheme> unlocked = new ArrayList<>();
+        for (ErbiumTheme t : ErbiumThemes.all()) {
+            if (hasTheme(t.id())) unlocked.add(t);
+        }
+        List<String> order = config.themeOrder();
+        if (order.isEmpty()) return List.copyOf(unlocked);
+        Map<String, Integer> rank = new HashMap<>();
+        for (int i = 0; i < order.size(); i++) rank.put(order.get(i), i);
+        unlocked.sort((a, b) -> {
+            int ra = rank.getOrDefault(a.id(), Integer.MAX_VALUE);
+            int rb = rank.getOrDefault(b.id(), Integer.MAX_VALUE);
+            if (ra != rb) return Integer.compare(ra, rb);
+            return Integer.compare(ErbiumThemes.all().indexOf(a), ErbiumThemes.all().indexOf(b));
+        });
+        return List.copyOf(unlocked);
+    }
+
+    void saveThemeOrder(List<String> ids) throws IOException { config.saveThemeOrder(ids); }
+
+    boolean themeEffectEnabled(String themeId, String effectKey) {
+        return config.themeEffectEnabled(themeId, effectKey);
+    }
+
+    void setThemeEffectEnabled(String themeId, String effectKey, boolean value) throws IOException {
+        config.setThemeEffectEnabled(themeId, effectKey, value);
+    }
+
+    io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.SeasonsConfig seasonsConfig() {
+        return config.seasonsConfig();
+    }
+
+    void saveSeasonsConfig(io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.SeasonsConfig cfg) throws IOException {
+        config.saveSeasonsConfig(cfg);
+        io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.setConfig(config.seasonsConfig());
+    }
     boolean tooltipShowBindings() { return config.tooltipShowBindings(); }
     void setTooltipShowBindings(boolean value) throws IOException { config.setTooltipShowBindings(value); }
     ErbiumIcons icons() { return icons; }

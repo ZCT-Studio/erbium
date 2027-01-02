@@ -568,14 +568,71 @@ final class ClientConfig {
         saveSetting("autoHideScrollbars", value);
     }
 
-    boolean themeDecorations() {
-        String stored = settings.getProperty("themeDecorations");
-        if (stored != null) return Boolean.parseBoolean(stored);
-        return Boolean.parseBoolean(settings.getProperty("christmasSnow", "true"));
+    List<String> themeOrder() {
+        String stored = settings.getProperty("themeOrder", "");
+        if (stored == null || stored.isBlank()) return List.of();
+        List<String> ids = new ArrayList<>();
+        for (String part : stored.split(",")) {
+            String trimmed = ErbiumThemes.normalizeId(part.trim());
+            if (trimmed != null && !trimmed.isEmpty() && !ids.contains(trimmed)) ids.add(trimmed);
+        }
+        return List.copyOf(ids);
     }
 
-    void setThemeDecorations(boolean value) throws IOException {
-        saveSetting("themeDecorations", value);
+    void saveThemeOrder(List<String> ids) throws IOException {
+        saveSetting("themeOrder", ids == null || ids.isEmpty() ? "" : String.join(",", ids));
+    }
+
+    boolean themeEffectEnabled(String themeId, String effectKey) {
+        if (themeId == null || effectKey == null) return true;
+        return Boolean.parseBoolean(settings.getProperty("themeEffect." + themeId + "." + effectKey, "true"));
+    }
+
+    void setThemeEffectEnabled(String themeId, String effectKey, boolean value) throws IOException {
+        if (themeId == null || effectKey == null) return;
+        saveSetting("themeEffect." + themeId + "." + effectKey, value);
+    }
+
+    io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.SeasonsConfig seasonsConfig() {
+        boolean customTime = Boolean.parseBoolean(settings.getProperty("seasons.customTime", "false"));
+        io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.Season season =
+            io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.Season.SPRING;
+        try {
+            season = io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.Season.valueOf(
+                settings.getProperty("seasons.season", "SPRING"));
+        } catch (IllegalArgumentException ignored) {}
+        int hour = 12;
+        try {
+            hour = Integer.parseInt(settings.getProperty("seasons.hour", "12").trim());
+        } catch (NumberFormatException ignored) {}
+        int minute = 0;
+        try {
+            minute = Integer.parseInt(settings.getProperty("seasons.minute", "0").trim());
+        } catch (NumberFormatException ignored) {}
+        io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.Hemisphere hemisphere =
+            io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.Hemisphere.AUTO;
+        try {
+            hemisphere = io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.Hemisphere.valueOf(
+                settings.getProperty("seasons.hemisphere", "AUTO"));
+        } catch (IllegalArgumentException ignored) {}
+        return new io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.SeasonsConfig(
+            customTime, season, hour, minute, hemisphere
+        ).normalized();
+    }
+
+    void saveSeasonsConfig(io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.SeasonsConfig cfg) throws IOException {
+        var norm = cfg == null
+            ? io.github.zct_studio.erbium.client.themes.ErbiumSeasonsTheme.SeasonsConfig.DEFAULT
+            : cfg.normalized();
+        var updated = new Properties();
+        updated.putAll(settings);
+        updated.setProperty("seasons.customTime", Boolean.toString(norm.customTime()));
+        updated.setProperty("seasons.season", norm.season().name());
+        updated.setProperty("seasons.hour", Integer.toString(norm.hour()));
+        updated.setProperty("seasons.minute", Integer.toString(norm.minute()));
+        updated.setProperty("seasons.hemisphere", norm.hemisphere().name());
+        writeProperties(settingsFile, updated);
+        settings = updated;
     }
 
     boolean tooltipShowBindings() {

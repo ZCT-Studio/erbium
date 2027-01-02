@@ -168,42 +168,63 @@ final class ErbiumIcons {
     //? end
 
     private static InputStream openModLogo(String modId) throws IOException, ReflectiveOperationException {
-        //? if loader == fabric
-        var container = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer(modId);
+        InputStream fabric = openFabricModLogo(modId);
+        if (fabric != null) return fabric;
+        InputStream neoforge = openFmlModLogo(modId, "net.neoforged.", "net.neoforged.neoforgespi.");
+        if (neoforge != null) return neoforge;
+        return openFmlModLogo(modId, "net.minecraftforge.", "net.minecraftforge.forgespi.");
+    }
+
+    private static InputStream openFabricModLogo(String modId) throws IOException, ReflectiveOperationException {
+        Class<?> loaderType;
+        try {
+            loaderType = Class.forName("net.fabricmc.loader.api.FabricLoader");
+        } catch (ClassNotFoundException absent) {
+            return null;
+        }
+        Class<?> containerType = Class.forName("net.fabricmc.loader.api.ModContainer");
+        Class<?> metadataType = Class.forName("net.fabricmc.loader.api.metadata.ModMetadata");
+        Object loader = loaderType.getMethod("getInstance").invoke(null);
+        var container = (java.util.Optional<?>) loaderType.getMethod("getModContainer", String.class).invoke(loader, modId);
         if (container.isEmpty()) return null;
-        var mod = container.get();
-        var path = mod.getMetadata().getIconPath(16).flatMap(mod::findPath);
-        return path.isPresent() ? java.nio.file.Files.newInputStream(path.get()) : null;
-        //? else
-//?~         //? if loader == neoforge
-//?~         String root = "net.neoforged.";
-//?~         String spi = root + "neoforgespi.";
-//?~         //? else
-//?~ //?~         String root = "net.minecraftforge.";
-//?~ //?~         String spi = root + "forgespi.";
-//?~         //? end
-//?~         Class<?> listType = Class.forName(root + "fml.ModList");
-//?~         Object list = listType.getMethod("get").invoke(null);
-//?~         Class<?> infoType = Class.forName(spi + "language.IModInfo");
-//?~         for (Object info : (List<?>) listType.getMethod("getMods").invoke(list)) {
-//?~             if (!modId.equals(infoType.getMethod("getModId").invoke(info))) continue;
-//?~             var logo = (java.util.Optional<?>) infoType.getMethod("getLogoFile").invoke(info);
-//?~             if (logo.isEmpty()) return null;
-//?~             String name = (String) logo.get();
-//?~             Object owner = infoType.getMethod("getOwningFile").invoke(info);
-//?~             Object file = Class.forName(spi + "language.IModFileInfo").getMethod("getFile").invoke(owner);
-//?~             Class<?> fileType = Class.forName(spi + "locating.IModFile");
-//?~             try {
-//?~                 var path = (java.nio.file.Path) fileType.getMethod("findResource", String[].class)
-//?~                     .invoke(file, (Object) new String[]{name});
-//?~                 return java.nio.file.Files.isRegularFile(path) ? java.nio.file.Files.newInputStream(path) : null;
-//?~             } catch (NoSuchMethodException newerNeoForge) {
-//?~                 Object contents = fileType.getMethod("getContents").invoke(file);
-//?~                 return (InputStream) contents.getClass().getMethod("openFile", String.class).invoke(contents, name);
-//?~             }
-//?~         }
-//?~         return null;
-        //? end
+        Object mod = container.get();
+        Object metadata = containerType.getMethod("getMetadata").invoke(mod);
+        var iconPath = (java.util.Optional<?>) metadataType.getMethod("getIconPath", int.class).invoke(metadata, 16);
+        if (iconPath.isEmpty()) return null;
+        var resolved = (java.util.Optional<?>) containerType.getMethod("findPath", String.class).invoke(mod, iconPath.get());
+        if (resolved.isEmpty()) return null;
+        return java.nio.file.Files.newInputStream((java.nio.file.Path) resolved.get());
+    }
+
+    private static InputStream openFmlModLogo(String modId, String root, String spi) throws IOException, ReflectiveOperationException {
+        Class<?> listType;
+        try {
+            listType = Class.forName(root + "fml.ModList");
+        } catch (ClassNotFoundException absent) {
+            return null;
+        }
+        Object list = listType.getMethod("get").invoke(null);
+        if (list == null) return null;
+        Class<?> infoType = Class.forName(spi + "language.IModInfo");
+        for (Object info : (List<?>) listType.getMethod("getMods").invoke(list)) {
+            if (!modId.equals(infoType.getMethod("getModId").invoke(info))) continue;
+            var logo = (java.util.Optional<?>) infoType.getMethod("getLogoFile").invoke(info);
+            if (logo.isEmpty()) return null;
+            String name = (String) logo.get();
+            Object owner = infoType.getMethod("getOwningFile").invoke(info);
+            Object file = Class.forName(spi + "language.IModFileInfo").getMethod("getFile").invoke(owner);
+            Class<?> fileType = Class.forName(spi + "locating.IModFile");
+            try {
+                var path = (java.nio.file.Path) fileType.getMethod("findResource", String[].class)
+                    .invoke(file, (Object) new String[]{name});
+                return java.nio.file.Files.isRegularFile(path) ? java.nio.file.Files.newInputStream(path) : null;
+            } catch (NoSuchMethodException newerNeoForge) {
+                var getContents = fileType.getMethod("getContents");
+                Object contents = getContents.invoke(file);
+                return (InputStream) getContents.getReturnType().getMethod("openFile", String.class).invoke(contents, name);
+            }
+        }
+        return null;
     }
 
     private record PngIcon(String id, String namespace, int width, int height, Object textureId) implements Icon {

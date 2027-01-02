@@ -225,7 +225,7 @@ final class ErbiumToast implements Toast {
     static ErbiumToast theme(ErbiumTheme theme) {
         return new ErbiumToast(
             Translations.label("toast.theme_unlocked"),
-            Translations.label(theme.nameKey()),
+            theme.displayName(),
             Translations.label(theme.unlockHintKey()),
             ErbiumAchievement.DEFAULT_TITLE_COLOR,
             null,

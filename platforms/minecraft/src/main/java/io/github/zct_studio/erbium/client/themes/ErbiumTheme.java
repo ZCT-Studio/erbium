@@ -4,6 +4,8 @@
 package io.github.zct_studio.erbium.client.themes;
 
 import io.github.zct_studio.erbium.core.BindingConflict;
+import java.util.List;
+import java.util.function.BiPredicate;
 import net.minecraft.network.chat.Component;
 //? if mc >= 26
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -12,6 +14,14 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 //? end
 
 public abstract class ErbiumTheme {
+    public record EffectOption(String key, String labelKey) {}
+
+    private static volatile BiPredicate<String, String> effectResolver = (themeId, effectKey) -> true;
+
+    public static void setEffectResolver(BiPredicate<String, String> resolver) {
+        effectResolver = resolver == null ? (themeId, effectKey) -> true : resolver;
+    }
+
     private final String id;
     private final String nameKey;
     private final String unlockHintKey;
@@ -28,6 +38,22 @@ public abstract class ErbiumTheme {
     public final String nameKey() { return nameKey; }
     public final String unlockHintKey() { return unlockHintKey; }
     public final boolean defaultUnlocked() { return defaultUnlocked; }
+
+    /** Resolved display name; polymorphic themes may override to reflect live state. */
+    public Component displayName() { return Component.translatable("erbium." + nameKey); }
+
+    /** Monotonic or state-hash token checked per tick so dynamic themes refresh live. */
+    public int dynamicRevision() { return 0; }
+
+    /** Independent visual effects supported by this theme (empty for Classic). */
+    public List<EffectOption> effectOptions() { return List.of(); }
+
+    /** Whether this theme exposes the side configuration drawer. */
+    public boolean hasConfigDrawer() { return !effectOptions().isEmpty(); }
+
+    protected final boolean effectEnabled(String effectKey) {
+        return effectResolver.test(id, effectKey);
+    }
 
     public int warning() { return 0xffffdf57; }
     public int ink() { return 0xffffedf5; }
