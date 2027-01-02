@@ -1957,7 +1957,7 @@ final class ErbiumScreen extends Screen {
                 section.disconnected() ? "Erbium" : provider);
         }
         String provider = section.externalProvider();
-        if (ClientErbium.PROFILE_SHORTCUT_CATEGORY.equals(section.title())) return label("profiles.open_hint");
+        if (ClientErbium.profileCategory().equals(section.title())) return label("profiles.open_hint");
         if ("Erbium".equals(provider)) return label("settings.open_hint");
         return label("external_open_hint", section.title());
     }
@@ -1980,7 +1980,7 @@ final class ErbiumScreen extends Screen {
         cancelCapture();
         if ("OneConfig".equals(provider)) return OneConfigCompat.openScreen();
         if ("Erbium".equals(provider)) {
-            settingsTab = ClientErbium.PROFILE_SHORTCUT_CATEGORY.equals(modName)
+            settingsTab = ClientErbium.profileCategory().equals(modName)
                 ? SettingsTab.PROFILES : SettingsTab.BINDINGS;
             openPage(Page.SETTINGS);
             return true;
@@ -4322,16 +4322,14 @@ final class ErbiumScreen extends Screen {
             return;
         }
         var logo = client.icons().modLogo(modId);
+        if (logo == null && "libipn".equals(modId)) {
+            logo = client.icons().modLogo("inventoryprofilesnext");
+        }
         if (logo != null) {
             ErbiumIcons.draw(g, logo, ACTIVE_THEME, x, y, 16);
             return;
         }
-        String fallback = switch (modId) {
-            case "roughlyenoughitems" -> "rei";
-            case "emi" -> EmiKeys.isUnofficial() ? "emi_unofficial" : "emi";
-            default -> modId;
-        };
-        drawBuiltinIcon(g, "erbium:" + fallback, x, y);
+        drawBuiltinIcon(g, "erbium:mod_fallback", x, y);
     }
 
 //? if mc >= 26
@@ -4360,7 +4358,7 @@ final class ErbiumScreen extends Screen {
                 String id = badge.name().toLowerCase(Locale.ROOT);
                 var logo = client.icons().modLogo(id);
                 if (logo != null) ErbiumIcons.draw(g, logo, ACTIVE_THEME, x, y, 16);
-                else client.icons().drawGlyph(g, "erbium:keyboard", x, y, symbol -> MUTED);
+                else drawBuiltinIcon(g, "erbium:mod_fallback", x, y);
             }
         }
     }
@@ -10247,12 +10245,9 @@ final class ErbiumScreen extends Screen {
                 return true;
             }
         }
-        if (row.malilib() != null) { drawBuiltinIcon(g, "erbium:malilib", x, y); return true; }
-        if (row.ref().startsWith("emi:")) {
-            drawBuiltinIcon(g, EmiKeys.isUnofficial() ? "erbium:emi_unofficial" : "erbium:emi", x, y);
-            return true;
-        }
-        if (row.ref().startsWith("ipn:")) { drawBuiltinIcon(g, "erbium:libipn", x, y); return true; }
+        if (row.malilib() != null) { drawExternalIcon(g, row.externalProvider() != null ? row.externalProvider() : "MaLiLib", x, y); return true; }
+        if (row.ref().startsWith("emi:")) { drawExternalIcon(g, EmiKeys.providerName(), x, y); return true; }
+        if (row.ref().startsWith("ipn:")) { drawExternalIcon(g, "libIPN", x, y); return true; }
         if (row.ref().startsWith("external:") || row.ref().startsWith("user:")) {
             if (row.externalProvider() == null && row.ref().startsWith("external:")) {
                 drawSourceBadgeIcon(g, x, y, SourceBadge.ERBIUM);

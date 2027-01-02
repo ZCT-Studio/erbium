@@ -214,7 +214,10 @@ public final class ClientErbium {
     private final ErbiumUserData userData = new ErbiumUserData();
     private boolean seasonalAchievementsChecked;
     final ThirdPartyProfiles thirdParty;
-    static final String PROFILE_SHORTCUT_CATEGORY = "Erbium Profiles";
+    static final String ERBIUM_CATEGORY_KEY = "erbium.category.erbium";
+    static final String PROFILE_SHORTCUT_CATEGORY_KEY = "erbium.category.profiles";
+    static String erbiumCategory() { return Translations.label("category.erbium").getString(); }
+    static String profileCategory() { return Translations.label("category.profiles").getString(); }
     private static final String PROFILE_SHORTCUT_OWNER = "erbium-profiles";
     private static final String PROFILE_SHORTCUT_PREFIX = "external:" + PROFILE_SHORTCUT_OWNER + ":switch/";
     static final String PROFILE_WHEEL_REF = "external:" + PROFILE_SHORTCUT_OWNER + ":wheel";
@@ -291,7 +294,7 @@ public final class ClientErbium {
                             var switchBinding = new InputDispatcher.Binding(profileShortcutRef(card), shortcut, Gesture.SINGLE,
                                 () -> switchProfileInGame(card), () -> {});
                             items.add(new WheelOverlay.Entry(profileShortcutRef(card), card.name(),
-                                PROFILE_SHORTCUT_CATEGORY, iconId, card.id().equals(shortTarget), switchBinding));
+                                profileCategory(), iconId, card.id().equals(shortTarget), switchBinding));
                         }
                         continue;
                     }
@@ -1833,9 +1836,11 @@ public final class ClientErbium {
 
     List<Row> rows(boolean displayAll) {
         List<Row> rows = new ArrayList<>();
-        rows.add(new Row("manager", Translations.label("open").getString(), "Erbium", config.values().manager(),
+        String erbiumCategory = erbiumCategory();
+        String profileCategory = profileCategory();
+        rows.add(new Row("manager", Translations.label("open").getString(), erbiumCategory, config.values().manager(),
             config.defaults().manager(), null, null, gesture("manager"), defaultGesture("manager", Gesture.SINGLE)));
-        rows.add(new Row(SCREEN_VANILLA_CONTROLS, Translations.label("minecraft").getString(), "Erbium",
+        rows.add(new Row(SCREEN_VANILLA_CONTROLS, Translations.label("minecraft").getString(), erbiumCategory,
             SCREEN_DEFAULTS.get(SCREEN_VANILLA_CONTROLS), SCREEN_DEFAULTS.get(SCREEN_VANILLA_CONTROLS), null, null, Gesture.SINGLE));
         addScreenShortcutRow(rows, SCREEN_FOCUS_SEARCH, "shortcut.focus_search");
         addScreenShortcutRow(rows, SCREEN_UNFOCUS_SEARCH, "shortcut.unfocus_search");
@@ -1849,7 +1854,7 @@ public final class ClientErbium {
         }
         Shortcut profileWheel = config.profileShortcut(PROFILE_WHEEL_REF);
         rows.add(new Row(PROFILE_WHEEL_REF, Translations.label("profiles.wheel").getString(),
-            PROFILE_SHORTCUT_CATEGORY, profileWheel, null, null, null,
+            profileCategory, profileWheel, null, null, null,
             !InputDispatcher.supportsWheelShortcut(profileWheel) || profileWheelShortTarget().isEmpty()
                 ? Gesture.WHEEL : Gesture.WHEEL_DEFAULT, Gesture.WHEEL));
         for (var binding : external.entries()) {
@@ -1857,7 +1862,7 @@ public final class ClientErbium {
             var profile = profileShortcuts.get(ref);
             if (profile != null) {
                 rows.add(new Row(ref, Translations.label("profiles.switch_to", profile.card().name()).getString(),
-                    PROFILE_SHORTCUT_CATEGORY, config.profileShortcut(ref), null, null, null, Gesture.SINGLE));
+                    profileCategory, config.profileShortcut(ref), null, null, null, Gesture.SINGLE));
             } else {
                 var shortcut = shortcut(ref, binding.defaultShortcut());
                 rows.add(new Row(ref, Component.translatable(binding.name()).getString(),
@@ -1883,7 +1888,7 @@ public final class ClientErbium {
 
     private void addScreenShortcutRow(List<Row> rows, String ref, String labelKey) {
         Shortcut defaults = SCREEN_DEFAULTS.get(ref);
-        rows.add(new Row(ref, Translations.label(labelKey).getString(), "Erbium",
+        rows.add(new Row(ref, Translations.label(labelKey).getString(), erbiumCategory(),
             shortcut(ref, defaults), defaultShortcut(ref, defaults), null, null, Gesture.SINGLE));
     }
 
@@ -2338,7 +2343,7 @@ public final class ClientErbium {
                 continue;
             }
             var registration = Api.registerKey(this, PROFILE_SHORTCUT_OWNER, profileShortcutPath(card),
-                "erbium.profiles.bind_shortcut", PROFILE_SHORTCUT_CATEGORY, null, Erbium.Trigger.SINGLE);
+                "erbium.profiles.bind_shortcut", PROFILE_SHORTCUT_CATEGORY_KEY, null, Erbium.Trigger.SINGLE);
             if (registration.binding() != null) current.put(ref, new ProfileShortcut(card, registration.binding()));
         }
         profileShortcuts.forEach((ref, binding) -> {
