@@ -374,8 +374,7 @@ final class ErbiumScreen extends Screen {
             if (providerText != null) {
                 int maxProvider = Math.max(8, rightCursor - (left + 12));
                 Component providerComp = section.nativeId() != null && !section.disconnected()
-                    ? Component.literal("Erbiumed").withStyle(ChatFormatting.BOLD)
-                        .append(Component.literal(" " + providerText).withStyle(style -> style.withBold(false)))
+                    ? Component.literal("Erbiumed " + providerText)
                     : Component.literal(providerText);
                 int drawW = Math.min(maxProvider, font.width(providerComp));
                 int providerX = Math.max(left + 12, rightCursor - drawW);

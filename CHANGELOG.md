@@ -7,8 +7,8 @@ Please read [CHANGELOG.README.md](CHANGELOG.README.md)!
 
 ### Changed / 变更
 
-- Category headers now prefix the input handler with bold “Erbiumed” while Erbium is in control. Native handling shows only the handler name.
-<br> 铒接管时，折叠栏在接管方名称前显示粗体 Erbiumed。归还原生接管后只显示接管方名称。
+- Category headers now prefix the input handler with “Erbiumed” while Erbium is in control. Native handling shows only the handler name.
+<br> 铒接管时，折叠栏在接管方名称前显示 Erbiumed。归还原生接管后只显示接管方名称。
 
 - Categories managed by Erbium now show a 6×6 Erbium mark in the upper-right corner of the category icon. The mark disappears when native handling is restored.
 <br> 由铒接管的分类会在图标右上角显示 6×6 的铒标记。切回原生接管后，标记消失。
